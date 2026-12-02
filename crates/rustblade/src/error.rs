@@ -1,0 +1,221 @@
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use rustblade_core::diagnostics::{Diagnostic, DiagnosticKind, Location, line_text, locate};
+
+/// What kind of failure an [`Error`] is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum ErrorKind {
+    /// The view name breaks the naming rules.
+    InvalidName,
+    /// No template has the name.
+    NotFound,
+    /// A template exists but couldn't be loaded.
+    Load,
+    /// The template isn't valid syntax.
+    Syntax,
+    /// The template failed while rendering, such as reading an undefined variable.
+    Render,
+    /// The context data couldn't be converted, or isn't a map.
+    Context,
+}
+
+/// A RustBlade error, with the template, file, line and column where they are known.
+///
+/// `Display` shows the message followed by a source excerpt:
+///
+/// ```text
+/// undefined variable `usr`
+///   --> resources/views/welcome.blade.rs:1:16
+///    |
+///  1 | <h1>Hello, {{ usr.name }}</h1>
+///    |               ^^^
+///    = help: pass `usr` in the template's context, or check its spelling
+/// ```
+pub struct Error(Box<Inner>);
+
+struct Inner {
+    kind: ErrorKind,
+    message: String,
+    help: Option<String>,
+    template: Option<String>,
+    path: Option<PathBuf>,
+    location: Option<Location>,
+    excerpt: Option<Excerpt>,
+    source: Option<Box<dyn std::error::Error + Send + Sync>>,
+}
+
+struct Excerpt {
+    line: String,
+    caret_width: usize,
+}
+
+impl Error {
+    pub(crate) fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
+        Self(Box::new(Inner {
+            kind,
+            message: message.into(),
+            help: None,
+            template: None,
+            path: None,
+            location: None,
+            excerpt: None,
+            source: None,
+        }))
+    }
+
+    pub(crate) fn with_template(
+        mut self,
+        template: impl Into<String>,
+        path: Option<&Path>,
+    ) -> Self {
+        self.0.template = Some(template.into());
+        self.0.path = path.map(Path::to_owned);
+        self
+    }
+
+    pub(crate) fn with_source(
+        mut self,
+        source: impl std::error::Error + Send + Sync + 'static,
+    ) -> Self {
+        self.0.source = Some(Box::new(source));
+        self
+    }
+
+    /// Builds an error from a diagnostic in a template's source.
+    pub(crate) fn from_diagnostic(
+        diagnostic: Diagnostic,
+        template: &str,
+        path: Option<&Path>,
+        source: &str,
+    ) -> Self {
+        let kind = match diagnostic.kind {
+            DiagnosticKind::Syntax => ErrorKind::Syntax,
+            _ => ErrorKind::Render,
+        };
+        let location = locate(source, diagnostic.span.start);
+        let line = line_text(source, location.line);
+        let end = locate(source, diagnostic.span.end);
+        let caret_width = if end.line == location.line {
+            end.column.saturating_sub(location.column).max(1)
+        } else {
+            line.chars()
+                .count()
+                .saturating_sub(location.column - 1)
+                .max(1)
+        };
+
+        let mut error = Self::new(kind, diagnostic.message).with_template(template, path);
+        error.0.help = diagnostic.help;
+        error.0.location = Some(location);
+        error.0.excerpt = Some(Excerpt {
+            line: line.to_owned(),
+            caret_width,
+        });
+        error
+    }
+
+    /// What kind of failure this is.
+    #[must_use]
+    pub const fn kind(&self) -> ErrorKind {
+        self.0.kind
+    }
+
+    /// The error message, without location or excerpt.
+    #[must_use]
+    pub fn message(&self) -> &str {
+        &self.0.message
+    }
+
+    /// A suggestion for fixing the error, if any.
+    #[must_use]
+    pub fn help(&self) -> Option<&str> {
+        self.0.help.as_deref()
+    }
+
+    /// The name of the template that failed, such as `users.index`, or `<inline>` for a
+    /// source string.
+    #[must_use]
+    pub fn template(&self) -> Option<&str> {
+        self.0.template.as_deref()
+    }
+
+    /// The file of the template that failed, when it came from a file.
+    #[must_use]
+    pub fn path(&self) -> Option<&Path> {
+        self.0.path.as_deref()
+    }
+
+    /// The 1-based line, when known.
+    #[must_use]
+    pub fn line(&self) -> Option<usize> {
+        self.0.location.map(|location| location.line)
+    }
+
+    /// The 1-based column, in characters, when known.
+    #[must_use]
+    pub fn column(&self) -> Option<usize> {
+        self.0.location.map(|location| location.column)
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0.message)?;
+        let Some(location) = self.0.location else {
+            if let Some(template) = &self.0.template {
+                write!(f, " (in `{template}`)")?;
+            }
+            return Ok(());
+        };
+
+        let place = self.0.path.as_ref().map_or_else(
+            || self.0.template.clone().unwrap_or_default(),
+            |path| path.display().to_string(),
+        );
+        let number = location.line.to_string();
+        let gutter = " ".repeat(number.len());
+        write!(f, "\n{gutter}--> {place}:{location}")?;
+
+        if let Some(excerpt) = &self.0.excerpt {
+            let indent: String = excerpt
+                .line
+                .chars()
+                .take(location.column - 1)
+                .map(|c| if c == '\t' { '\t' } else { ' ' })
+                .collect();
+            write!(f, "\n{gutter} |\n{number} | {}", excerpt.line)?;
+            write!(
+                f,
+                "\n{gutter} | {indent}{}",
+                "^".repeat(excerpt.caret_width)
+            )?;
+        }
+        if let Some(help) = &self.0.help {
+            write!(f, "\n{gutter} = help: {help}")?;
+        }
+        Ok(())
+    }
+}
+
+impl fmt::Debug for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Error")
+            .field("kind", &self.0.kind)
+            .field("message", &self.0.message)
+            .field("template", &self.0.template)
+            .field("path", &self.0.path)
+            .field("location", &self.0.location)
+            .finish_non_exhaustive()
+    }
+}
+
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.0
+            .source
+            .as_deref()
+            .map(|source| source as &(dyn std::error::Error + 'static))
+    }
+}
