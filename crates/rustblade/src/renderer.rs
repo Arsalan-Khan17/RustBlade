@@ -282,19 +282,38 @@ fn article(type_name: &str) -> String {
 
 /// Blade's `$loop`: `index` counts from 0, `iteration` from 1, and `depth` is 1 for the
 /// outermost loop.
+/// The `loop` variable's field names, allocated once per process rather than per iteration.
+static LOOP_FIELDS: std::sync::LazyLock<[Arc<str>; 10]> = std::sync::LazyLock::new(|| {
+    [
+        "index",
+        "iteration",
+        "remaining",
+        "count",
+        "first",
+        "last",
+        "even",
+        "odd",
+        "depth",
+        "parent",
+    ]
+    .map(Arc::from)
+});
+
 fn loop_value(index: usize, count: usize, depth: usize, parent: Value) -> Value {
     let iteration = index + 1;
-    let mut map = Map::with_capacity(10);
-    map.insert("index".into(), int(index));
-    map.insert("iteration".into(), int(iteration));
-    map.insert("remaining".into(), int(count - iteration));
-    map.insert("count".into(), int(count));
-    map.insert("first".into(), Value::Bool(index == 0));
-    map.insert("last".into(), Value::Bool(iteration == count));
-    map.insert("even".into(), Value::Bool(iteration % 2 == 0));
-    map.insert("odd".into(), Value::Bool(iteration % 2 == 1));
-    map.insert("depth".into(), int(depth));
-    map.insert("parent".into(), parent);
+    let values = [
+        int(index),
+        int(iteration),
+        int(count - iteration),
+        int(count),
+        Value::Bool(index == 0),
+        Value::Bool(iteration == count),
+        Value::Bool(iteration % 2 == 0),
+        Value::Bool(iteration % 2 == 1),
+        int(depth),
+        parent,
+    ];
+    let map: Map = LOOP_FIELDS.iter().cloned().zip(values).collect();
     Value::from(map)
 }
 
