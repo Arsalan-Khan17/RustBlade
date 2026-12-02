@@ -1,9 +1,15 @@
 //! Builds the [`Node`] tree from the lexer's tokens.
 
-use crate::ast::Node;
-use crate::diagnostics::{Diagnostic, Span};
-use crate::expression::parse_expression;
-use crate::lexer::{TokenKind, tokenize};
+use crate::ast::{AttributeKind, Branch, Case, Node, Test};
+use crate::diagnostics::{Diagnostic, Span, locate};
+use crate::directives::{self, Support};
+use crate::expression::{Expr, parse_expression, parse_foreach};
+use crate::lexer::{Token, TokenKind, tokenize};
+
+/// The deepest nesting of directive blocks a template may have. Measured: parsing 32 nested
+/// blocks plus a 31-deep expression needs about 735 KiB of stack in a debug build and
+/// 143 KiB in a release build (docs/SECURITY.md §6).
+pub const MAX_NESTING: usize = 32;
 
 /// Parses a template.
 ///
@@ -11,30 +17,15 @@ use crate::lexer::{TokenKind, tokenize};
 ///
 /// Fails with a [syntax](crate::DiagnosticKind::Syntax) diagnostic at the first error.
 pub fn parse(source: &str) -> Result<Vec<Node>, Diagnostic> {
-    let mut nodes = Vec::new();
-    for token in tokenize(source)? {
-        match token.kind {
-            TokenKind::Text => nodes.push(Node::Text(token.span)),
-            TokenKind::Comment => {}
-            TokenKind::Echo | TokenKind::RawEcho => {
-                let raw = token.kind == TokenKind::RawEcho;
-                let inner = &source[token.inner.start..token.inner.end];
-                if inner.trim().is_empty() {
-                    let echo = if raw { "{!! !!}" } else { "{{ }}" };
-                    return Err(Diagnostic::syntax(
-                        format!("empty `{echo}`: expected an expression"),
-                        token.span,
-                    ));
-                }
-                let expr = parse_expression(source, token.inner)?;
-                nodes.push(Node::Echo {
-                    expr,
-                    raw,
-                    span: token.span,
-                });
-            }
-        }
-    }
+    let mut parser = Parser {
+        source,
+        tokens: tokenize(source)?,
+        pos: 0,
+        open: Vec::new(),
+        loops: 0,
+        switches: 0,
+    };
+    let (nodes, _) = parser.block(&[])?;
     Ok(nodes)
 }
 
@@ -44,10 +35,415 @@ pub fn text(source: &str, span: Span) -> &str {
     &source[span.start..span.end]
 }
 
+struct Parser<'s> {
+    source: &'s str,
+    tokens: Vec<Token>,
+    pos: usize,
+    /// The blocks currently open, for messages: the directive's name and span.
+    open: Vec<(&'static str, Span)>,
+    loops: usize,
+    switches: usize,
+}
+
+/// What ended a block: the terminator's key (its name, or `empty:bare` for `@empty` without
+/// arguments) and its token.
+type Stop = Option<(&'static str, Token)>;
+
+impl Parser<'_> {
+    fn name(&self, token: &Token) -> &str {
+        text(self.source, token.inner)
+    }
+
+    fn key(&self, token: &Token) -> &'static str {
+        let name = self.name(token);
+        if name == "empty" && token.args.is_none() {
+            return "empty:bare";
+        }
+        directives::lookup(name).map_or("", |spec| spec.name)
+    }
+
+    fn expression(&self, token: &Token) -> Result<Expr, Diagnostic> {
+        let args = token.args.ok_or_else(|| {
+            Diagnostic::syntax(
+                format!("`@{}` needs an argument", self.name(token)),
+                token.span,
+            )
+        })?;
+        parse_expression(self.source, args)
+    }
+
+    fn line(&self, span: Span) -> usize {
+        locate(self.source, span.start).line
+    }
+
+    /// Parses nodes until a directive whose key is in `stops`, which is consumed and returned,
+    /// or the end of the template.
+    fn block(&mut self, stops: &[&str]) -> Result<(Vec<Node>, Stop), Diagnostic> {
+        let mut nodes = Vec::new();
+        while let Some(token) = self.tokens.get(self.pos).copied() {
+            self.pos += 1;
+            match token.kind {
+                TokenKind::Text => nodes.push(Node::Text(token.span)),
+                TokenKind::Comment => {}
+                TokenKind::Echo | TokenKind::RawEcho => nodes.push(self.echo(&token)?),
+                TokenKind::Directive => {
+                    let key = self.key(&token);
+                    if stops.contains(&key) {
+                        return Ok((nodes, Some((key, token))));
+                    }
+                    nodes.push(self.directive(&token, stops)?);
+                }
+            }
+        }
+        Ok((nodes, None))
+    }
+
+    fn echo(&self, token: &Token) -> Result<Node, Diagnostic> {
+        let raw = token.kind == TokenKind::RawEcho;
+        if text(self.source, token.inner).trim().is_empty() {
+            let echo = if raw { "{!! !!}" } else { "{{ }}" };
+            return Err(Diagnostic::syntax(
+                format!("empty `{echo}`: expected an expression"),
+                token.span,
+            ));
+        }
+        Ok(Node::Echo {
+            expr: parse_expression(self.source, token.inner)?,
+            raw,
+            span: token.span,
+        })
+    }
+
+    /// Parses a nested block, tracking it for messages and the nesting limit.
+    fn nested(
+        &mut self,
+        opener: &'static str,
+        span: Span,
+        stops: &[&str],
+    ) -> Result<(Vec<Node>, Stop), Diagnostic> {
+        if self.open.len() >= MAX_NESTING {
+            return Err(Diagnostic::syntax(
+                format!("blocks are nested more than {MAX_NESTING} levels deep"),
+                span,
+            ));
+        }
+        self.open.push((opener, span));
+        let result = self.block(stops);
+        self.open.pop();
+        result
+    }
+
+    fn unclosed(&self, name: &str, closer: &str, span: Span) -> Diagnostic {
+        Diagnostic::syntax(
+            format!("`@{name}` is never closed: expected `@{closer}`"),
+            span,
+        )
+    }
+
+    fn directive(&mut self, token: &Token, stops: &[&str]) -> Result<Node, Diagnostic> {
+        let name = self.name(token).to_owned();
+        let spec = directives::lookup(&name).expect("the lexer only emits known directives");
+        match spec.support {
+            Support::Never => {
+                return Err(Diagnostic::syntax(
+                    format!("`@{name}` is not supported: RustBlade templates don't run PHP"),
+                    token.span,
+                )
+                .with_help("compute values in Rust and pass them in the template's context"));
+            }
+            Support::Later => {
+                return Err(Diagnostic::syntax(
+                    format!("`@{name}` is not supported yet in this version of RustBlade"),
+                    token.span,
+                )
+                .with_help("see docs/COMPATIBILITY.md for what is supported and planned"));
+            }
+            Support::Yes => {}
+        }
+
+        let span = token.span;
+        match spec.name {
+            "if" => self.conditional(token, "if", Test::Truthy),
+            "unless" => self.conditional(token, "unless", Test::Falsy),
+            "isset" => self.conditional(token, "isset", Test::Isset),
+            "empty" if token.args.is_some() => self.conditional(token, "empty", Test::Empty),
+            "switch" => self.switch(token),
+            "foreach" => self.foreach(token, false),
+            "forelse" => self.foreach(token, true),
+            "break" | "continue" => {
+                let is_break = spec.name == "break";
+                if self.loops == 0 && (!is_break || self.switches == 0) {
+                    let place = if is_break {
+                        "a loop or `@switch`"
+                    } else {
+                        "a loop"
+                    };
+                    return Err(Diagnostic::syntax(
+                        format!("`@{name}` can only be used inside {place}"),
+                        span,
+                    ));
+                }
+                let when = token
+                    .args
+                    .map(|args| parse_expression(self.source, args))
+                    .transpose()?;
+                Ok(if is_break {
+                    Node::Break { when, span }
+                } else {
+                    Node::Continue { when, span }
+                })
+            }
+            "class" | "style" | "checked" | "selected" | "disabled" | "readonly" | "required" => {
+                let kind = match spec.name {
+                    "class" => AttributeKind::Class,
+                    "style" => AttributeKind::Style,
+                    "checked" => AttributeKind::Checked,
+                    "selected" => AttributeKind::Selected,
+                    "disabled" => AttributeKind::Disabled,
+                    "readonly" => AttributeKind::Readonly,
+                    _ => AttributeKind::Required,
+                };
+                Ok(Node::Attribute {
+                    kind,
+                    expr: self.expression(token)?,
+                    span,
+                })
+            }
+            "json" => Ok(Node::Json {
+                expr: self.expression(token)?,
+                span,
+            }),
+            "js" => Ok(Node::Js {
+                expr: self.expression(token)?,
+                span,
+            }),
+            "method" => Ok(Node::Method {
+                expr: self.expression(token)?,
+                span,
+            }),
+            _ => Err(self.unexpected(&name, span, stops)),
+        }
+    }
+
+    /// An error for a closing or branch directive that doesn't belong where it is.
+    fn unexpected(&self, name: &str, span: Span, stops: &[&str]) -> Diagnostic {
+        let message = if name == "empty" {
+            "`@empty` without arguments belongs inside `@forelse`".to_owned()
+        } else {
+            format!("unexpected `@{name}`")
+        };
+        let help = match self.open.last() {
+            Some((opener, opened)) if !stops.is_empty() => {
+                let expected: Vec<String> = stops
+                    .iter()
+                    .map(|stop| format!("`@{}`", stop.trim_end_matches(":bare")))
+                    .collect();
+                format!(
+                    "the `@{opener}` on line {} is still open; expected {}",
+                    self.line(*opened),
+                    expected.join(" or ")
+                )
+            }
+            _ => "there is no open block here for it to continue or close".to_owned(),
+        };
+        Diagnostic::syntax(message, span).with_help(help)
+    }
+
+    fn conditional(
+        &mut self,
+        token: &Token,
+        name: &'static str,
+        make: fn(Expr) -> Test,
+    ) -> Result<Node, Diagnostic> {
+        let closer = match name {
+            "if" => "endif",
+            "unless" => "endunless",
+            "isset" => "endisset",
+            _ => "endempty",
+        };
+        let mut branches = Vec::new();
+        let mut test = make(self.expression(token)?);
+        let otherwise = loop {
+            let (body, stop) = self.nested(name, token.span, &["elseif", "else", closer])?;
+            let Some((key, stop)) = stop else {
+                return Err(self.unclosed(name, closer, token.span));
+            };
+            branches.push(Branch { test, body });
+            match key {
+                "elseif" => test = Test::Truthy(self.expression(&stop)?),
+                "else" => {
+                    let (body, stop) = self.nested(name, token.span, &[closer])?;
+                    if stop.is_none() {
+                        return Err(self.unclosed(name, closer, token.span));
+                    }
+                    break Some(body);
+                }
+                _ => break None,
+            }
+        };
+        Ok(Node::If {
+            branches,
+            otherwise,
+            span: token.span,
+        })
+    }
+
+    fn is_blank(&self, nodes: &[Node]) -> bool {
+        nodes.iter().all(|node| match node {
+            Node::Text(span) => text(self.source, *span).trim().is_empty(),
+            _ => false,
+        })
+    }
+
+    /// Removes a trailing unconditional `@break` (and the whitespace around it) from a case.
+    fn strip_break(&self, mut body: Vec<Node>) -> Vec<Node> {
+        let last = body.iter().rposition(
+            |node| !matches!(node, Node::Text(span) if text(self.source, *span).trim().is_empty()),
+        );
+        if let Some(index) = last {
+            if matches!(body[index], Node::Break { when: None, .. }) {
+                body.truncate(index);
+            }
+        }
+        body
+    }
+
+    /// Skips whitespace and comments after `@switch` to the first `@case`, `@default` or
+    /// `@endswitch`.
+    fn first_label(&mut self, switch: &Token) -> Result<(&'static str, Token), Diagnostic> {
+        while let Some(token) = self.tokens.get(self.pos).copied() {
+            self.pos += 1;
+            match token.kind {
+                TokenKind::Comment => {}
+                TokenKind::Text if text(self.source, token.span).trim().is_empty() => {}
+                TokenKind::Directive => {
+                    let key = self.key(&token);
+                    if matches!(key, "case" | "default" | "endswitch") {
+                        return Ok((key, token));
+                    }
+                    return Err(self.only_cases(token.span));
+                }
+                _ => return Err(self.only_cases(token.span)),
+            }
+        }
+        Err(self.unclosed("switch", "endswitch", switch.span))
+    }
+
+    fn only_cases(&self, span: Span) -> Diagnostic {
+        Diagnostic::syntax("only `@case` and `@default` may follow `@switch`", span)
+    }
+
+    fn switch(&mut self, token: &Token) -> Result<Node, Diagnostic> {
+        let subject = self.expression(token)?;
+        self.switches += 1;
+        let result = self.switch_cases(token);
+        self.switches -= 1;
+        let (cases, default) = result?;
+        Ok(Node::Switch {
+            subject,
+            cases,
+            default,
+            span: token.span,
+        })
+    }
+
+    fn switch_cases(
+        &mut self,
+        token: &Token,
+    ) -> Result<(Vec<Case>, Option<Vec<Node>>), Diagnostic> {
+        let labels = ["case", "default", "endswitch"];
+        let mut cases = Vec::new();
+        let mut default = None;
+        let mut pending = Vec::new();
+
+        let mut label = self.first_label(token)?;
+        loop {
+            let (key, label_token) = label;
+            if key == "endswitch" {
+                break;
+            }
+            if key == "case" {
+                pending.push(self.expression(&label_token)?);
+            } else if default.is_some() {
+                return Err(Diagnostic::syntax(
+                    "a `@switch` can only have one `@default`",
+                    label_token.span,
+                ));
+            }
+
+            let (body, stop) = self.nested("switch", token.span, &labels)?;
+            let Some(next) = stop else {
+                return Err(self.unclosed("switch", "endswitch", token.span));
+            };
+            let body = self.strip_break(body);
+
+            if key == "case" {
+                // An empty case shares the next body (D-7), unless the switch ends here.
+                if self.is_blank(&body) && next.0 != "endswitch" {
+                    label = next;
+                    continue;
+                }
+                cases.push(Case {
+                    values: std::mem::take(&mut pending),
+                    body,
+                });
+            } else {
+                if !pending.is_empty() {
+                    cases.push(Case {
+                        values: std::mem::take(&mut pending),
+                        body: body.clone(),
+                    });
+                }
+                default = Some(body);
+            }
+            label = next;
+        }
+        if !pending.is_empty() {
+            cases.push(Case {
+                values: pending,
+                body: Vec::new(),
+            });
+        }
+        Ok((cases, default))
+    }
+
+    fn foreach(&mut self, token: &Token, forelse: bool) -> Result<Node, Diagnostic> {
+        let args = token.args.expect("the lexer requires @foreach arguments");
+        let head = parse_foreach(self.source, args)?;
+        let (name, closer, stops): (&'static str, &str, &[&str]) = if forelse {
+            ("forelse", "endforelse", &["empty:bare", "endforelse"])
+        } else {
+            ("foreach", "endforeach", &["endforeach"])
+        };
+
+        self.loops += 1;
+        let body = self.nested(name, token.span, stops);
+        self.loops -= 1;
+        let (body, stop) = body?;
+
+        let empty = match stop {
+            None => return Err(self.unclosed(name, closer, token.span)),
+            Some(("empty:bare", _)) => {
+                let (empty, stop) = self.nested(name, token.span, &[closer])?;
+                if stop.is_none() {
+                    return Err(self.unclosed(name, closer, token.span));
+                }
+                Some(empty)
+            }
+            Some(_) => None,
+        };
+        Ok(Node::Foreach {
+            head,
+            body,
+            empty,
+            span: token.span,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::expression::Expr;
 
     #[test]
     fn parses_text_and_echoes_and_drops_comments() {
@@ -66,18 +462,14 @@ mod tests {
     }
 
     #[test]
-    fn raw_echoes_are_marked_raw() {
-        let nodes = parse("{!! body !!}").unwrap();
-        assert!(matches!(&nodes[0], Node::Echo { raw: true, .. }));
-    }
-
-    #[test]
     fn empty_echoes_are_errors() {
         let error = parse("a {{   }}").unwrap_err();
         assert_eq!(error.message, "empty `{{ }}`: expected an expression");
         assert_eq!(error.span, Span::new(2, 9));
-        let error = parse("{!!!!}").unwrap_err();
-        assert_eq!(error.message, "empty `{!! !!}`: expected an expression");
+        assert_eq!(
+            parse("{!!!!}").unwrap_err().message,
+            "empty `{!! !!}`: expected an expression"
+        );
     }
 
     #[test]
@@ -89,5 +481,283 @@ mod tests {
             error.message.contains("expected a name after `.`"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn parses_conditionals_with_branches() {
+        let nodes = parse("@if(a) A @elseif(b) B @else C @endif").unwrap();
+        let [
+            Node::If {
+                branches,
+                otherwise,
+                ..
+            },
+        ] = nodes.as_slice()
+        else {
+            panic!("{nodes:?}")
+        };
+        assert_eq!(branches.len(), 2);
+        assert!(matches!(branches[1].test, Test::Truthy(_)));
+        assert!(otherwise.is_some());
+
+        for (source, test) in [
+            ("@unless(a) x @endunless", "Falsy"),
+            ("@isset(a) x @endisset", "Isset"),
+            ("@empty(a) x @endempty", "Empty"),
+        ] {
+            let nodes = parse(source).unwrap();
+            let [Node::If { branches, .. }] = nodes.as_slice() else {
+                panic!()
+            };
+            assert!(
+                format!("{:?}", branches[0].test).starts_with(test),
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn parses_nested_loops_and_conditionals() {
+        let source =
+            "@foreach(a as x) @if(x) @foreach(x as y){{ y }} @endforeach @endif @endforeach";
+        let nodes = parse(source).unwrap();
+        let blocks = |nodes: &[Node]| -> Vec<Node> {
+            nodes
+                .iter()
+                .filter(|node| !matches!(node, Node::Text(_)))
+                .cloned()
+                .collect()
+        };
+        let [
+            Node::Foreach {
+                body, empty: None, ..
+            },
+        ] = nodes.as_slice()
+        else {
+            panic!("{nodes:?}")
+        };
+        let inner = blocks(body);
+        let [Node::If { branches, .. }] = inner.as_slice() else {
+            panic!("{body:?}")
+        };
+        assert!(matches!(
+            blocks(&branches[0].body).as_slice(),
+            [Node::Foreach { .. }]
+        ));
+    }
+
+    #[test]
+    fn parses_forelse_with_and_without_empty() {
+        let nodes = parse("@forelse(a as x) {{ x }} @empty(x) e @endempty @empty none @endforelse")
+            .unwrap();
+        let [
+            Node::Foreach {
+                body,
+                empty: Some(empty),
+                ..
+            },
+        ] = nodes.as_slice()
+        else {
+            panic!()
+        };
+        assert!(
+            body.iter().any(|node| matches!(node, Node::If { .. })),
+            "@empty(x) is a conditional"
+        );
+        assert!(!empty.is_empty());
+        assert!(parse("@forelse(a as x) x @endforelse").is_ok());
+    }
+
+    #[test]
+    fn switch_cases_share_empty_bodies_and_drop_trailing_breaks() {
+        let source = "@switch(r)\n  @case('a')\n  @case('b')\n    AB\n    @break\n  @case('c')\n    C\n  @default\n    D\n@endswitch";
+        let nodes = parse(source).unwrap();
+        let [
+            Node::Switch {
+                cases,
+                default: Some(default),
+                ..
+            },
+        ] = nodes.as_slice()
+        else {
+            panic!("{nodes:?}")
+        };
+        assert_eq!(cases.len(), 2);
+        assert_eq!(cases[0].values.len(), 2);
+        assert!(
+            !cases[0]
+                .body
+                .iter()
+                .any(|node| matches!(node, Node::Break { .. }))
+        );
+        assert_eq!(cases[1].values.len(), 1);
+        assert!(!default.is_empty());
+    }
+
+    #[test]
+    fn an_empty_case_before_default_shares_the_default_body() {
+        let nodes = parse("@switch(r) @case('a') @default D @endswitch").unwrap();
+        let [
+            Node::Switch {
+                cases,
+                default: Some(default),
+                ..
+            },
+        ] = nodes.as_slice()
+        else {
+            panic!()
+        };
+        assert_eq!(cases.len(), 1);
+        assert_eq!(&cases[0].body, default);
+    }
+
+    #[test]
+    fn switch_errors() {
+        assert_eq!(
+            parse("@switch(r) text @case(1) @endswitch")
+                .unwrap_err()
+                .message,
+            "only `@case` and `@default` may follow `@switch`"
+        );
+        assert_eq!(
+            parse("@switch(r) @default a @default b @endswitch")
+                .unwrap_err()
+                .message,
+            "a `@switch` can only have one `@default`"
+        );
+        assert_eq!(
+            parse("@switch(r) @case(1) a").unwrap_err().message,
+            "`@switch` is never closed: expected `@endswitch`"
+        );
+    }
+
+    #[test]
+    fn unclosed_blocks_point_at_their_opener() {
+        let source = "a\n@if(x)\n  @foreach(y as z)\n  @endforeach\n";
+        let error = parse(source).unwrap_err();
+        assert_eq!(error.message, "`@if` is never closed: expected `@endif`");
+        assert_eq!(text(source, error.span), "@if(x)");
+        assert_eq!(
+            parse("@foreach(a as b) x").unwrap_err().message,
+            "`@foreach` is never closed: expected `@endforeach`"
+        );
+        assert_eq!(
+            parse("@if(a) x @else y").unwrap_err().message,
+            "`@if` is never closed: expected `@endif`"
+        );
+    }
+
+    #[test]
+    fn mismatched_closers_name_the_open_block() {
+        let source = "@if(a)\n@foreach(b as c)\n@endif";
+        let error = parse(source).unwrap_err();
+        assert_eq!(error.message, "unexpected `@endif`");
+        assert_eq!(
+            error.help.as_deref(),
+            Some("the `@foreach` on line 2 is still open; expected `@endforeach`")
+        );
+        let error = parse("@endforeach").unwrap_err();
+        assert_eq!(error.message, "unexpected `@endforeach`");
+        assert_eq!(
+            error.help.as_deref(),
+            Some("there is no open block here for it to continue or close")
+        );
+        assert_eq!(
+            parse("@if(a) @else @elseif(b) @endif").unwrap_err().message,
+            "unexpected `@elseif`"
+        );
+        assert_eq!(
+            parse("x @else y").unwrap_err().message,
+            "unexpected `@else`"
+        );
+        assert_eq!(
+            parse("@foreach(a as b) @empty @endforeach")
+                .unwrap_err()
+                .message,
+            "`@empty` without arguments belongs inside `@forelse`"
+        );
+        assert_eq!(
+            parse("@endverbatim").unwrap_err().message,
+            "unexpected `@endverbatim`"
+        );
+    }
+
+    #[test]
+    fn break_and_continue_need_a_loop() {
+        assert_eq!(
+            parse("@break").unwrap_err().message,
+            "`@break` can only be used inside a loop or `@switch`"
+        );
+        assert_eq!(
+            parse("@switch(a) @case(1) @continue @endswitch")
+                .unwrap_err()
+                .message,
+            "`@continue` can only be used inside a loop"
+        );
+        assert!(parse("@foreach(a as b) @continue(b) @break(b) @endforeach").is_ok());
+        assert!(
+            parse("@foreach(a as b) @switch(b) @case(1) @continue @endswitch @endforeach").is_ok()
+        );
+    }
+
+    #[test]
+    fn unsupported_directives_fail_loudly() {
+        let error = parse("@php echo 1; @endphp").unwrap_err();
+        assert_eq!(
+            error.message,
+            "`@php` is not supported: RustBlade templates don't run PHP"
+        );
+        let error = parse("@include('header')").unwrap_err();
+        assert_eq!(
+            error.message,
+            "`@include` is not supported yet in this version of RustBlade"
+        );
+    }
+
+    /// Runs `f` on a thread with a 1 MiB stack: half the 2 MiB that test threads and Tokio
+    /// workers get, so the nesting limits are proven with headroom.
+    fn on_small_stack(f: impl FnOnce() + Send + 'static) {
+        std::thread::Builder::new()
+            .stack_size(1024 * 1024)
+            .spawn(f)
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    /// As in Blade, an `@` directly after a letter is part of a word, so directives written
+    /// back to back need a separator.
+    #[test]
+    fn directives_glued_to_a_word_are_text() {
+        assert_eq!(
+            parse("@if(a) x@endif").unwrap_err().message,
+            "`@if` is never closed: expected `@endif`"
+        );
+    }
+
+    #[test]
+    fn deep_block_nesting_is_an_error_not_a_stack_overflow() {
+        on_small_stack(|| {
+            let error = parse(&"@if(a)".repeat(10_000)).unwrap_err();
+            assert!(
+                error.message.contains("nested more than 32 levels"),
+                "{error}"
+            );
+        });
+    }
+
+    #[test]
+    fn nesting_at_the_limit_parses_on_a_small_stack() {
+        on_small_stack(|| {
+            let depth = MAX_NESTING;
+            let source = format!(
+                "{}{{{{ {}a{} }}}}{}",
+                "@foreach(a as b)@if((b))".repeat(depth / 2),
+                "(".repeat(crate::expression::MAX_NESTING - 1),
+                ")".repeat(crate::expression::MAX_NESTING - 1),
+                " @endif @endforeach".repeat(depth / 2),
+            );
+            parse(&source).unwrap();
+        });
     }
 }

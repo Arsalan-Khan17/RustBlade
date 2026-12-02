@@ -7,9 +7,11 @@
 
 pub mod ast;
 pub mod diagnostics;
+pub mod directives;
 pub mod evaluator;
 pub mod expression;
 mod html;
+pub mod json;
 pub mod lexer;
 pub mod parser;
 #[cfg(feature = "serde")]

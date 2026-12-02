@@ -50,6 +50,51 @@ impl Value {
     pub const fn is_null(&self) -> bool {
         matches!(self, Self::Null)
     }
+
+    /// Truthiness (decision D-5): `false`, `null`, `0`, `0.0`, `NaN`, `""`, `[]`, `{}` and empty
+    /// HTML are falsy. Everything else is truthy, **including the string `"0"`**.
+    #[must_use]
+    pub fn is_truthy(&self) -> bool {
+        match self {
+            Self::Null => false,
+            Self::Bool(value) => *value,
+            Self::Int(value) => *value != 0,
+            Self::Float(value) => *value != 0.0 && !value.is_nan(),
+            Self::Str(value) => !value.is_empty(),
+            Self::List(items) => !items.is_empty(),
+            Self::Map(map) => !map.is_empty(),
+            Self::Html(html) => !html.is_empty(),
+        }
+    }
+
+    /// Template equality, as `==` uses it: values of the same type compare structurally, `int`
+    /// and `float` compare numerically, trusted HTML equals a string with the same text, and
+    /// values of different types are unequal. There is no coercion, so `'1' == 1` is false.
+    #[must_use]
+    pub fn equals(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Null, Self::Null) => true,
+            (Self::Bool(a), Self::Bool(b)) => a == b,
+            (Self::Int(a), Self::Int(b)) => a == b,
+            (Self::Float(a), Self::Float(b)) => a == b,
+            // Documented: ints compare with floats numerically, through `f64`.
+            (Self::Int(a), Self::Float(b)) | (Self::Float(b), Self::Int(a)) => *a as f64 == *b,
+            (Self::Str(a), Self::Str(b)) => a == b,
+            (Self::Str(text), Self::Html(html)) | (Self::Html(html), Self::Str(text)) => {
+                **text == *html.as_str()
+            }
+            (Self::Html(a), Self::Html(b)) => a == b,
+            (Self::List(a), Self::List(b)) => {
+                a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.equals(y))
+            }
+            (Self::Map(a), Self::Map(b)) => {
+                a.len() == b.len()
+                    && a.iter()
+                        .all(|(key, x)| b.get(key).is_some_and(|y| x.equals(y)))
+            }
+            _ => false,
+        }
+    }
 }
 
 impl From<bool> for Value {
