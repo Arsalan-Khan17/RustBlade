@@ -3,7 +3,7 @@
 ## Milestone 1 — Minimal rendering engine
 
 **Date:** 2026-12-02
-**Status:** Complete. All checks pass locally in a Linux container. GitHub Actions results are pending the first push.
+**Status:** Complete. All checks pass locally in a Linux container and in GitHub Actions [run 46938589952](https://github.com/Arsalan-Khan17/RustBlade/actions/runs/46938589952). All 7 jobs passed: fmt, clippy, docs, MSRV 1.85, and tests on Ubuntu, Windows and macOS.
 
 ### Implemented
 
@@ -69,7 +69,7 @@ cargo check -p rustblade-core -p rustblade --lib    # on 1.85.1, RUSTFLAGS=-D wa
 - No caching: every `render` reads and parses the template again. That gives correct reload behaviour, at a parsing cost per render. The cache arrives in M3.
 - No directives (`@if`, `@foreach`, …), so `@` text passes through unchanged. Echo escapes (`@{{`) also arrive in M2.
 - No operators, `??`, `?.`, helpers, or list/map literals in expressions (M2).
-- Windows has not been tested locally: Smart App Control blocks locally built binaries on the development machine, so every run was on Linux. GitHub Actions covers Windows and macOS after the push.
+- Windows is tested only in CI (passing). Smart App Control blocks locally built binaries on the development machine, so local runs use a Linux container.
 
 ### Remaining work
 
