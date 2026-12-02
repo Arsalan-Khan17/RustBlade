@@ -1,6 +1,6 @@
 # RustBlade Compatibility
 
-**Status:** Milestone 5 complete. A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
+**Status:** Milestone 6 complete. A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
 
 RustBlade is compatible with **Blade syntax**, not with PHP. "Compatible" means a Laravel developer recognises the construct and it behaves as Blade documents, except for the documented differences below.
 
@@ -85,9 +85,9 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 |---|---|---|
 | Standalone | — | **Supported** (M1): `RustBlade::render`, `render_source`, directory and in-memory loaders |
 | Laravel Rust (`laravel-rust`) | 0.1.x (built and tested against 0.1.4) | **Supported** (M5): `rustblade-laravel`, Rust 1.99+ |
-| Axum | 0.8 | Planned (M6) |
-| Actix Web | — | Evaluation (M6) |
+| Axum | 0.8 (built and tested against 0.8.9) | **Supported** (M6): `rustblade-axum`, Rust 1.85+ |
+| Actix Web | 4.x (built and tested against 4.20.0) | **Supported** (M6): `rustblade-actix`, Rust 1.89+ (actix-web's own minimum) |
 
 ## 6. Minimum Rust versions
 
-`rustblade-core`, `rustblade`: 1.85 (proposed). `rustblade-laravel`: 1.99 (inherited from `laravel-rust`).
+`rustblade-core`, `rustblade`, `rustblade-axum`: 1.85. `rustblade-actix`: 1.89 (from actix-web 4.20). `rustblade-laravel`: 1.99 (from `laravel-rust`). Each is checked in CI on its minimum.

@@ -1,5 +1,57 @@
 # RustBlade Progress Log
 
+## Milestone 6 — Axum and Actix Web
+
+**Date:** 2026-12-03
+**Status:** Complete, pending the GitHub Actions run after push. All checks pass locally.
+**Decisions taken without the owner** (the owner asked me to continue autonomously with the recommended approach; each is reversible):
+
+1. **Actix Web: implemented, not only evaluated.** The spec says "evaluate Actix". The evaluation found nothing blocking: actix-web 4.20 is MIT OR Apache-2.0, and the glue needed is as small as Axum's. So it ships as `rustblade-actix`, with Rust 1.89 as its minimum (actix-web's own).
+2. **No duplicated logic.** Both crates only convert `RustBlade` results into framework responses. Even the error page lives in `rustblade` (`Error::to_html_page`).
+3. **Error details are off by default**, because they reveal paths and source. The examples turn them on with `cfg!(debug_assertions)`.
+4. **actix-web without default features**, to avoid building zstd's C library, which the template glue doesn't need.
+
+### Implemented
+
+- **`rustblade-axum`** (Rust 1.85+, axum 0.8 without default features):
+  - `Views` (cheap clone, works with `State` and `FromRef`);
+  - `render`, `render_fragment` and `render_with` returning `axum::response::Html`;
+  - `ViewError`, which responds `500 text/html` with or without details.
+- **`rustblade-actix`** (Rust 1.89+, actix-web 4.20 without default features): the same API over `web::Data<Views>`, returning `HttpResponse`; `ViewError` implements `ResponseError`.
+- **`rustblade`:** `Error::to_html_page(details)`.
+- **Examples:** `examples/axum` (`cargo run -p rustblade-example-axum`, port 3000) and `examples/actix` (port 3001), both serving the `examples/basic` site from the same templates and data.
+
+### Acceptance (spec §19, M6)
+
+| Required | Result |
+|---|---|
+| Axum integration with a working example | Pass. `rustblade-axum/tests/axum.rs` (4 tests: HTML responses, fragments, error pages with and without details, `FromRef` state). `examples/axum/tests/pages.rs`: every page served, plus a 404. |
+| Actix evaluated | Implemented (decision 1). `rustblade-actix/tests/actix.rs` (3 tests); `examples/actix/tests/pages.rs`. |
+| Both use the same core renderer without duplicated rendering logic | Pass. Both example suites assert that each served page is **byte-identical** to `rustblade_example_basic::engine().render(..)`. The crates contain no rendering code. |
+
+### Bug found and fixed
+
+**Stack overflow in the nesting-limit test.** `parser::tests::nesting_at_the_limit_parses_on_a_small_stack` (32 blocks plus 31 parentheses on a 1 MiB stack) overflowed in the full-workspace debug build.
+
+- **Cause:** Milestone 5 added `@fragment`, `@error`/`@session`, `@csrf` and `@vite` arms to `Parser::directive`, which is on the parser's recursion path. In debug builds a frame holds every arm's locals, so each nesting level grew.
+- **Fix:** `directive` is now a thin dispatcher; each directive's work is in its own `#[inline(never)]` function.
+- **Re-measured** with the Milestone 2 method: 751 KiB debug and 159 KiB release, against 735 and 143 before Milestone 5. Three repeated full-workspace runs: 0 failures.
+- **Regression test:** the existing 1 MiB test, which caught it.
+
+### Tests
+
+- 278 Rust tests in total, 0 failing. New:
+  - `rustblade-axum`: 4 tests and 1 doc test;
+  - `rustblade-actix`: 3 tests and 1 doc test;
+  - examples: Axum 2, Actix 1.
+- **MSRV:** 1.85 for core, `rustblade` and `rustblade-axum`; 1.89 for `rustblade-actix` (checked in a `rust:1.89` container); 1.99 for `rustblade-laravel`.
+
+### Remaining work
+
+Milestone 7: `rustblade-cli` with `check`, `report` and `migrate` (dry run and real) for `.blade.php` → `.blade.rs`.
+
+---
+
 ## Milestone 5 — Laravel Rust integration
 
 **Date:** 2026-12-03

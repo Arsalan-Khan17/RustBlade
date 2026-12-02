@@ -18,7 +18,7 @@ RustBlade is a planned Rust-native, Blade-inspired template engine. Templates us
 
 ## Status
 
-**Early development: Milestone 5 complete.** RustBlade renders `.blade.rs` templates with:
+**Early development: Milestone 6 complete.** RustBlade renders `.blade.rs` templates with:
 
 - escaped and raw echoes, and comments;
 - conditionals, loops with Blade's `loop` metadata, `@class`, `@style`, `@json` and `@js`;
@@ -60,11 +60,28 @@ Application::configure()
 
 See `examples/laravel-rust` (`cargo run -p rustblade-example-laravel -- serve`). The adapter needs Rust 1.99, as Laravel Rust does.
 
+## Axum and Actix Web
+
+```rust
+// Axum: `rustblade-axum`
+async fn index(State(views): State<rustblade_axum::Views>) -> Result<Html<String>, rustblade_axum::ViewError> {
+    views.render("users.index", &context! { users })
+}
+
+// Actix Web: `rustblade-actix`
+async fn index(views: web::Data<rustblade_actix::Views>) -> Result<HttpResponse, rustblade_actix::ViewError> {
+    views.render("users.index", &context! { users })
+}
+```
+
+Both are thin wrappers over the same engine: a failed render becomes a `500` page, with details only when you turn them on for development. `examples/axum` and `examples/actix` serve the `examples/basic` site; their tests check that every page is byte-identical to a direct render.
+
 ## Crates
 
 - `rustblade-core`: lexer, parser, AST, expressions, diagnostics. No framework dependencies.
 - `rustblade`: the engine. Standalone rendering, loading, caching, components, layouts.
 - `rustblade-laravel`: the `laravel::view::Engine` for the official Laravel Rust framework (`.blade.rs` beside MiniJinja's `.html`).
+- `rustblade-axum`, `rustblade-actix`: web framework integrations.
 
 ## License
 

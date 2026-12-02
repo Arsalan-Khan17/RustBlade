@@ -6,6 +6,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Added
 
+- Milestone 6, web frameworks:
+  - `rustblade-axum` and `rustblade-actix`: a `Views` handle, `render`, `render_fragment` and `render_with` to framework responses, and `ViewError` as `500` responses with optional details;
+  - `Error::to_html_page`, shared by both;
+  - `examples/axum` and `examples/actix`, serving the basic site.
+
 - Milestone 5, the Laravel Rust integration:
   - the new crate `rustblade-laravel` (`BladeEngine`, `RustBladeServiceProvider`, `from_json`), registering `.blade.rs` with Laravel Rust's `ViewConfig::engine`;
   - loading through Laravel Rust's `ViewFinder`, including embedded package views and `vendor/` overrides;
@@ -44,3 +49,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
   - `rustblade-core`: template lexer (text, `{{ }}`, `{!! !!}`, `{{-- --}}`); expression parser (variables, `.`, `[ ]`, literals, parentheses); evaluator with strict missing-value errors; `Value`, `Html`, HTML escaping, spans and diagnostics.
   - `rustblade`: the `RustBlade` engine and `Builder`, `render` and `render_source`; `Context` and `context!`; serde ingestion (`to_value`), which keeps `Html` trusted and reads serde_json `arbitrary_precision` numbers; `ViewName` validation matching Laravel Rust's finder; `FileSystemLoader` (multiple roots, namespaces with `vendor/` overrides, root containment, size limit) and `MemoryLoader`; located errors with source excerpts.
 - Milestone 0 research, architecture, syntax, compatibility and security documents.
+
+### Fixed
+
+- The parser's directive dispatch grew in Milestone 5 enough that nesting at the limit overflowed a 1 MiB stack in some builds. It is now a thin dispatcher, measured at 751 KiB (debug) at the limit.
