@@ -1,3 +1,3 @@
 @isset(flash)
-<div class="flash flash--{{ flash.kind }}">{{ flash.message }}</div>
+<div class="flash flash--{{ flash.type }}">{{ flash.message }}</div>
 @endisset

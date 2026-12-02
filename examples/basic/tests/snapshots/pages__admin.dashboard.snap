@@ -23,12 +23,34 @@ expression: render(page.view)
     <aside><ul class="menu"><li><a href="/admin">Dashboard</a></li></ul>
 </aside>
     <section>
-        <h1>Dashboard</h1>
-<ul class="stats">
-    <li class="stat">members: 2</li>
-    <li class="stat">replies: 3</li>
-    <li class="stat stat--zero">reports: 0</li>
-</ul>
+        
+<section class="card overview">
+    <header>
+        <h2>Overview</h2>
+        <div class="card__actions"><a href="/admin/reports" class="btn btn--secondary">Reports</a></div>
+    </header>
+    <div class="stats">
+        <div class="stat"><span>members</span> <strong>2</strong></div>
+
+        <div class="stat"><span>replies</span> <strong>3</strong></div>
+
+        <div class="stat stat--zero"><span>reports</span> <strong>0</strong></div>
+
+    </div>
+</section>
+
+
+
+<section class="card card--warning">
+    <header>
+        <h2>Needs attention</h2>
+    </header>
+    <div class="alert" data-type="warning" data-tone="warning">2 reports are waiting.</div>
+
+    
+<button type="button" class="btn mt-2" disabled="disabled">Dismiss all</button>
+</section>
+
 
     </section>
 </div>

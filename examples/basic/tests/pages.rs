@@ -74,6 +74,42 @@ fn recursive_partials_render_threads() {
     assert!(html.contains("Welcome, guest"));
 }
 
+/// Milestone 4 acceptance: a dashboard of nested reusable components with named slots.
+#[test]
+fn the_dashboard_is_built_from_nested_components_and_named_slots() {
+    let html = render("admin.dashboard");
+    // Two cards, each with its named `title` slot; only the first has an `actions` slot.
+    assert_eq!(html.matches(r#"<section class="card"#).count(), 2, "{html}");
+    assert!(html.contains("<h2>Overview</h2>"));
+    assert!(html.contains("<h2>Needs attention</h2>"));
+    assert_eq!(html.matches("card__actions").count(), 1);
+    // A component inside a named slot, rendering a link because it got `href`.
+    assert!(
+        html.contains(r#"<a href="/admin/reports" class="btn btn--secondary">Reports</a>"#),
+        "{html}"
+    );
+    // Components in a loop, with required props.
+    assert_eq!(
+        html.matches("<strong>").count(),
+        3,
+        "one <x-stat> per statistic"
+    );
+    assert!(
+        html.contains(
+            r#"<div class="stat stat--zero"><span>reports</span> <strong>0</strong></div>"#
+        )
+    );
+    // `@aware`: the alert takes the tone its card was given.
+    assert!(html.contains(r#"<div class="alert" data-type="warning" data-tone="warning">2 reports are waiting.</div>"#), "{html}");
+    // Attribute merging on a button: classes appended, `type` defaulted, flags kept.
+    assert!(
+        html.contains(
+            r#"<button type="button" class="btn mt-2" disabled="disabled">Dismiss all</button>"#
+        ),
+        "{html}"
+    );
+}
+
 #[test]
 fn pages_match_their_snapshots() {
     for page in pages() {

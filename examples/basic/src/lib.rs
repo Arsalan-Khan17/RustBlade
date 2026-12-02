@@ -39,6 +39,7 @@ struct User {
 
 #[derive(Serialize)]
 struct Flash {
+    #[serde(rename = "type")]
     kind: &'static str,
     message: &'static str,
 }
@@ -143,6 +144,7 @@ pub fn pages() -> Vec<Page> {
                 current => "/admin",
                 user => User { name: "Ada" },
                 stats,
+                alerts => vec![Flash { kind: "warning", message: "2 reports are waiting." }],
             },
         },
     ]
