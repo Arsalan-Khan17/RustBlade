@@ -197,28 +197,16 @@ impl Parser<'_> {
         )
     }
 
+    /// Dispatches a directive. This function is on the parser's recursion path (block →
+    /// directive → block), so it only dispatches: each directive's work lives in its own
+    /// function, keeping this frame small. In a debug build a frame holds every arm's locals,
+    /// and a fat frame here once overflowed the 1 MiB nesting test.
     fn directive(&mut self, token: &Token, stops: &[&str]) -> Result<Node, Diagnostic> {
-        let name = self.name(token).to_owned();
-        let spec = directives::lookup(&name).expect("the lexer only emits known directives");
-        match spec.support {
-            Support::Never => {
-                return Err(Diagnostic::syntax(
-                    format!("`@{name}` is not supported: RustBlade templates don't run PHP"),
-                    token.span,
-                )
-                .with_help("compute values in Rust and pass them in the template's context"));
-            }
-            Support::Later => {
-                return Err(Diagnostic::syntax(
-                    format!("`@{name}` is not supported yet in this version of RustBlade"),
-                    token.span,
-                )
-                .with_help("see docs/COMPATIBILITY.md for what is supported and planned"));
-            }
-            Support::Yes => {}
+        let spec =
+            directives::lookup(self.name(token)).expect("the lexer only emits known directives");
+        if spec.support != Support::Yes {
+            return Err(Self::unsupported(spec, token));
         }
-
-        let span = token.span;
         match spec.name {
             "if" => self.conditional(token, "if", Test::Truthy),
             "unless" => self.conditional(token, "unless", Test::Falsy),
@@ -231,6 +219,46 @@ impl Parser<'_> {
             }
             "extends" => self.extends(token),
             "section" => self.section(token),
+            "push" | "prepend" | "pushOnce" | "prependOnce" | "pushIf" => {
+                self.push(token, spec.name)
+            }
+            "props" | "aware" => self.props(token, spec.name),
+            "fragment" => self.fragment(token),
+            "error" | "session" => self.bind(token, spec.name),
+            "once" => self.once(token),
+            "switch" => self.switch(token),
+            "foreach" => self.foreach(token, false),
+            "forelse" => self.foreach(token, true),
+            "yield" | "parent" | "stack" | "csrf" | "vite" | "break" | "continue" | "class"
+            | "style" | "checked" | "selected" | "disabled" | "readonly" | "required" | "json"
+            | "js" | "method" => self.leaf(token, spec.name),
+            _ => Err(self.unexpected(spec.name, token.span, stops)),
+        }
+    }
+
+    #[inline(never)]
+    fn unsupported(spec: &directives::Spec, token: &Token) -> Diagnostic {
+        let name = spec.name;
+        if spec.support == Support::Never {
+            Diagnostic::syntax(
+                format!("`@{name}` is not supported: RustBlade templates don't run PHP"),
+                token.span,
+            )
+            .with_help("compute values in Rust and pass them in the template's context")
+        } else {
+            Diagnostic::syntax(
+                format!("`@{name}` is not supported yet in this version of RustBlade"),
+                token.span,
+            )
+            .with_help("see docs/COMPATIBILITY.md for what is supported and planned")
+        }
+    }
+
+    /// Directives without a body.
+    #[inline(never)]
+    fn leaf(&mut self, token: &Token, name: &'static str) -> Result<Node, Diagnostic> {
+        let span = token.span;
+        match name {
             "yield" => {
                 let mut args = self.arguments(token, 1, 2)?.into_iter();
                 Ok(Node::Yield {
@@ -248,14 +276,10 @@ impl Parser<'_> {
                 }
                 Ok(Node::Parent { span })
             }
-            "push" | "prepend" | "pushOnce" | "prependOnce" | "pushIf" => {
-                self.push(token, spec.name)
-            }
             "stack" => Ok(Node::Stack {
                 name: self.arguments(token, 1, 1)?.remove(0),
                 span,
             }),
-            "props" | "aware" => self.props(token, spec.name),
             // `@csrf` and `@vite(…)` print what the host's helpers return.
             "csrf" => Ok(Node::Echo {
                 expr: Expr::Call {
@@ -278,54 +302,8 @@ impl Parser<'_> {
                     span,
                 })
             }
-            "fragment" => {
-                let name = self.arguments(token, 1, 1)?.remove(0);
-                let (body, stop) = self.nested("fragment", span, &["endfragment"])?;
-                if stop.is_none() {
-                    return Err(self.unclosed("fragment", "endfragment", span));
-                }
-                Ok(Node::Fragment { name, body, span })
-            }
-            "error" | "session" => {
-                let (helper, closer, var, max) = if spec.name == "error" {
-                    ("error", "enderror", "message", 2)
-                } else {
-                    ("session", "endsession", "value", 1)
-                };
-                let args = self.arguments(token, 1, max)?;
-                let (body, stop) = self.nested(spec.name, span, &["else", closer])?;
-                let otherwise = match stop {
-                    None => return Err(self.unclosed(spec.name, closer, span)),
-                    Some(("else", _)) => {
-                        let (otherwise, stop) = self.nested(spec.name, span, &[closer])?;
-                        if stop.is_none() {
-                            return Err(self.unclosed(spec.name, closer, span));
-                        }
-                        Some(otherwise)
-                    }
-                    Some(_) => None,
-                };
-                Ok(Node::Bind {
-                    helper: helper.to_owned(),
-                    args,
-                    var: var.to_owned(),
-                    body,
-                    otherwise,
-                    span,
-                })
-            }
-            "once" => {
-                let (body, stop) = self.nested("once", span, &["endonce"])?;
-                if stop.is_none() {
-                    return Err(self.unclosed("once", "endonce", span));
-                }
-                Ok(Node::Once { body, span })
-            }
-            "switch" => self.switch(token),
-            "foreach" => self.foreach(token, false),
-            "forelse" => self.foreach(token, true),
             "break" | "continue" => {
-                let is_break = spec.name == "break";
+                let is_break = name == "break";
                 if self.loops == 0 && (!is_break || self.switches == 0) {
                     let place = if is_break {
                         "a loop or `@switch`"
@@ -347,8 +325,20 @@ impl Parser<'_> {
                     Node::Continue { when, span }
                 })
             }
-            "class" | "style" | "checked" | "selected" | "disabled" | "readonly" | "required" => {
-                let kind = match spec.name {
+            "json" => Ok(Node::Json {
+                expr: self.expression(token)?,
+                span,
+            }),
+            "js" => Ok(Node::Js {
+                expr: self.expression(token)?,
+                span,
+            }),
+            "method" => Ok(Node::Method {
+                expr: self.expression(token)?,
+                span,
+            }),
+            _ => {
+                let kind = match name {
                     "class" => AttributeKind::Class,
                     "style" => AttributeKind::Style,
                     "checked" => AttributeKind::Checked,
@@ -363,20 +353,60 @@ impl Parser<'_> {
                     span,
                 })
             }
-            "json" => Ok(Node::Json {
-                expr: self.expression(token)?,
-                span,
-            }),
-            "js" => Ok(Node::Js {
-                expr: self.expression(token)?,
-                span,
-            }),
-            "method" => Ok(Node::Method {
-                expr: self.expression(token)?,
-                span,
-            }),
-            _ => Err(self.unexpected(&name, span, stops)),
         }
+    }
+
+    #[inline(never)]
+    fn fragment(&mut self, token: &Token) -> Result<Node, Diagnostic> {
+        let span = token.span;
+        let name = self.arguments(token, 1, 1)?.remove(0);
+        let (body, stop) = self.nested("fragment", span, &["endfragment"])?;
+        if stop.is_none() {
+            return Err(self.unclosed("fragment", "endfragment", span));
+        }
+        Ok(Node::Fragment { name, body, span })
+    }
+
+    /// `@error` and `@session`.
+    #[inline(never)]
+    fn bind(&mut self, token: &Token, name: &'static str) -> Result<Node, Diagnostic> {
+        let span = token.span;
+        let (helper, closer, var, max) = if name == "error" {
+            ("error", "enderror", "message", 2)
+        } else {
+            ("session", "endsession", "value", 1)
+        };
+        let args = self.arguments(token, 1, max)?;
+        let (body, stop) = self.nested(name, span, &["else", closer])?;
+        let otherwise = match stop {
+            None => return Err(self.unclosed(name, closer, span)),
+            Some(("else", _)) => {
+                let (otherwise, stop) = self.nested(name, span, &[closer])?;
+                if stop.is_none() {
+                    return Err(self.unclosed(name, closer, span));
+                }
+                Some(otherwise)
+            }
+            Some(_) => None,
+        };
+        Ok(Node::Bind {
+            helper: helper.to_owned(),
+            args,
+            var: var.to_owned(),
+            body,
+            otherwise,
+            span,
+        })
+    }
+
+    #[inline(never)]
+    fn once(&mut self, token: &Token) -> Result<Node, Diagnostic> {
+        let span = token.span;
+        let (body, stop) = self.nested("once", span, &["endonce"])?;
+        if stop.is_none() {
+            return Err(self.unclosed("once", "endonce", span));
+        }
+        Ok(Node::Once { body, span })
     }
 
     /// An error for a closing or branch directive that doesn't belong where it is.
