@@ -1,0 +1,195 @@
+//! `rustblade`: check RustBlade templates, and report on or migrate Laravel Blade templates.
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+use rustblade_cli::{Outcome, Severity, check_dir, migrate_dir, report_dir};
+
+#[derive(Parser)]
+#[command(name = "rustblade", version, about)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Parse every `.blade.rs` file in a directory and report errors and warnings.
+    Check {
+        /// The view directory.
+        path: PathBuf,
+        /// Print JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Report what in a directory of `.blade.php` files converts automatically, and what needs
+    /// manual work. Writes nothing.
+    Report {
+        /// The view directory, such as `resources/views`.
+        path: PathBuf,
+        /// Print JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Write a `.blade.rs` file beside every `.blade.php` file. Originals are never changed.
+    Migrate {
+        /// The view directory, such as `resources/views`.
+        path: PathBuf,
+        /// Show what would be written without writing it.
+        #[arg(long)]
+        dry_run: bool,
+        /// Overwrite existing `.blade.rs` files.
+        #[arg(long)]
+        force: bool,
+        /// Print JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+fn json<T: serde::Serialize>(value: &T) -> String {
+    serde_json::to_string_pretty(value).expect("reports serialize")
+}
+
+fn run(cli: Cli) -> std::io::Result<ExitCode> {
+    let (Command::Check { path, .. }
+    | Command::Report { path, .. }
+    | Command::Migrate { path, .. }) = &cli.command;
+    if !path.is_dir() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("`{}` isn't a directory", path.display()),
+        ));
+    }
+    match cli.command {
+        Command::Check {
+            path,
+            json: as_json,
+        } => {
+            let (files, findings) = check_dir(&path)?;
+            let errors = findings.iter().filter(|f| f.severity == "error").count();
+            if as_json {
+                println!(
+                    "{}",
+                    json(
+                        &serde_json::json!({ "files": files, "errors": errors, "findings": findings })
+                    )
+                );
+            } else {
+                for f in &findings {
+                    println!(
+                        "{}:{}:{}: {}: {}",
+                        f.file, f.line, f.column, f.severity, f.message
+                    );
+                    if let Some(help) = &f.help {
+                        println!("    help: {help}");
+                    }
+                }
+                println!(
+                    "{files} file(s) checked: {errors} error(s), {} warning(s)",
+                    findings.len() - errors
+                );
+            }
+            Ok(if errors == 0 {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            })
+        }
+        Command::Report {
+            path,
+            json: as_json,
+        } => {
+            let report = report_dir(&path)?;
+            if as_json {
+                println!("{}", json(&report));
+            } else {
+                for file in &report.files {
+                    let manual = file
+                        .issues
+                        .iter()
+                        .filter(|i| i.severity == Severity::Manual)
+                        .count();
+                    println!(
+                        "{}: {} converted, {manual} manual, {} warning(s)",
+                        file.file,
+                        file.converted,
+                        file.issues.len() - manual
+                    );
+                    for issue in &file.issues {
+                        let severity = match issue.severity {
+                            Severity::Manual => "manual",
+                            Severity::Warning => "warning",
+                        };
+                        println!(
+                            "  {}:{} {severity}: {}",
+                            issue.line, issue.column, issue.construct
+                        );
+                        println!("      {}", issue.message);
+                    }
+                }
+                println!(
+                    "{} file(s): {} construct(s) convert automatically, {} need manual work, {} warning(s)",
+                    report.files.len(),
+                    report.converted,
+                    report.manual,
+                    report.warnings
+                );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Migrate {
+            path,
+            dry_run,
+            force,
+            json: as_json,
+        } => {
+            let results = migrate_dir(&path, dry_run, force)?;
+            if as_json {
+                println!("{}", json(&results));
+            } else {
+                for result in &results {
+                    let outcome = match result.outcome {
+                        Outcome::Written => "wrote",
+                        Outcome::WouldWrite => "would write",
+                        Outcome::SkippedExisting => "skipped (exists; --force to overwrite)",
+                    };
+                    println!(
+                        "{outcome} {} -> {}: {} converted, {} TODO{}",
+                        result.source,
+                        result.target,
+                        result.converted,
+                        result.todo,
+                        if result.parses {
+                            ""
+                        } else {
+                            ", needs work before it parses"
+                        }
+                    );
+                }
+                let todo: usize = results.iter().map(|r| r.todo).sum();
+                println!(
+                    "{} file(s){}; {todo} RUSTBLADE-TODO item(s). Run `rustblade report` for the reasons and `rustblade check` after finishing them.",
+                    results.len(),
+                    if dry_run {
+                        ", nothing written (dry run)"
+                    } else {
+                        ""
+                    }
+                );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    match run(Cli::parse()) {
+        Ok(code) => code,
+        Err(error) => {
+            eprintln!("error: {error}");
+            ExitCode::from(2)
+        }
+    }
+}

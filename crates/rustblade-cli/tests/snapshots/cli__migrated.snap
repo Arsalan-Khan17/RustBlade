@@ -1,0 +1,125 @@
+---
+source: crates/rustblade-cli/tests/cli.rs
+expression: migrated
+---
+==== components/alert.blade.rs ====
+@props({ 'type': 'info', 'dismissible': false })
+
+<div {{ attributes.merge({ 'class': 'alert', 'role': 'alert' }) }} data-type="{{ type }}">
+    {{ slot }}
+    @if(dismissible)
+        <button type="button" aria-label="Close">&times;</button>
+    @endif
+</div>
+==== components/badge.blade.rs ====
+@props({ 'tone': 'neutral' })
+
+<span {{ attributes.class({ 'badge': true, 'badge-warn': tone == 'warn' }) }}>{{ slot }}</span>
+==== dashboard.blade.rs ====
+@extends('layouts.app')
+
+@section('title')
+    Dashboard for {{ user.name }}
+@endsection
+
+@section('content')
+    {{-- RUSTBLADE-TODO: PHP code can't run in RustBlade; move the logic to Rust and pass the result in the context --}}@php
+        $total = $orders->sum('amount');
+    @endphp
+
+    <h1>{{-- RUSTBLADE-TODO: the PHP function `__()` has no RustBlade helper; compute the value in Rust, or register a helper --}}{{ __('Welcome back') }}, {{-- RUSTBLADE-TODO: string concatenation (`.`) has no RustBlade equivalent (decision D-2) --}}{{ $user->first_name . ' ' . $user->last_name }}</h1>
+    <p>Joined @datetime($user->created_at)</p>
+
+    {!! user.bio_html !!}
+
+    @include('partials.account')
+    @include('partials.missing-sidebar')
+
+    <x-user-card :user="user" />
+    <x-alert type="warning">{{-- RUSTBLADE-TODO: the method call `orders->count()` runs PHP on application data; compute the value in Rust (decision D-6) --}}{{ $orders->count() }} orders pending</x-alert>
+
+    {{-- RUSTBLADE-TODO: RustBlade has no `@for` or `@while` (templates can't loop without bound); loop over a list from Rust with `@foreach` --}}@for ($i = 0; $i < 3; $i++)
+        <span>{{ i }}</span>
+    {{-- RUSTBLADE-TODO: RustBlade has no `@for` or `@while` (templates can't loop without bound); loop over a list from Rust with `@foreach` --}}@endfor
+
+    {{-- RUSTBLADE-TODO: authorization directives aren't supported; compute a boolean in Rust and use `@if` --}}@can('manage-orders')
+        <a href="/orders">Manage</a>
+    {{-- RUSTBLADE-TODO: authorization directives aren't supported; compute a boolean in Rust and use `@if` --}}@endcan
+
+    <style>
+        @media (max-width: 600px) { h1 { font-size: 1rem; } }
+    </style>
+    <button @click="open = !open">Toggle</button>
+    <p>Contact: support@example.com, @@escaped, @{{ vue }}</p>
+@endsection
+==== layouts/app.blade.rs ====
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>@yield('title', 'Acme')</title>
+    @stack('styles')
+</head>
+<body>
+    @include('partials.footer-links', { 'year': year })
+    <main>
+        @yield('content')
+    </main>
+    @stack('scripts')
+</body>
+</html>
+==== partials/account.blade.rs ====
+{{-- RUSTBLADE-TODO: authorization directives aren't supported; compute a boolean in Rust and use `@if` --}}@auth
+    <p>Signed in as {{-- RUSTBLADE-TODO: the PHP function `auth()` has no RustBlade helper; compute the value in Rust, or register a helper --}}{{ auth()->user()->name }}</p>
+@else
+    <a href="{{-- RUSTBLADE-TODO: the PHP function `route()` has no RustBlade helper; compute the value in Rust, or register a helper --}}{{ route('login') }}">Sign in</a>
+{{-- RUSTBLADE-TODO: authorization directives aren't supported; compute a boolean in Rust and use `@if` --}}@endauth
+==== partials/footer-links.blade.rs ====
+<nav class="links">
+    @foreach(links as link)
+        <a href="{{ link['url'] }}" @class({ 'link': true, 'active': link['active'] })>{{ link['label'] }}</a>
+    @endforeach
+    <small>&copy; {{ year }}</small>
+</nav>
+==== users/index.blade.rs ====
+@extends('layouts.app')
+
+@section('title', 'Users')
+
+@section('content')
+    <h1>{{ title }}</h1>
+
+    @isset(notice)
+        <x-alert type="success" :dismissible="true" class="mb-4">{{ notice }}</x-alert>
+    @endisset
+
+    <ul>
+        @forelse(users as user)
+            <li id="user-{{ user['id'] }}">
+                {{ user['name'] }}
+                @if(user['role'] == 'admin')
+                    <x-badge tone="warn">admin</x-badge>
+                @elseif(length(user['teams']) > 1)
+                    <x-badge>{{ length(user['teams']) }} teams</x-badge>
+                @endif
+                @unless(user['verified'])
+                    <em>unverified</em>
+                @endunless
+            </li>
+        @empty
+            <li>No users yet.</li>
+        @endforelse
+    </ul>
+
+    <form method="POST" action="/users">
+        @csrf
+        <input name="email" value="{{ old('email') }}" @disabled(locked)>
+        @error('email')
+            <p class="error">{{ message }}</p>
+        @enderror
+    </form>
+@endsection
+
+@push('scripts')
+    <script>window.users = @json(users);</script>
+@endpush

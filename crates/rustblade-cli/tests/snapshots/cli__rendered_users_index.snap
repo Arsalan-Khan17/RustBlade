@@ -1,0 +1,55 @@
+---
+source: crates/rustblade-cli/tests/cli.rs
+expression: html
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Users</title>
+    
+</head>
+<body>
+    <nav class="links">
+        <a href="/" class="link">Home</a>
+        <a href="/users" class="link active">Users &amp; teams</a>
+    <small>&copy; 2026</small>
+</nav>
+
+    <main>
+            <h1>People</h1>
+
+        
+<div class="alert mb-4" role="alert" data-type="success">
+    Saved &lt;ok&gt;
+        <button type="button" aria-label="Close">&times;</button>
+</div>
+
+
+    <ul>
+            <li id="user-1">
+                Ada
+                    
+<span class="badge badge-warn">admin</span>
+
+            </li>
+            <li id="user-2">
+                &lt;b&gt;Bob&lt;/b&gt;
+                    
+<span class="badge">2 teams</span>
+
+                    <em>unverified</em>
+            </li>
+    </ul>
+
+    <form method="POST" action="/users">
+        <input type="hidden" name="_token" value="test-token">
+        <input name="email" value="ada@example.com" disabled>
+            <p class="error">Taken</p>
+    </form>
+
+    </main>
+        <script>window.users = [{"id":1,"name":"Ada","role":"admin","teams":["a"],"verified":true},{"id":2,"name":"\u003Cb\u003EBob\u003C/b\u003E","role":"member","teams":["a","b"],"verified":false}];</script>
+
+</body>
+</html>

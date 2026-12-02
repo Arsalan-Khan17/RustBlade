@@ -1,0 +1,160 @@
+---
+source: crates/rustblade-cli/tests/cli.rs
+expression: "serde_json::to_string_pretty(&report).unwrap()"
+---
+{
+  "files": [
+    {
+      "file": "components/alert.blade.php",
+      "converted": 6,
+      "issues": []
+    },
+    {
+      "file": "components/badge.blade.php",
+      "converted": 3,
+      "issues": []
+    },
+    {
+      "file": "dashboard.blade.php",
+      "converted": 13,
+      "issues": [
+        {
+          "line": 8,
+          "column": 5,
+          "severity": "manual",
+          "construct": "@php $total = $orders->sum('amount'); @endphp",
+          "message": "PHP code can't run in RustBlade; move the logic to Rust and pass the result in the context"
+        },
+        {
+          "line": 12,
+          "column": 9,
+          "severity": "manual",
+          "construct": "{{ __('Welcome back') }}",
+          "message": "the PHP function `__()` has no RustBlade helper; compute the value in Rust, or register a helper"
+        },
+        {
+          "line": 12,
+          "column": 35,
+          "severity": "manual",
+          "construct": "{{ $user->first_name . ' ' . $user->last_name }}",
+          "message": "string concatenation (`.`) has no RustBlade equivalent (decision D-2)"
+        },
+        {
+          "line": 13,
+          "column": 15,
+          "severity": "warning",
+          "construct": "@datetime($user->created_at)",
+          "message": "`@datetime` isn't a Blade directive: if it is a custom directive (`Blade::directive`), RustBlade will print it as text; replace it with a helper or a component"
+        },
+        {
+          "line": 15,
+          "column": 5,
+          "severity": "warning",
+          "construct": "{!! $user->bio_html !!}",
+          "message": "raw output: RustBlade prints only trusted HTML here (`Html::trusted` in Rust); a plain string is an error (decision D-1)"
+        },
+        {
+          "line": 18,
+          "column": 5,
+          "severity": "manual",
+          "construct": "partials.missing-sidebar",
+          "message": "the view `partials.missing-sidebar` isn't in this directory"
+        },
+        {
+          "line": 20,
+          "column": 5,
+          "severity": "manual",
+          "construct": "<x-user-card>",
+          "message": "`<x-user-card>` has no anonymous component template: it is probably a class component (`App\\View\\Components`), which needs a Rust `Component` or a template under `components/`"
+        },
+        {
+          "line": 21,
+          "column": 29,
+          "severity": "manual",
+          "construct": "{{ $orders->count() }}",
+          "message": "the method call `orders->count()` runs PHP on application data; compute the value in Rust (decision D-6)"
+        },
+        {
+          "line": 23,
+          "column": 5,
+          "severity": "manual",
+          "construct": "@for ($i = 0; $i < 3; $i++)",
+          "message": "RustBlade has no `@for` or `@while` (templates can't loop without bound); loop over a list from Rust with `@foreach`"
+        },
+        {
+          "line": 25,
+          "column": 5,
+          "severity": "manual",
+          "construct": "@endfor",
+          "message": "RustBlade has no `@for` or `@while` (templates can't loop without bound); loop over a list from Rust with `@foreach`"
+        },
+        {
+          "line": 27,
+          "column": 5,
+          "severity": "manual",
+          "construct": "@can('manage-orders')",
+          "message": "authorization directives aren't supported; compute a boolean in Rust and use `@if`"
+        },
+        {
+          "line": 29,
+          "column": 5,
+          "severity": "manual",
+          "construct": "@endcan",
+          "message": "authorization directives aren't supported; compute a boolean in Rust and use `@if`"
+        }
+      ]
+    },
+    {
+      "file": "layouts/app.blade.php",
+      "converted": 5,
+      "issues": []
+    },
+    {
+      "file": "partials/account.blade.php",
+      "converted": 1,
+      "issues": [
+        {
+          "line": 1,
+          "column": 1,
+          "severity": "manual",
+          "construct": "@auth",
+          "message": "authorization directives aren't supported; compute a boolean in Rust and use `@if`"
+        },
+        {
+          "line": 2,
+          "column": 21,
+          "severity": "manual",
+          "construct": "{{ auth()->user()->name }}",
+          "message": "the PHP function `auth()` has no RustBlade helper; compute the value in Rust, or register a helper"
+        },
+        {
+          "line": 4,
+          "column": 14,
+          "severity": "manual",
+          "construct": "{{ route('login') }}",
+          "message": "the PHP function `route()` has no RustBlade helper; compute the value in Rust, or register a helper"
+        },
+        {
+          "line": 5,
+          "column": 1,
+          "severity": "manual",
+          "construct": "@endauth",
+          "message": "authorization directives aren't supported; compute a boolean in Rust and use `@if`"
+        }
+      ]
+    },
+    {
+      "file": "partials/footer-links.blade.php",
+      "converted": 6,
+      "issues": []
+    },
+    {
+      "file": "users/index.blade.php",
+      "converted": 34,
+      "issues": []
+    }
+  ],
+  "converted": 68,
+  "manual": 14,
+  "warnings": 2
+}

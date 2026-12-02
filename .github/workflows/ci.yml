@@ -101,3 +101,4 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       # Libraries only: dev-dependencies (proptest) need a newer toolchain.
       - run: cargo check -p rustblade-core -p rustblade -p rustblade-axum --lib
+      - run: cargo check -p rustblade-cli --lib --bins

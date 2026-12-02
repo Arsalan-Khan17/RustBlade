@@ -6,6 +6,7 @@ members = [
     "crates/rustblade-laravel",
     "crates/rustblade-axum",
     "crates/rustblade-actix",
+    "crates/rustblade-cli",
     "examples/basic",
     "examples/laravel-rust",
     "examples/axum",
