@@ -162,6 +162,13 @@ impl Evaluator<'_> {
                     .iter()
                     .map(|arg| self.eval(arg, lenient))
                     .collect::<Result<Vec<_>, _>>()?;
+                if let Some(Value::Attributes(bag)) = self.env.scope.lookup(name) {
+                    if self.env.functions.call(name, &[]).is_none() {
+                        return bag.call("merge", &args).map_err(|message| {
+                            Diagnostic::render(format!("`{name}(…)` failed: {message}"), *span)
+                        });
+                    }
+                }
                 match self.env.functions.call(name, &args) {
                     Some(Ok(value)) => Ok(value),
                     Some(Err(message)) => Err(Diagnostic::render(
@@ -182,14 +189,34 @@ impl Evaluator<'_> {
                 }
             }
             Expr::Method {
-                object, name, span, ..
-            } => Err(Diagnostic::render(
-                format!("`{object}` has no method `{name}`"),
-                *span,
-            )
-            .with_help(
-                "only RustBlade's own values, such as component attributes and slots, have methods; compute the value in Rust and pass it in the context",
-            )),
+                object,
+                name,
+                args,
+                span,
+            } => {
+                let receiver = self.eval(object, lenient)?;
+                if !matches!(receiver, Value::Attributes(_) | Value::Slot(_)) {
+                    return Err(Diagnostic::render(
+                        format!("`{object}` has no method `{name}`"),
+                        *span,
+                    )
+                    .with_help(
+                        "only RustBlade's own values, such as component attributes and slots, have methods; compute the value in Rust and pass it in the context",
+                    ));
+                }
+                let args = args
+                    .iter()
+                    .map(|arg| self.eval(arg, lenient))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let result = match &receiver {
+                    Value::Attributes(bag) => bag.call(name, &args),
+                    Value::Slot(slot) => slot.call(name, &args),
+                    _ => unreachable!("checked above"),
+                };
+                result.map_err(|message| {
+                    Diagnostic::render(format!("`{object}.{name}(…)` failed: {message}"), *span)
+                })
+            }
             Expr::Unary { op, expr, span } => {
                 let value = self.eval(expr, lenient)?;
                 match op {
@@ -244,6 +271,17 @@ impl Evaluator<'_> {
                         .with_help(format!("write `{object}?.{key}` or `{object}.{key} ?? default` if it may be missing")),
                 ),
             },
+            Value::Attributes(bag) => match bag.get(key) {
+                Some(found) => Ok(found.clone()),
+                None => Self::missing(
+                    lenient,
+                    Diagnostic::render(format!("`{object}` has no attribute `{key}`"), span)
+                        .with_help(format!("write `{object}.get('{key}')` to get null instead")),
+                ),
+            },
+            Value::Slot(slot) if key == "attributes" => {
+                Ok(Value::Attributes(Arc::new(slot.attributes().clone())))
+            }
             Value::List(list) if key == "length" => Ok(length(list.len())),
             Value::Str(text) if key == "length" => Ok(length(text.chars().count())),
             Value::Null => Self::missing(
@@ -282,6 +320,13 @@ impl Evaluator<'_> {
         span: Span,
     ) -> Result<Value, Diagnostic> {
         match (value, key) {
+            (Value::Attributes(bag), Value::Str(name)) => match bag.get(name) {
+                Some(found) => Ok(found.clone()),
+                None => Self::missing(
+                    lenient,
+                    Diagnostic::render(format!("`{object}` has no attribute `{name}`"), span),
+                ),
+            },
             (Value::Map(map), Value::Str(name)) => match map.get(&**name) {
                 Some(found) => Ok(found.clone()),
                 None => Self::missing(

@@ -23,6 +23,9 @@ pub enum TokenKind {
     Comment,
     /// `@name` or `@name(arguments)`.
     Directive,
+    /// A component or slot tag: `<x-name …>`, `<x-name … />` or `</x-name>`. The parser reads
+    /// its attributes.
+    Tag,
 }
 
 /// A piece of a template.
@@ -33,7 +36,7 @@ pub struct Token {
     /// The whole token, including delimiters.
     pub span: Span,
     /// The contents without delimiters: an echo's expression, a comment's text, or a
-    /// directive's name. Equal to `span` for text.
+    /// directive's name, or a tag's name after `x-`. Equal to `span` for text.
     pub inner: Span,
     /// A directive's arguments, without the parentheses, when it has them.
     pub args: Option<Span>,
@@ -104,6 +107,7 @@ impl Lexer<'_> {
             pos = match self.bytes[pos] {
                 b'{' => self.brace(pos)?,
                 b'@' => self.at(pos)?,
+                b'<' => self.tag(pos)?,
                 _ => pos + 1,
             };
         }
@@ -243,6 +247,75 @@ impl Lexer<'_> {
         Ok(end)
     }
 
+    /// Handles `<` at `pos`: a component or slot tag (`<x-name`, `</x-name`), or text.
+    fn tag(&mut self, pos: usize) -> Result<usize, Diagnostic> {
+        let rest = &self.bytes[pos..];
+        let name_start = if rest.starts_with(b"</x-") {
+            pos + 4
+        } else if rest.starts_with(b"<x-") {
+            pos + 3
+        } else {
+            return Ok(pos + 1);
+        };
+        if !self
+            .bytes
+            .get(name_start)
+            .is_some_and(u8::is_ascii_alphabetic)
+        {
+            return Ok(pos + 1);
+        }
+        let mut name_end = name_start;
+        while name_end < self.bytes.len()
+            && (is_name_byte(self.bytes[name_end])
+                || matches!(self.bytes[name_end], b'-' | b'.' | b':'))
+        {
+            name_end += 1;
+        }
+
+        // Find the closing `>`, skipping quoted attribute values and `{{ … }}`.
+        let unclosed = || {
+            Diagnostic::syntax(
+                format!(
+                    "unclosed tag `<{}`: expected `>`",
+                    &self.source[pos + 1..name_end]
+                ),
+                Span::new(pos, name_end),
+            )
+        };
+        let mut at = name_end;
+        loop {
+            let Some(&byte) = self.bytes.get(at) else {
+                return Err(unclosed());
+            };
+            match byte {
+                b'>' => break,
+                quote @ (b'"' | b'\'') => {
+                    // HTML attribute values have no backslash escapes.
+                    let close = self.bytes[at + 1..]
+                        .iter()
+                        .position(|&b| b == quote)
+                        .ok_or_else(unclosed)?;
+                    at += close + 2;
+                }
+                b'{' if self.bytes[at..].starts_with(b"{{") => {
+                    let close = find_close(self.source, at + 2, "}}").ok_or_else(unclosed)??;
+                    at = close + 2;
+                }
+                _ => at += 1,
+            }
+        }
+        let end = at + 1;
+        self.flush(pos);
+        self.tokens.push(Token {
+            kind: TokenKind::Tag,
+            span: Span::new(pos, end),
+            inner: Span::new(name_start, name_end),
+            args: None,
+        });
+        self.text_start = end;
+        Ok(end)
+    }
+
     fn verbatim(&mut self, pos: usize, name: Span) -> Result<usize, Diagnostic> {
         let Some(found) = self.source[name.end..].find("@endverbatim") else {
             return Err(Diagnostic::syntax(
@@ -263,7 +336,11 @@ impl Lexer<'_> {
 
 /// Finds the offset of `close` at bracket depth zero, skipping string literals. Returns `None`
 /// when it never appears, and an error for an unterminated string.
-fn find_close(source: &str, start: usize, close: &str) -> Option<Result<usize, Diagnostic>> {
+pub(crate) fn find_close(
+    source: &str,
+    start: usize,
+    close: &str,
+) -> Option<Result<usize, Diagnostic>> {
     let bytes = source.as_bytes();
     let mut depth = 0usize;
     let mut pos = start;
@@ -308,9 +385,13 @@ fn skip_string(bytes: &[u8], start: usize, quote: u8) -> Result<usize, Diagnosti
 }
 
 fn is_structural(source: &str, token: &Token) -> bool {
-    token.kind == TokenKind::Directive
-        && directives::lookup(&source[token.inner.start..token.inner.end])
-            .is_some_and(|spec| spec.structural)
+    let name = &source[token.inner.start..token.inner.end];
+    match token.kind {
+        TokenKind::Directive => directives::lookup(name).is_some_and(|spec| spec.structural),
+        // Slot tags only mark where a slot starts and ends.
+        TokenKind::Tag => name == "slot" || name.starts_with("slot:"),
+        _ => false,
+    }
 }
 
 fn is_blank(text: &str) -> bool {
@@ -352,7 +433,7 @@ fn remove_standalone_lines(source: &str, mut tokens: Vec<Token>) -> Vec<Token> {
                     }
                 }
                 TokenKind::Comment => {}
-                TokenKind::Directive if is_structural(source, token) => {}
+                _ if is_structural(source, token) => {}
                 _ => break,
             }
         }
@@ -383,7 +464,7 @@ fn remove_standalone_lines(source: &str, mut tokens: Vec<Token>) -> Vec<Token> {
                     }
                 }
                 TokenKind::Comment => {}
-                TokenKind::Directive if is_structural(source, token) => {}
+                _ if is_structural(source, token) => {}
                 _ => break,
             }
         }
@@ -442,6 +523,7 @@ mod tests {
                 }
                 TokenKind::Echo | TokenKind::RawEcho => "<echo>".to_owned(),
                 TokenKind::Comment => String::new(),
+                TokenKind::Tag => format!("[{}]", &source[token.inner.start..token.inner.end]),
             })
             .collect()
     }
@@ -653,5 +735,40 @@ mod tests {
     fn standalone_lines_at_the_edges_and_with_crlf() {
         assert_eq!(shape("@if(x)\nyes\n@endif"), "<if>yes\n<endif>");
         assert_eq!(shape("a\r\n  @endif  \r\nb"), "a\r\n<endif>b");
+    }
+
+    #[test]
+    fn recognises_component_tags() {
+        assert_eq!(
+            shape_tags(
+                "a <x-alert type=\"x > y\" :user='u' {{ attributes }}>b</x-alert> <x-icon/> <xy> <x-1>"
+            ),
+            "a [alert]b[alert] [icon] <xy> <x-1>"
+        );
+        assert_eq!(
+            shape_tags("<x-forms.input /><x-billing::invoice />"),
+            "[forms.input][billing::invoice]"
+        );
+        let error = tokenize("<x-alert type=\"x").unwrap_err();
+        assert_eq!(error.message, "unclosed tag `<x-alert`: expected `>`");
+    }
+
+    #[test]
+    fn slot_tag_lines_disappear() {
+        assert_eq!(
+            shape_tags("<x-card>\n    <x-slot:title>\n    T\n    </x-slot>\n</x-card>\n"),
+            "[card]\n[slot:title]    T\n[slot][card]\n"
+        );
+    }
+
+    fn shape_tags(source: &str) -> String {
+        tokenize(source)
+            .unwrap()
+            .into_iter()
+            .map(|token| match token.kind {
+                TokenKind::Tag => format!("[{}]", &source[token.inner.start..token.inner.end]),
+                _ => source[token.span.start..token.span.end].to_owned(),
+            })
+            .collect()
     }
 }

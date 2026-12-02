@@ -1,6 +1,11 @@
 //! Builds the [`Node`] tree from the lexer's tokens.
 
-use crate::ast::{AttributeKind, Branch, Case, IncludeKind, Node, SectionBody, Test};
+mod tags;
+
+use crate::ast::{
+    Attr, AttributeKind, Branch, Case, ComponentName, IncludeKind, Interp, Node, SectionBody, Test,
+};
+use crate::component::camel;
 use crate::diagnostics::{Diagnostic, Span, locate};
 use crate::directives::{self, Support};
 use crate::expression::{Expr, parse_arguments, parse_expression, parse_foreach};
@@ -26,6 +31,8 @@ pub fn parse(source: &str) -> Result<Vec<Node>, Diagnostic> {
         switches: 0,
         sections: 0,
         extends: false,
+        closing: Vec::new(),
+        components: 0,
     };
     let (nodes, _) = parser.block(&[])?;
     Ok(nodes)
@@ -49,6 +56,10 @@ struct Parser<'s> {
     sections: usize,
     /// Whether the template has an `@extends`.
     extends: bool,
+    /// The names of the component and slot tags currently open, innermost last.
+    closing: Vec<String>,
+    /// How many components are open, for `<x-slot>`.
+    components: usize,
 }
 
 /// What ended a block: the terminator's key (its name, or `empty:bare` for `@empty` without
@@ -117,6 +128,21 @@ impl Parser<'_> {
                 TokenKind::Text => nodes.push(Node::Text(token.span)),
                 TokenKind::Comment => {}
                 TokenKind::Echo | TokenKind::RawEcho => nodes.push(self.echo(&token)?),
+                TokenKind::Tag => {
+                    let tag = tags::parse_tag(self.source, &token)?;
+                    if tag.closing {
+                        if stops.contains(&"tag:close") && self.closes_innermost(&tag.name) {
+                            return Ok((nodes, Some(("tag:close", token))));
+                        }
+                        return Err(self.unexpected_close(&tag.name, token.span));
+                    }
+                    let node = if tag.name == "slot" || tag.name.starts_with("slot:") {
+                        self.slot(tag)?
+                    } else {
+                        self.component(tag)?
+                    };
+                    nodes.push(node);
+                }
                 TokenKind::Directive => {
                     let key = self.key(&token);
                     if stops.contains(&key) {
@@ -229,6 +255,7 @@ impl Parser<'_> {
                 name: self.arguments(token, 1, 1)?.remove(0),
                 span,
             }),
+            "props" | "aware" => self.props(token, spec.name),
             "once" => {
                 let (body, stop) = self.nested("once", span, &["endonce"])?;
                 if stop.is_none() {
@@ -454,6 +481,197 @@ impl Parser<'_> {
             when,
             body,
             span: token.span,
+        })
+    }
+
+    /// Whether a closing tag named `name` closes the innermost open tag. `</x-slot>` closes
+    /// any slot; `</x-slot:title>` only `<x-slot:title>`.
+    fn closes_innermost(&self, name: &str) -> bool {
+        self.closing.last().is_some_and(|open| {
+            open == name || (name == "slot" && (open == "slot" || open.starts_with("slot:")))
+        })
+    }
+
+    fn unexpected_close(&self, name: &str, span: Span) -> Diagnostic {
+        match self.closing.last() {
+            Some(open) => Diagnostic::syntax(
+                format!("`</x-{name}>` doesn't close the open `<x-{open}>`"),
+                span,
+            ),
+            None => Diagnostic::syntax(
+                format!("unexpected `</x-{name}>`: no component is open"),
+                span,
+            ),
+        }
+    }
+
+    /// Parses a tag's content up to its closing tag.
+    fn tag_body(
+        &mut self,
+        tag: &tags::Tag,
+        opener: &'static str,
+        closing_name: String,
+    ) -> Result<Vec<Node>, Diagnostic> {
+        self.closing.push(closing_name);
+        let result = self.nested(opener, tag.span, &["tag:close"]);
+        self.closing.pop();
+        let (body, stop) = result?;
+        if stop.is_none() {
+            return Err(Diagnostic::syntax(
+                format!(
+                    "`<x-{}>` is never closed: expected `</x-{}>`",
+                    tag.name, tag.name
+                ),
+                tag.span,
+            ));
+        }
+        Ok(body)
+    }
+
+    fn component(&mut self, tag: tags::Tag) -> Result<Node, Diagnostic> {
+        let mut attrs = tag.attrs.clone();
+        let name = if tag.name == "dynamic-component" {
+            let position = attrs
+                .iter()
+                .position(|attr| matches!(attr, Attr::Bound { name, .. } if name == "component"));
+            let Some(Attr::Bound { expr, .. }) = position.map(|index| attrs.remove(index)) else {
+                return Err(Diagnostic::syntax(
+                    "`<x-dynamic-component>` needs `:component=\"…\"`, the component's name",
+                    tag.span,
+                ));
+            };
+            ComponentName::Dynamic(expr)
+        } else {
+            ComponentName::Static(tag.name.clone())
+        };
+
+        let body = if tag.self_closing {
+            None
+        } else {
+            // The content is the component's slot, rendered on its own: `@break` and
+            // `@continue` can't reach a loop outside the component.
+            let loops = std::mem::take(&mut self.loops);
+            let switches = std::mem::take(&mut self.switches);
+            self.components += 1;
+            let body = self.tag_body(&tag, "component", tag.name.clone());
+            self.components -= 1;
+            self.loops = loops;
+            self.switches = switches;
+            Some(body?)
+        };
+        Ok(Node::Component {
+            name,
+            attrs,
+            body,
+            span: tag.span,
+        })
+    }
+
+    fn slot(&mut self, tag: tags::Tag) -> Result<Node, Diagnostic> {
+        if self.components == 0 {
+            return Err(Diagnostic::syntax(
+                "`<x-slot>` can only be used inside a component",
+                tag.span,
+            ));
+        }
+        let mut attrs = tag.attrs.clone();
+        let name = if let Some(name) = tag.name.strip_prefix("slot:") {
+            name.to_owned()
+        } else {
+            let position = attrs
+                .iter()
+                .position(|attr| matches!(attr, Attr::Literal { name, .. } if name == "name"));
+            let static_name = position.and_then(|index| match &attrs[index] {
+                Attr::Literal {
+                    value: Some(parts), ..
+                } => match parts.as_slice() {
+                    [Interp::Text(span)] => Some(text(self.source, *span).to_owned()),
+                    _ => None,
+                },
+                _ => None,
+            });
+            let (Some(index), Some(name)) = (position, static_name) else {
+                return Err(Diagnostic::syntax(
+                    "a slot needs a name: `<x-slot:title>` or `<x-slot name=\"title\">`",
+                    tag.span,
+                ));
+            };
+            attrs.remove(index);
+            name
+        };
+        let body = if tag.self_closing {
+            Vec::new()
+        } else {
+            // `<x-slot name="x">` closes with `</x-slot>` or `</x-slot:x>`.
+            self.tag_body(&tag, "slot", format!("slot:{name}"))?
+        };
+        Ok(Node::Slot {
+            name: camel(&name),
+            attrs,
+            body,
+            span: tag.span,
+        })
+    }
+
+    /// `@props([required], { defaults })` and `@aware(…)`.
+    fn props(&self, token: &Token, name: &'static str) -> Result<Node, Diagnostic> {
+        if let Some((opener, _)) = self.open.last() {
+            return Err(Diagnostic::syntax(
+                format!(
+                    "`@{name}` must be at the top level of a component, not inside `@{opener}`"
+                ),
+                token.span,
+            ));
+        }
+        let invalid = || {
+            Diagnostic::syntax(
+                format!(
+                    "`@{name}` takes a list of names and/or a map of defaults, such as `@{name}(['user'], {{ type: 'info' }})`"
+                ),
+                token.span,
+            )
+        };
+        let mut required = Vec::new();
+        let mut defaults = Vec::new();
+        for arg in self.arguments(token, 1, 2)? {
+            match arg {
+                Expr::List { items, .. } => {
+                    for item in items {
+                        match item {
+                            Expr::Literal {
+                                value: crate::expression::Literal::Str(prop),
+                                ..
+                            } => required.push(camel(&prop)),
+                            _ => return Err(invalid()),
+                        }
+                    }
+                }
+                Expr::Map { entries, .. } => {
+                    for (prop, value) in entries {
+                        defaults.push((camel(&prop), value));
+                    }
+                }
+                _ => return Err(invalid()),
+            }
+        }
+        Ok(if name == "props" {
+            Node::Props {
+                required,
+                defaults,
+                span: token.span,
+            }
+        } else {
+            let mut entries: Vec<(String, Option<Expr>)> =
+                required.into_iter().map(|prop| (prop, None)).collect();
+            entries.extend(
+                defaults
+                    .into_iter()
+                    .map(|(prop, value)| (prop, Some(value))),
+            );
+            Node::Aware {
+                entries,
+                span: token.span,
+            }
         })
     }
 
@@ -876,10 +1094,10 @@ mod tests {
             error.message,
             "`@php` is not supported: RustBlade templates don't run PHP"
         );
-        let error = parse("@props(['a'])").unwrap_err();
+        let error = parse("@each('a', b, 'c')").unwrap_err();
         assert_eq!(
             error.message,
-            "`@props` is not supported yet in this version of RustBlade"
+            "`@each` is not supported yet in this version of RustBlade"
         );
     }
 
@@ -1000,6 +1218,104 @@ mod tests {
             parse("@stack()").unwrap_err().message,
             "`@stack` takes 1 argument, not 0"
         );
+    }
+
+    #[test]
+    fn parses_components_and_slots() {
+        let source = "<x-card class=\"p-{{ size }}\" :user=\"user\" disabled ::x-on=\"y\" {{ attributes }}><x-slot:card-title class=\"t\">T</x-slot>body<x-slot name=\"footer\">F</x-slot:footer></x-card><x-icon/>";
+        let nodes = parse(source).unwrap();
+        let Node::Component {
+            name: ComponentName::Static(name),
+            attrs,
+            body: Some(body),
+            ..
+        } = &nodes[0]
+        else {
+            panic!("{nodes:?}")
+        };
+        assert_eq!(name, "card");
+        assert_eq!(attrs.len(), 5);
+        assert!(
+            matches!(&attrs[0], Attr::Literal { name, value: Some(parts), .. } if name == "class" && parts.len() == 2)
+        );
+        assert!(matches!(&attrs[1], Attr::Bound { name, .. } if name == "user"));
+        assert!(matches!(&attrs[2], Attr::Literal { name, value: None, .. } if name == "disabled"));
+        assert!(matches!(&attrs[3], Attr::Literal { name, .. } if name == ":x-on"));
+        assert!(matches!(&attrs[4], Attr::Forward { .. }));
+        let slots: Vec<&str> = body
+            .iter()
+            .filter_map(|node| match node {
+                Node::Slot { name, .. } => Some(name.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(slots, ["cardTitle", "footer"]);
+        assert!(matches!(&nodes[1], Node::Component { body: None, .. }));
+    }
+
+    #[test]
+    fn parses_dynamic_components_props_and_aware() {
+        let nodes = parse("<x-dynamic-component :component=\"kind\" a=\"b\" />").unwrap();
+        assert!(
+            matches!(&nodes[0], Node::Component { name: ComponentName::Dynamic(_), attrs, .. } if attrs.len() == 1)
+        );
+        let nodes =
+            parse("@props(['user-id'], { type: 'info' })\n@aware({ color: 'gray' })").unwrap();
+        assert!(
+            matches!(&nodes[0], Node::Props { required, defaults, .. } if required == &["userId"] && defaults.len() == 1)
+        );
+        assert!(matches!(&nodes[1], Node::Aware { entries, .. } if entries.len() == 1));
+    }
+
+    #[test]
+    fn component_errors() {
+        for (source, message) in [
+            (
+                "<x-card>",
+                "`<x-card>` is never closed: expected `</x-card>`",
+            ),
+            (
+                "<x-card></x-panel>",
+                "`</x-panel>` doesn't close the open `<x-card>`",
+            ),
+            ("</x-card>", "unexpected `</x-card>`: no component is open"),
+            (
+                "<x-slot:title>T</x-slot>",
+                "`<x-slot>` can only be used inside a component",
+            ),
+            (
+                "<x-card><x-slot>T</x-slot></x-card>",
+                "a slot needs a name: `<x-slot:title>` or `<x-slot name=\"title\">`",
+            ),
+            (
+                "<x-card><x-slot:a>T</x-slot:b></x-card>",
+                "`</x-slot:b>` doesn't close the open `<x-slot:a>`",
+            ),
+            (
+                "<x-dynamic-component />",
+                "`<x-dynamic-component>` needs `:component=\"…\"`, the component's name",
+            ),
+            (
+                "<x-card :user />",
+                "`:user` needs an expression: `:user=\"…\"`",
+            ),
+            ("<x-card a=b />", "the value of `a` must be quoted"),
+            ("<x-card a$b=\"c\" />", "`a$b` isn't a valid attribute name"),
+            (
+                "@if(a) @props(['x']) @endif",
+                "`@props` must be at the top level of a component, not inside `@if`",
+            ),
+            (
+                "@props('x')",
+                "`@props` takes a list of names and/or a map of defaults, such as `@props(['user'], { type: 'info' })`",
+            ),
+            (
+                "@foreach(a as b) <x-card> @break </x-card> @endforeach",
+                "`@break` can only be used inside a loop or `@switch`",
+            ),
+        ] {
+            assert_eq!(parse(source).unwrap_err().message, message, "{source}");
+        }
     }
 
     /// Runs `f` on a thread with a 1 MiB stack: half the 2 MiB that test threads and Tokio

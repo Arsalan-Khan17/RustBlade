@@ -169,6 +169,94 @@ pub enum Node {
         /// The opening directive.
         span: Span,
     },
+    /// `<x-name …>…</x-name>` or `<x-name … />`.
+    Component {
+        /// Which component.
+        name: ComponentName,
+        /// The tag's attributes, in order.
+        attrs: Vec<Attr>,
+        /// The content between the tags: the default slot plus any `<x-slot>`s. `None` for a
+        /// self-closing tag.
+        body: Option<Vec<Node>>,
+        /// The opening tag.
+        span: Span,
+    },
+    /// `<x-slot:name …>…</x-slot>` or `<x-slot name="name">…</x-slot>`, inside a component.
+    Slot {
+        /// The slot's variable name, camel-cased (`user-info` becomes `userInfo`).
+        name: String,
+        /// The slot tag's attributes.
+        attrs: Vec<Attr>,
+        /// The slot's content.
+        body: Vec<Node>,
+        /// The opening tag.
+        span: Span,
+    },
+    /// `@props([required], { defaults })`, at the top of a component.
+    Props {
+        /// Props without defaults, which callers must pass.
+        required: Vec<String>,
+        /// Props with defaults.
+        defaults: Vec<(String, Expr)>,
+        /// The directive.
+        span: Span,
+    },
+    /// `@aware([names], { defaults })`: values from the nearest parent component that has them.
+    Aware {
+        /// The names, each with its default when one is given.
+        entries: Vec<(String, Option<Expr>)>,
+        /// The directive.
+        span: Span,
+    },
+}
+
+/// A component's name: written in the tag, or computed by `<x-dynamic-component>`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ComponentName {
+    /// `<x-alert>`: `alert`. May hold dots and a `namespace::` prefix.
+    Static(String),
+    /// `<x-dynamic-component :component="expr">`.
+    Dynamic(Expr),
+}
+
+/// One attribute written on a component or slot tag.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Attr {
+    /// `name="text {{ interpolated }}"`, or a bare `name` (`value` is `None`, meaning `true`).
+    /// `::name="text"` arrives here as the literal attribute `:name`.
+    Literal {
+        /// The attribute's name, as written.
+        name: String,
+        /// The value's parts, or `None` for a bare attribute.
+        value: Option<Vec<Interp>>,
+        /// The whole attribute.
+        span: Span,
+    },
+    /// `:name="expression"`.
+    Bound {
+        /// The attribute's name, without the colon.
+        name: String,
+        /// The expression.
+        expr: Expr,
+        /// The whole attribute.
+        span: Span,
+    },
+    /// `{{ attributes }}` inside the tag: forwards an attribute bag's attributes.
+    Forward {
+        /// The expression, which must be an attribute bag.
+        expr: Expr,
+        /// The echo.
+        span: Span,
+    },
+}
+
+/// A part of a literal attribute value.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Interp {
+    /// Literal text.
+    Text(Span),
+    /// `{{ expression }}`.
+    Echo(Expr),
 }
 
 /// The content of a [`Section`](Node::Section).

@@ -6,6 +6,7 @@
 //! 0.x releases.
 
 pub mod ast;
+pub mod component;
 pub mod diagnostics;
 pub mod directives;
 pub mod evaluator;

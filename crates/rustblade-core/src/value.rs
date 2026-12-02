@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use crate::Html;
+use crate::component::{AttributeBag, Slot};
 
 /// An insertion-ordered map of names to values.
 pub type Map = indexmap::IndexMap<Arc<str>, Value>;
@@ -26,11 +27,16 @@ pub enum Value {
     Map(Arc<Map>),
     /// Trusted markup, printed as is.
     Html(Html),
+    /// A component's attribute bag, `attributes`. Prints as HTML attributes, each value
+    /// escaped.
+    Attributes(Arc<AttributeBag>),
+    /// A component slot, such as `slot` or a named slot. Prints as its (trusted) markup.
+    Slot(Arc<Slot>),
 }
 
 impl Value {
     /// The name of the value's type, for messages: `null`, `bool`, `int`, `float`, `string`,
-    /// `list`, `map` or `html`.
+    /// `list`, `map`, `html`, `attributes` or `slot`.
     #[must_use]
     pub const fn type_name(&self) -> &'static str {
         match self {
@@ -42,6 +48,8 @@ impl Value {
             Self::List(_) => "list",
             Self::Map(_) => "map",
             Self::Html(_) => "html",
+            Self::Attributes(_) => "attributes",
+            Self::Slot(_) => "slot",
         }
     }
 
@@ -51,8 +59,8 @@ impl Value {
         matches!(self, Self::Null)
     }
 
-    /// Truthiness (decision D-5): `false`, `null`, `0`, `0.0`, `NaN`, `""`, `[]`, `{}` and empty
-    /// HTML are falsy. Everything else is truthy, **including the string `"0"`**.
+    /// Truthiness (decision D-5): `false`, `null`, `0`, `0.0`, `NaN`, `""`, `[]`, `{}`, empty
+    /// HTML, an empty attribute bag and an empty slot are falsy. Everything else is truthy, **including the string `"0"`**.
     #[must_use]
     pub fn is_truthy(&self) -> bool {
         match self {
@@ -64,6 +72,8 @@ impl Value {
             Self::List(items) => !items.is_empty(),
             Self::Map(map) => !map.is_empty(),
             Self::Html(html) => !html.is_empty(),
+            Self::Attributes(bag) => !bag.is_empty(),
+            Self::Slot(slot) => !slot.is_empty(),
         }
     }
 
@@ -84,6 +94,14 @@ impl Value {
                 **text == *html.as_str()
             }
             (Self::Html(a), Self::Html(b)) => a == b,
+            (Self::Slot(slot), Self::Str(text)) | (Self::Str(text), Self::Slot(slot)) => {
+                slot.html().as_str() == &**text
+            }
+            (Self::Slot(slot), Self::Html(html)) | (Self::Html(html), Self::Slot(slot)) => {
+                slot.html() == html
+            }
+            (Self::Slot(a), Self::Slot(b)) => a.html() == b.html(),
+            (Self::Attributes(a), Self::Attributes(b)) => a == b,
             (Self::List(a), Self::List(b)) => {
                 a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.equals(y))
             }

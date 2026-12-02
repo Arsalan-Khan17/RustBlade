@@ -22,6 +22,14 @@ impl Serialize for Value {
             Self::Float(value) => serializer.serialize_f64(*value),
             Self::Str(value) => serializer.serialize_str(value),
             Self::Html(html) => html.serialize(serializer),
+            Self::Slot(slot) => slot.html().serialize(serializer),
+            Self::Attributes(bag) => {
+                let mut out = serializer.serialize_map(None)?;
+                for (name, item) in bag.iter() {
+                    out.serialize_entry(name, item)?;
+                }
+                out.end()
+            }
             Self::List(items) => {
                 let mut seq = serializer.serialize_seq(Some(items.len()))?;
                 for item in items.iter() {

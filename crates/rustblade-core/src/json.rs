@@ -34,6 +34,19 @@ fn write_value(out: &mut String, value: &Value, script_safe: bool) {
         Value::Float(_) => out.push_str("null"),
         Value::Str(text) => write_string(out, text, script_safe),
         Value::Html(html) => write_string(out, html.as_str(), script_safe),
+        Value::Slot(slot) => write_string(out, slot.html().as_str(), script_safe),
+        Value::Attributes(bag) => {
+            out.push('{');
+            for (index, (name, item)) in bag.iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                write_string(out, name, script_safe);
+                out.push(':');
+                write_value(out, item, script_safe);
+            }
+            out.push('}');
+        }
         Value::List(items) => {
             out.push('[');
             for (index, item) in items.iter().enumerate() {
