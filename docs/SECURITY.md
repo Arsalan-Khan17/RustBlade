@@ -112,11 +112,11 @@ The parser limits are 32 and 32, so the worst parse fits in a 1 MiB stack in a d
 
 ## 10. Browser, property and fuzz testing
 
-- **Browser tests (in place since M2, run in CI):** `tests/browser` renders 12 XSS payloads into 8 output contexts and loads all 97 pages in Chromium, Firefox and WebKit with Playwright. Each page must run no payload, open no dialog and throw no error, and the browser must read back exactly the original string.
-  - The contexts are: element text, double- and single-quoted attributes, `<textarea>`, `@json` and `@js` in `<script>`, `@js` in an event attribute, and `@json` in a single-quoted attribute.
+- **Browser tests (in place since M2, run in CI):** `tests/browser` renders 12 XSS payloads into 10 output contexts and loads all 121 pages in Chromium, Firefox and WebKit with Playwright. Each page must run no payload, open no dialog and throw no error, and the browser must read back exactly the original string.
+  - The contexts are: element text, double- and single-quoted attributes, `<textarea>`, `@json` and `@js` in `<script>`, `@js` in an event attribute, `@json` in a single-quoted attribute, and (since M4) component attribute bags fed by a bound prop and by an interpolated literal attribute.
   - A negative control (unescaped payloads, run once and not committed) showed the same checks catch execution in every browser, including asynchronous `<img onerror>`.
   - The unquoted-attribute limitation (§3) has its own page, which asserts that the injection **does** work, so the documented warning stays true.
-  - Result on 2026-12-02: 294 of 294 passed.
+  - Result on 2026-12-03, after Milestone 4: 366 of 366 passed (122 checks × 3 browsers).
 - **Property tests (in place since M1):** the lexer and parser never panic on arbitrary input or on random sequences of delimiters, and escaped output of arbitrary strings contains no `<`, `>`, `"` or `'`. They found one real bug, a panic on multi-byte characters, now fixed with a regression test.
 - **Planned (M8):** `cargo-fuzz` targets for `parse`, `render_source` with fixed data, and `ViewName::parse`.
 

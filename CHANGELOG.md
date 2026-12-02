@@ -6,6 +6,14 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Added
 
+- Milestone 4, components:
+  - anonymous `<x-…>` components (self-closing, nested, dot and `namespace::` names, `<x-dynamic-component>`), with literal, interpolated, bound, passthrough and forwarded attributes;
+  - `@props` and `@aware`, with camelCase prop names;
+  - default and named slots with attributes and Blade's slot methods;
+  - attribute bags (`AttributeBag`) with Blade's methods and merge rules;
+  - isolated component scopes, with `Builder::share` for engine-wide data;
+  - Rust-backed components (`Component`, `Builder::component`);
+  - the example dashboard built from components.
 - Milestone 3, includes and layouts:
   - `@include`, `@includeIf`, `@includeWhen`, `@includeUnless` and `@includeFirst`;
   - `@extends`, `@section`, `@yield`, `@show`, `@parent`, `@hasSection` and `@sectionMissing`;

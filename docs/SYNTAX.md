@@ -178,10 +178,10 @@ Errors name the template, line and column, and the full path that failed, e.g. `
 - `name(args)` calls a **registered helper**. Helpers live in their own namespace: a data variable named `url` never shadows the `url(..)` helper, and data values can never be called. Calling an unregistered name is an error that lists the registered helpers.
 - Helpers are registered from Rust (`engine.helper("upper", |s: &str| s.to_uppercase())`). They receive values, not engine internals.
 - **Methods follow Blade [D-6].** The attribute bag and slots expose Blade's own methods, with Blade's names (camelCase), taken from `Illuminate\View\ComponentAttributeBag`, `ComponentSlot` and the `InteractsWithData` trait:
-  - attribute bag: `merge(map)`, `class(list|map)`, `style(list|map)`, `only(name|list)`, `except(name|list)`, `get(name, default?)`, `has(name|list)`, `hasAny(name|list)`, `missing(name)`, `whereStartsWith(prefix|list)`, `whereDoesntStartWith(prefix|list)`, `thatStartWith(prefix|list)` (alias), `first(default?)`, `onlyProps(list)`, `exceptProps(list)`, `prepends(value)` (inside `merge` defaults), `isEmpty()`, `isNotEmpty()`, `all()`, `toHtml()`; and calling the bag directly, `attributes({ ... })`, is `merge`;
+  - attribute bag: `merge(map)`, `class(list|map)`, `style(list|map)`, `only(name|list)`, `except(name|list)`, `get(name, default?)`, `has(name|list)`, `hasAny(name|list)`, `missing(name)`, `whereStartsWith(prefix|list)`, `whereDoesntStartWith(prefix|list)`, `thatStartWith(prefix|list)` (alias), `first(default?)`, `onlyProps(list)`, `exceptProps(list)`, `isEmpty()`, `isNotEmpty()`, `all()`, `toHtml()`; and calling the bag directly, `attributes({ ... })`, is `merge`;
   - slot: `isEmpty()`, `isNotEmpty()`, `hasActualContent()`, `toHtml()`, and the property `attributes`.
 
-  Not available, because they need PHP closures or mutate state: `filter(callback)`, `hasActualContent(callable)`, `setAttributes`, `withAttributes`, array-style writes. Blade allows arbitrary PHP method calls on application objects. RustBlade cannot, because the spec forbids executing application methods. `.method()` on application data is therefore a render error that names the value, and there is no reflection.
+  Not available, because they need PHP closures, mutate state, or rely on PHP's appendable-value objects: `filter(callback)`, `hasActualContent(callable)`, `setAttributes`, `withAttributes`, `prepends`, array-style writes. Blade allows arbitrary PHP method calls on application objects. RustBlade cannot, because the spec forbids executing application methods. `.method()` on application data is therefore a render error that names the value, and there is no reflection.
 - Core helpers that ship with the engine (M2): `json(v)` (returns string), `length(v)`, `lower(s)`, `upper(s)`. Framework helpers (`url`, `route`, `old`, `csrf_token`, `vite`, …) are registered by the adapter (§5.10).
 
 ---
@@ -403,7 +403,8 @@ Using a framework directive whose helper is not registered (for example `@csrf` 
 ## 6. Whitespace **[D-8]**
 
 - A line that contains only **structural** directives (`@if`, `@elseif`, `@else`, `@endif`, loops, `@section` block form, `@endsection`, `@push` … `@endpush`, `@extends`, `@props`, `@switch`/`@case`, `@break`/`@continue`, etc.) and whitespace is removed **entirely**, including its newline.
-- Every other construct, including `@yield`, `@stack`, `@include`, echoes and components, keeps the surrounding whitespace exactly.
+- `<x-slot>` and `</x-slot>` tags count as structural too.
+- Every other construct, including `@yield`, `@stack`, `@include`, echoes and component tags, keeps the surrounding whitespace exactly.
 - No other trimming. Output is byte-for-byte predictable and covered by snapshot tests.
 
 ---
@@ -412,77 +413,111 @@ Using a framework directive whose helper is not registered (for example `@csrf` 
 
 ### 7.1 Resolution
 
-| Tag | View |
+| Tag | View, first match wins |
 |---|---|
-| `<x-alert>` | `components.alert` → `components/alert.blade.rs`, else `components/alert/index.blade.rs` |
-| `<x-forms.input>` | `components.forms.input` |
-| `<x-billing::invoice>` | `billing::components.invoice` (namespace) |
-| `<x-dynamic-component :component="name">` | resolved at render time |
-| registered Rust component | checked before the file lookup (§7.7) |
+| a Rust component registered under the name | its `Component::view()` (§7.7) |
+| `<x-alert>` | `components.alert`, then `components.alert.index`, then `components.alert.alert` |
+| `<x-forms.input>` | `components.forms.input` (then `….index`, `….input`) |
+| `<x-billing::invoice>` | `billing::components.invoice` (then `….index`, `….invoice`) |
+| `<x-dynamic-component :component="name">` | the same rules, with `name` computed at render time |
+
+An unknown component is an error at the tag that lists the views tried. A component's view can't `@extends` a layout. Only the `x-` prefix is recognised (Blade's `<x:alert>` form is not). As in Blade, `<x-` followed by a letter is always read as a component tag, even inside `<script>`.
 
 ### 7.2 Attributes and props
 
 ```blade
-<x-alert type="success" :user="user" class="mb-4" disabled ::x-on="raw" />
+<x-alert type="success" title="Hi {{ name }}" :user="user" class="mb-4" disabled ::class="{ open }" @click="go()" {{ attributes }} />
 ```
 
 | Form | Meaning |
 |---|---|
-| `name="text"` | string; `{{ }}` inside is interpolated and escaped |
-| `:name="expr"` | expression value |
-| `::name="text"` | literal attribute `:name="text"`, passed through for JS frameworks |
+| `name="text {{ expr }}"` | a string; `{{ }}` parts are interpolated as text and escaped **once**, when the bag prints |
+| `:name="expr"` | the expression's value, of any type |
+| `::name="text"` | the literal attribute `:name="text"`, passed through for JavaScript frameworks |
 | `name` (bare) | `true` |
-| `{{ attributes }}` inside the tag | forwards an attribute bag (attribute forwarding) |
+| `@click="…"`, `wire:model="…"`, `x-on:click="…"` | ordinary literal attributes |
+| `{{ attributes }}` inside the tag | forwards another attribute bag's attributes |
 
-**[D-9] Attribute names to prop names follow Blade:** kebab-case attributes are camel-cased when they become component data and when they are matched against `@props` (`user-id="1"` → `userId`), as `ComponentTagCompiler` does (`Str::camel`). `<x-slot:user-info>` likewise becomes the slot variable `userInfo`. Attributes that are not props keep their original names in `attributes` (`data-id` stays `data-id`). Rust data passed with snake_case keys is unaffected: `user.created_at` is still `user.created_at`.
+Values must be quoted. Attribute names may contain letters, digits, `_ - : . @`.
+
+**[D-9] Prop names follow Blade:** every attribute is available in the component's view under its camelCase name (`user-id="1"` → `userId`; Blade's `Str::camel`). `@props` matches by that name. `<x-slot:user-info>` becomes the slot variable `userInfo`. Attributes that aren't props keep their original names in `attributes` (`data-id` stays `data-id`).
 
 Inside the component:
 
 ```blade
-@props({ type: 'info', message: null })
+@props(['user'], { type: 'info', message: null })
 
-<div {{ attributes.class({ 'alert': true, 'alert-success': type == 'success', 'alert-info': type == 'info' }).merge({ role: 'alert' }) }}>
+<div {{ attributes.class({ 'alert': true, 'alert-success': type == 'success' }).merge({ role: 'alert' }) }}>
     {{ message ?? slot }}
 </div>
 ```
 
-Because there is no string concatenation **[D-2]**, a class built from a value (Blade's `'alert-'.$type`) is written with `attributes.class({...})` conditions as above, or interpolated in a literal attribute: `class="alert alert-{{ type }}"` together with `{{ attributes.except(['class']) }}`. If D-2 is decided in favour of concatenation, `attributes.merge({ class: 'alert alert-' + type })` becomes valid.
-
-- `@props` declares props. Its forms are `@props({ defaults })`, `@props([required names])` and `@props([required names], { defaults })`, e.g. `@props(['user'], { type: 'info' })`. Declared names are removed from `attributes`. A required prop that is not passed is an error naming the component and the call site.
-- `attributes` is the bag of everything else. Its merge rules equal Blade's and Laravel Rust's `Attributes::merge`: `class` and `style` append to the defaults (de-duplicated; style values end with `;`), and other attributes replace their defaults.
+- `@props([required], { defaults })`: the forms are `@props({ … })`, `@props([…])` and `@props([…], { … })`. Declared props leave `attributes`; a missing prop takes its default (evaluated in the component). A missing required prop is an error at the `@props`, noting where the component was used. It must be at the top level of the view.
+- Because there is no string concatenation **[D-2]**, Blade's `'alert-'.$type` is written with `class({ … })` conditions, as above, or as `class="alert alert-{{ type }}"` on an element.
+- **Printing the bag** (`{{ attributes }}`, as Blade prints it): `name="value"` with each value escaped. Trusted HTML only has its `"` escaped. `true` prints `name="name"` (`name=""` for `x-data` and `wire:` attributes). `false` and `null` are left out. A list or map is an error.
+- **Merging** (`merge`, `class`, `style`, and calling the bag: `attributes({ … })`) follows Blade's `ComponentAttributeBag::merge`:
+  - `class` and `style` append to their defaults, defaults first, with duplicates dropped as whole strings; style values end with `;`;
+  - other attributes replace their defaults;
+  - the defaults' keys come first, in their order, then the remaining attributes.
+- **Methods** (D-6, Blade's names): `merge`, `class`, `style`, `only`, `except`, `onlyProps`, `exceptProps`, `whereStartsWith`, `thatStartWith`, `whereDoesntStartWith`, `get`, `has`, `hasAny`, `missing`, `first`, `isEmpty`, `isNotEmpty`, `all`, `toHtml`.
+- **Not available:** `filter` (needs a PHP closure), `setAttributes`, and `prepends` (Blade's appendable defaults). Each is an error that says so.
+- `attributes.name` and `attributes['data-id']` read one attribute. A missing one is an error (D-3); `attributes.get('name')` returns null instead.
 
 ### 7.3 Slots
 
 ```blade
 <x-card>
-    <x-slot:title class="text-lg">Dashboard</x-slot:title>
+    <x-slot:title class="text-lg">Dashboard</x-slot>
     <p>Card content</p>
+    <x-slot name="footer">Footer</x-slot:footer>
 </x-card>
 ```
 
-Inside `card`: `{{ title }}`, `{{ title.attributes }}`, `{{ slot }}`, and `@if(title.isEmpty()) … @endif`. Slots are trusted HTML, so they are not escaped twice. Slot content is rendered in the **caller's** scope. Named slots nest: a slot may contain components that have their own slots.
+- Inside `card`: `{{ title }}`, `{{ title.attributes }}`, `{{ slot }}`, `{{ footer }}`. Slots are trusted HTML, so they are not escaped twice.
+- Slot methods: `isEmpty()`, `isNotEmpty()`, `hasActualContent()` (ignores whitespace and HTML comments) and `toHtml()`.
+- A slot that wasn't passed is undefined: use `@isset(actions)` or `actions ?? …`.
+- **Like Blade, slot content is trimmed.**
+- Slot content renders in the **caller's** scope, before the component's view, so it sees the caller's variables (including `loop`). `<x-slot>` tags may sit inside `@if` and loops in the component's content.
+- A slot opened with `name="x"` closes with `</x-slot>` or `</x-slot:x>`; `</x-slot:y>` is an error. Named slots nest: a slot may contain components with slots of their own.
+- `@break` and `@continue` can't reach a loop outside the component.
+- `@stack` and `@parent` markers inside slot content are dropped: the slot is plain markup. Pushes made inside slot content do reach their stacks.
 
 ### 7.4 `@aware`
 
-`@aware({ color: 'gray' })` reads a prop from the nearest parent component that has it, or uses the default.
+`@aware({ color: 'gray' })` or `@aware(['color'])`. The value comes from, in order:
+
+1. the attribute passed to this component;
+2. otherwise, the nearest enclosing component that was **passed** that attribute;
+3. otherwise, the default (or null).
+
+As in Blade, a parent's `@props` defaults are not visible to `@aware`. Enclosing components include those whose slot content is rendering (Blade's component stack).
 
 ### 7.5 Nesting
 
-Components nest to any depth within the render depth limit. Component tags inside attribute values are not parsed.
+Components nest within the render's nesting budget (64 levels across blocks, includes, layouts and components). Tested on a 1 MiB stack: a deeper chain ends with the depth error, not a stack overflow.
 
 ### 7.6 Scope
 
-A component sees **only** its props, `attributes`, slots, `@aware` values and globals (application or request shared data). It does not see the caller's local variables, as with Blade anonymous components.
+A component's view sees **only** its own variables (attributes, props, `attributes`, `slot`, named slots, `@aware` values) and data shared engine-wide with `Builder::share`. It does not see the caller's variables, as with Blade's anonymous components.
 
 ### 7.7 Rust-backed components
 
-Rust code may register a component that prepares data for a template, or renders directly:
-
 ```rust
-engine.component("user-card", UserCard);   // impl rustblade::Component
+struct Avatar;
+
+impl rustblade::Component for Avatar {
+    fn view(&self) -> &str { "components.avatar" }
+    fn props(&self) -> &[&str] { &["user"] }            // removed from `attributes`
+    fn data(&self, attributes: &rustblade::Map) -> Result<rustblade::Context, String> {
+        // compute the view's data from the tag's attributes (camelCase names)
+        Ok(rustblade::context! { initials => "AL" })
+    }
+}
+
+let engine = rustblade::RustBlade::builder().component("avatar", Avatar).build();
 ```
 
-The exact trait is settled in M4. It receives typed props and attributes and returns data for its view (the analogue of a Blade class component's public properties). It never exposes reflection or arbitrary method calls.
+The view receives the attributes plus `data()`'s values. An `Err` from `data()` is a render error at the tag. There are no methods or reflection on the component; it is Blade's class component reduced to "compute data in Rust".
 
 ---
 

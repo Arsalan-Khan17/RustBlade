@@ -1,6 +1,6 @@
 # RustBlade Compatibility
 
-**Status:** Milestone 3 complete. A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
+**Status:** Milestone 4 complete. A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
 
 RustBlade is compatible with **Blade syntax**, not with PHP. "Compatible" means a Laravel developer recognises the construct and it behaves as Blade documents, except for the documented differences below.
 
@@ -39,12 +39,12 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 | `@extends`, `@section`, `@yield`, `@show`, `@parent`, `@hasSection`, `@sectionMissing` | same | **Supported** (M3) | `@extends` must be at top level; `@parent` can't be forged by data | `layouts.rs`, `examples/basic/tests/pages.rs` |
 | `@stop`, `@append`, `@overwrite` | — | Not supported (initially) | rarely used; `rustblade check` reports them | — |
 | `@push`, `@prepend`, `@stack`, `@pushOnce`, `@prependOnce`, `@pushIf`, `@once` | same | **Supported** (M3) — Differs | stacks are assembled after the whole render | `layouts.rs`, `examples/basic/tests/pages.rs` |
-| `<x-name>` anonymous components | same | Planned (M4) | — | — |
-| `@props`, `@aware` | `@props(['user'], { type: 'info' })` | Planned (M4) — Differs | map/list literals instead of PHP arrays; kebab → camelCase as in Blade (D-9) | — |
-| `$attributes->merge/class/style/only/except/get/has/hasAny/missing/whereStartsWith/…`, `$slot->isEmpty()/isNotEmpty()/hasActualContent()` | `attributes.merge(…)`, `slot.isEmpty()` | Planned (M4) | same names as Blade (D-6); closure-taking and mutating methods unavailable | — |
-| `<x-slot:name>`, `<x-slot name="">`, `$slot` | same / `slot` | Planned (M4) | — | — |
-| `<x-dynamic-component>` | same | Planned (M4) | — | — |
-| Class-based components (PHP) | Rust-registered components | Planned (M4) — Differs | no PHP classes or public-method exposure | — |
+| `<x-name>` anonymous components | same | **Supported** (M4) | resolved as `components.name`, then `….index`, then `….name`; `x-` prefix only | `crates/rustblade/tests/components.rs`, `examples/basic` |
+| `@props`, `@aware` | `@props(['user'], { type: 'info' })` | **Supported** (M4) — Differs | map/list literals instead of PHP arrays; kebab → camelCase as in Blade (D-9); `@aware` sees only passed attributes, as in Blade | `components.rs` |
+| `$attributes->merge/class/style/only/except/get/has/hasAny/missing/whereStartsWith/…`, `$slot->isEmpty()/isNotEmpty()/hasActualContent()` | `attributes.merge(…)`, `slot.isEmpty()` | **Supported** (M4) — Differs | same names and merge rules as Blade (D-6); `filter`, `prepends`, `setAttributes` unavailable | `components.rs`, `rustblade-core` component tests |
+| `<x-slot:name>`, `<x-slot name="">`, `$slot` | same / `slot` | **Supported** (M4) | trimmed as in Blade; slot attributes; conditional slots | `components.rs` |
+| `<x-dynamic-component>` | same | **Supported** (M4) | — | `components.rs` |
+| Class-based components (PHP) | `rustblade::Component` | **Supported** (M4) — Differs | Rust computes the view's data; no PHP classes or public-method exposure | `components.rs`, doc test |
 | `@fragment` | same | Planned (M5) | — | — |
 | `@method` | same | **Supported** (M2) | — | `crates/rustblade/tests/directives.rs` |
 | `@csrf`, `@error`, `@session`, `@vite`, `old()` | same | Planned (M5) | via Laravel Rust adapter helpers | — |

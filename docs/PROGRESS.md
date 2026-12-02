@@ -1,9 +1,87 @@
 # RustBlade Progress Log
 
-## Milestone 3 — Includes and layouts
+## Milestone 4 — Components
 
 **Date:** 2026-12-03
 **Status:** Complete, pending the GitHub Actions run after push. All checks pass locally.
+
+### Implemented
+
+- **Tags:**
+  - the lexer recognises `<x-…>`, `<x-… />` and `</x-…>`, skipping quoted values and `{{ }}` when looking for the tag's end;
+  - `rustblade-core::parser::tags` reads literal attributes (with `{{ }}` interpolation), `:bound`, `::passthrough`, bare and `{{ forwarded }}` attributes;
+  - open and close tags must match; slot tags only inside components;
+  - `<x-slot>` lines are structural for D-8.
+- **Components:**
+  - anonymous components resolved as `components.name`, `….index`, then `….name`, with namespaces and `<x-dynamic-component>`;
+  - attributes become camelCase variables (D-9);
+  - the view renders in an **isolated scope**: its own data plus `Builder::share` data;
+  - errors carry "in `<x-name>` at page:line".
+- **`@props` and `@aware`:** `@props` takes required props and defaults; declared props leave `attributes`. `@aware` follows Blade's component stack: a parent's passed attributes, from the moment it starts.
+- **Attribute bags** (`rustblade::AttributeBag`):
+  - Blade's printing (`name="name"` for `true`; `false` and `null` omitted) and Blade's `merge` (defaults first, `class`/`style` appended and de-duplicated);
+  - Blade's methods (D-6) and calling the bag directly.
+- **Slots** (`rustblade::Slot`): default and named, trimmed as in Blade, with slot attributes and `isEmpty`, `isNotEmpty`, `hasActualContent` and `toHtml`. Slots may be conditional.
+- **Rust-backed components:** the `rustblade::Component` trait (view, props, data) and `Builder::component`.
+- **Acceptance fixture:** the example app's admin dashboard, rebuilt from `<x-card>` (named `title`/`actions` slots), `<x-stat>`, `<x-button>` and `<x-alert>` (`@aware`).
+- **Browser suite:** two component attribute contexts added.
+
+### Acceptance (spec §19, M4)
+
+| Required | Result |
+|---|---|
+| Render a dashboard containing nested reusable components and named slots | Pass. `examples/basic/tests/pages.rs::the_dashboard_is_built_from_nested_components_and_named_slots`: two `<x-card>`s with named slots; a `<x-button>` inside a named slot; `<x-stat>`s in a loop; `@aware` tone; Blade merge order. The snapshot was reviewed line by line. |
+| Anonymous components, props, defaults, default/named slots, nested components, attribute bags, merging, registration | Pass. `crates/rustblade/tests/components.rs` (21 tests), core component and parser tests. |
+
+### Tests
+
+- **Rust:** 236 in total, 0 failing. New in this milestone:
+  - `components.rs`: 21;
+  - `rustblade-core`: 10 (component values 5, parser components 3, lexer tags 2);
+  - the example dashboard: 1;
+  - the `Component` doc test: 1.
+- **Browsers:** 366 of 366 passed (122 checks × Chromium, Firefox and WebKit).
+- **Depth:** nested component chains past the budget end with the depth error on a 1 MiB stack, in debug and release builds.
+
+### Commands executed
+
+```bash
+# rust:1 (1.100.1)
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets --all-features -- -D warnings  # pass
+cargo test --workspace                                                # 236 passed
+cargo test --release -p rustblade --test components deeply            # pass
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps            # pass
+# rust:1.85 (1.85.1)
+cargo check -p rustblade-core -p rustblade --lib                      # pass
+# mcr.microsoft.com/playwright:v1.65.2-noble
+npx playwright test                                                   # 366 passed
+```
+
+### Bugs found and fixed (each with a regression test)
+
+1. **`@aware` couldn't see a parent whose slot content was rendering.** Ancestors were only tracked while a component's own view rendered, but Blade pushes a component onto its stack before its content renders. Fixed by pushing each component's passed attributes as soon as it starts. Tests: `aware_reads_the_nearest_parents_props`, `aware_ignores_a_parents_prop_defaults_as_blade_does`.
+2. **`<x-slot name="footer">…</x-slot:footer>` was rejected.** The closer is now matched against the slot's resolved name. Test: `parses_components_and_slots` (and the mismatched case in `component_errors`).
+
+Two test expectations were wrong and the engine right: Blade's `merge` puts the defaults' keys first (checked against Blade's `array_merge` semantics); and a test template had a directive glued to a word.
+
+### Deviations and limitations
+
+- **No `prepends`, `filter` or `setAttributes`** on attribute bags (closures, mutation, PHP appendable objects). Each is an error that says so.
+- **`@stack`/`@parent` markers inside slot content are dropped.** Pushes from slot content still work.
+- **Only the `x-` prefix** (not `x:`), and `<x-` plus a letter is a component tag everywhere, including inside `<script>`, as in Blade.
+- **A component's view can't `@extends`.**
+- **`Builder::share` is engine-wide.** Per-request shared data (Laravel Rust's request layer) arrives with the adapter in M5.
+
+### Remaining work
+
+Milestone 5: the `rustblade-laravel` adapter, the real `laravel::view::Engine`, registered for `blade.rs` through `ViewConfig`. It brings data layers, sessions/CSRF, Vite helpers, fragments and plain-text renders, and an integration test through a real Laravel Rust application. It needs Rust 1.99 and building `laravel-rust`'s dependency tree in the container.
+
+---
+
+## Milestone 3 — Includes and layouts
+
+**Date:** 2026-12-03
+**Status:** Complete. All checks pass locally and in GitHub Actions [run 46952667350](https://github.com/Arsalan-Khan17/RustBlade/actions/runs/46952667350): all 8 jobs passed.
 
 ### Implemented
 

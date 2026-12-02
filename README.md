@@ -18,14 +18,15 @@ RustBlade is a planned Rust-native, Blade-inspired template engine. Templates us
 
 ## Status
 
-**Early development: Milestone 3 complete.** RustBlade renders `.blade.rs` templates with:
+**Early development: Milestone 4 complete.** RustBlade renders `.blade.rs` templates with:
 
 - escaped and raw echoes, and comments;
 - conditionals, loops with Blade's `loop` metadata, `@class`, `@style`, `@json` and `@js`;
 - includes, layout inheritance (`@extends`, `@section`, `@yield`, `@parent`) and stacks (`@push`, `@stack`, `@once`);
+- Blade-style components: `<x-alert type="success">`, `@props`, named slots, attribute bags with `merge`/`class`, `@aware`, and Rust-backed components;
 - a small Rust-native expression language with `??`, `?.` and registered helpers.
 
-Parsed templates are cached, with optional development reload. Components come next; `docs/COMPATIBILITY.md` shows exactly what is supported and tested. Escaping is verified in Chromium, Firefox and WebKit (`tests/browser`). See `examples/basic` for a small multi-page site (`cargo run -p rustblade-example-basic -- users.index`).
+Parsed templates are cached, with optional development reload. The Laravel Rust integration comes next; `docs/COMPATIBILITY.md` shows exactly what is supported and tested. Escaping is verified in Chromium, Firefox and WebKit (`tests/browser`). See `examples/basic` for a small multi-page site (`cargo run -p rustblade-example-basic -- users.index`).
 
 ```rust
 use rustblade::{RustBlade, context};
