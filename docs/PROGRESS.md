@@ -1,9 +1,80 @@
 # RustBlade Progress Log
 
-## Milestone 6 — Axum and Actix Web
+## Milestone 7 — Migration CLI
 
 **Date:** 2026-12-03
 **Status:** Complete, pending the GitHub Actions run after push. All checks pass locally.
+
+**Decisions taken without the owner.** The owner asked me to continue autonomously with the recommended approach. Each decision is reversible:
+
+1. **The binary is called `rustblade`**, in a crate called `rustblade-cli`, as the spec's command examples use it. Its docs are turned off (`doc = false`) because the name collides with the `rustblade` library's docs.
+2. **TODO markers go inline**, directly before the kept construct (`{{-- RUSTBLADE-TODO: reason --}}@php …`), not on a line of their own. Line numbers therefore match the original file, so `report` locations still apply to the migrated file.
+3. **Conversion is all or nothing per construct.** An echo or directive is translated only if its whole expression is in the supported subset; otherwise it is kept verbatim and marked. There are no partial or guessed translations, and every translation is re-parsed with RustBlade's expression parser.
+4. **Custom-directive detection is a heuristic, and its limits are documented:**
+   - an unknown `@name(` with no space before `(` and not a CSS at-rule is flagged;
+   - `@name` without parentheses isn't flagged, because it can't be told apart from text such as Alpine's `@click`.
+5. **Class components are inferred from missing templates.** An `<x-name>` with no anonymous template, in any of the three places Blade looks, is reported as a probable class component. Namespaced names (`pkg::name`) are reported as package views to register.
+6. **`$attributes->class([...])` and `->style([...])`** take `@class`'s array rules (unkeyed entries are always on), as Blade's do.
+7. **Deviation from SYNTAX §8.** The parser stops at its first error, so `check` reports one error per file, not a batch. Error recovery would need a parser change outside this milestone's scope. SYNTAX §8 now says this instead of promising batches.
+
+### Implemented
+
+- **`rustblade-cli`** (Rust 1.85+; clap 4, serde_json):
+  - `report <dir>`: per file, the constructs converted and the items needing manual work or a look, each with line, column, the construct and a reason. Also lists raw output, possible custom directives, missing views, probable class components and package views.
+  - `migrate <dir> [--dry-run] [--force]`: writes `.blade.rs` beside each `.blade.php`, never changes originals, and never overwrites without `--force`. Reports per file how many constructs were converted, how many TODOs were left, and whether the result parses.
+  - `check <dir>`: parses each `.blade.rs` file and reports errors with locations. It also warns about:
+    - echoes as unquoted attribute values;
+    - unknown `@name(…)`;
+    - output outside sections in extending templates.
+
+    Exit code 1 on errors.
+  - `--json` on all three; exit code 2 on I/O errors, with the path in the message.
+- **Blade reader** (`src/blade.rs`): follows Laravel's scanning rules, not RustBlade's:
+  - `\B@` directives, with case-insensitive built-in names taken from `BladeCompiler`;
+  - `@name (args)` with spaces;
+  - PHP-string-aware argument matching;
+  - `@php … @endphp` and `<?php ?>`;
+  - `@verbatim`, `@@` and `@{{`;
+  - `<x-…>` tags.
+- **PHP subset translator** (`src/php.rs`): converts the subset in `docs/MIGRATION.md` and refuses the rest with a reason:
+  - concatenation, arithmetic and ternaries;
+  - method calls on data, static access and constants;
+  - interpolation, casts, closures and `$this`;
+  - functions without a helper.
+- **`docs/MIGRATION.md`:** the workflow; the conversion table; the manual-work table with reasons; the warnings; and what the tool can't detect (decisions D-3, D-4, D-5 and D-7 depend on run-time types).
+
+### Acceptance (spec §19, M7)
+
+| Required | Result |
+|---|---|
+| `check`, `report`, `migrate --dry-run`, `migrate` | Pass. All four were run end to end on the binary, as well as through the library tests. |
+| Correct report on a representative `.blade.php` fixture project | Pass. `tests/fixtures/laravel-blade/views` has 7 views covering a layout, partials, anonymous components with `@props`, `$attributes` and slots, loops, forms and stacks, plus a dashboard full of unconvertible PHP. The report is a reviewed snapshot (`cli__report.snap`): 68 constructs convert; 14 items need manual work (12 marked TODOs, a missing view and a probable class component); 2 warnings (raw output and a possible custom directive). |
+| Converted output renders | Pass. The 5 files without TODOs parse, and `users.index` renders through `RustBlade` with its layout, partial and two migrated components (`cli__rendered_users_index.snap`, reviewed: escaping and `@json` script-safety are intact). |
+| Never overwrites without `--force` | Pass. A dry run writes nothing; a second run skips files and keeps an edited file; `--force` overwrites. |
+
+### Tests
+
+- 296 Rust tests in total, 0 failing; 18 of them are new, in `rustblade-cli`:
+  - 15 unit tests: scanner, translator, migrator, check and paths;
+  - 3 integration tests: report, migrate and render.
+- fmt and clippy (`-D warnings`) are clean, and so are the docs.
+- `rustblade-cli` checked on Rust 1.85.
+
+### Remaining work
+
+Milestone 8:
+- security review and regression tests;
+- benchmarks against MiniJinja and rustlavel-view;
+- fuzz targets;
+- dependency audit in CI;
+- packaging checks and release notes.
+
+---
+
+## Milestone 6 — Axum and Actix Web
+
+**Date:** 2026-12-03
+**Status:** Complete. All 10 jobs passed in GitHub Actions [run 46980879151](https://github.com/Arsalan-Khan17/RustBlade/actions/runs/46980879151), including the tests on Ubuntu, Windows and macOS.
 **Decisions taken without the owner** (the owner asked me to continue autonomously with the recommended approach; each is reversible):
 
 1. **Actix Web: implemented, not only evaluated.** The spec says "evaluate Actix". The evaluation found nothing blocking: actix-web 4.20 is MIT OR Apache-2.0, and the glue needed is as small as Axum's. So it ships as `rustblade-actix`, with Rust 1.89 as its minimum (actix-web's own).
@@ -55,7 +126,7 @@ Milestone 7: `rustblade-cli` with `check`, `report` and `migrate` (dry run and r
 ## Milestone 5 — Laravel Rust integration
 
 **Date:** 2026-12-03
-**Status:** Complete, pending the GitHub Actions run after push. All checks pass locally.
+**Status:** Complete, with a failure in CI. In GitHub Actions [run 46979086106](https://github.com/Arsalan-Khan17/RustBlade/actions/runs/46979086106), 7 jobs passed, but `cargo test --workspace` **failed on Windows**, and the macOS test job was cancelled. The job logs need a signed-in GitHub account, so I could not read the failing test, and the cause is **not confirmed**. The likely cause is the parser stack overflow found and fixed in Milestone 6: Windows debug builds have the largest frames, and the overflowing test is the 1 MiB nesting-limit test. Evidence: the Milestone 6 run (46980879151), which contains that fix, passes on Windows and macOS.
 
 ### Implemented
 

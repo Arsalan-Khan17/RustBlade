@@ -1,6 +1,6 @@
 # RustBlade Compatibility
 
-**Status:** Milestone 6 complete. A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
+**Status:** Milestone 7 complete. A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
 
 RustBlade is compatible with **Blade syntax**, not with PHP. "Compatible" means a Laravel developer recognises the construct and it behaves as Blade documents, except for the documented differences below.
 
@@ -8,9 +8,9 @@ RustBlade is compatible with **Blade syntax**, not with PHP. "Compatible" means 
 
 | Extension | RustBlade runtime | CLI |
 |---|---|---|
-| `.blade.rs` | **canonical**; the only extension the engine loads | output of `migrate` |
+| `.blade.rs` | **canonical**; the only extension the engine loads | output of `migrate`; input to `check` |
 | `.blade` | not registered (possible future shorthand) | — |
-| `.blade.php` | **never loaded** | input to `check` / `report` / `migrate` |
+| `.blade.php` | **never loaded** | input to `report` / `migrate` (never modified) |
 | `.html` | not touched; stays with Laravel Rust's MiniJinja | — |
 
 ## 2. Directive matrix
@@ -37,7 +37,7 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 | `@include`, `@includeIf`, `@includeWhen`, `@includeUnless`, `@includeFirst` | same, data as a map literal | **Supported** (M3) — Differs | an included view can't `@extends` | `crates/rustblade/tests/layouts.rs` |
 | `@each` | — | Planned later | — | — |
 | `@extends`, `@section`, `@yield`, `@show`, `@parent`, `@hasSection`, `@sectionMissing` | same | **Supported** (M3) | `@extends` must be at top level; `@parent` can't be forged by data | `layouts.rs`, `examples/basic/tests/pages.rs` |
-| `@stop`, `@append`, `@overwrite` | — | Not supported (initially) | rarely used; `rustblade check` reports them | — |
+| `@stop`, `@append`, `@overwrite` | — | Not supported (initially) | rarely used; `rustblade report` marks them, and `check` rejects them | — |
 | `@push`, `@prepend`, `@stack`, `@pushOnce`, `@prependOnce`, `@pushIf`, `@once` | same | **Supported** (M3) — Differs | stacks are assembled after the whole render | `layouts.rs`, `examples/basic/tests/pages.rs` |
 | `<x-name>` anonymous components | same | **Supported** (M4) | resolved as `components.name`, then `….index`, then `….name`; `x-` prefix only | `crates/rustblade/tests/components.rs`, `examples/basic` |
 | `@props`, `@aware` | `@props(['user'], { type: 'info' })` | **Supported** (M4) — Differs | map/list literals instead of PHP arrays; kebab → camelCase as in Blade (D-9); `@aware` sees only passed attributes, as in Blade | `components.rs` |
@@ -88,6 +88,10 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 | Axum | 0.8 (built and tested against 0.8.9) | **Supported** (M6): `rustblade-axum`, Rust 1.85+ |
 | Actix Web | 4.x (built and tested against 4.20.0) | **Supported** (M6): `rustblade-actix`, Rust 1.89+ (actix-web's own minimum) |
 
+## 5a. Migration tool
+
+`rustblade-cli` (M7) converts `.blade.php` views; `docs/MIGRATION.md` lists exactly what it converts, what it marks for manual work, and what it can't detect. Tested on `tests/fixtures/laravel-blade/views` (`crates/rustblade-cli/tests/cli.rs`): the report and the migrated files are snapshots, and the migrated `users/index` page renders through RustBlade.
+
 ## 6. Minimum Rust versions
 
-`rustblade-core`, `rustblade`, `rustblade-axum`: 1.85. `rustblade-actix`: 1.89 (from actix-web 4.20). `rustblade-laravel`: 1.99 (from `laravel-rust`). Each is checked in CI on its minimum.
+`rustblade-core`, `rustblade`, `rustblade-axum`, `rustblade-cli`: 1.85. `rustblade-actix`: 1.89 (from actix-web 4.20). `rustblade-laravel`: 1.99 (from `laravel-rust`). Each is checked in CI on its minimum.

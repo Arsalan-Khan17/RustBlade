@@ -18,7 +18,7 @@ RustBlade is a planned Rust-native, Blade-inspired template engine. Templates us
 
 ## Status
 
-**Early development: Milestone 6 complete.** RustBlade renders `.blade.rs` templates with:
+**Early development: Milestone 7 complete.** RustBlade renders `.blade.rs` templates with:
 
 - escaped and raw echoes, and comments;
 - conditionals, loops with Blade's `loop` metadata, `@class`, `@style`, `@json` and `@js`;
@@ -45,6 +45,7 @@ assert_eq!(html, "<h1>Hello, Taylor</h1>\n");
 | [docs/SYNTAX.md](docs/SYNTAX.md) | Proposed template and expression syntax |
 | [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) | Blade compatibility matrix |
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model and controls |
+| [docs/MIGRATION.md](docs/MIGRATION.md) | Migrating `.blade.php` views with the `rustblade` command |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | Milestone log |
 
 ## Laravel Rust
@@ -76,12 +77,25 @@ async fn index(views: web::Data<rustblade_actix::Views>) -> Result<HttpResponse,
 
 Both are thin wrappers over the same engine: a failed render becomes a `500` page, with details only when you turn them on for development. `examples/axum` and `examples/actix` serve the `examples/basic` site; their tests check that every page is byte-identical to a direct render.
 
+## Migrating Blade views
+
+```sh
+cargo install --path crates/rustblade-cli    # installs the `rustblade` command
+rustblade report resources/views             # what converts, what needs work, and why
+rustblade migrate resources/views --dry-run  # what would be written
+rustblade migrate resources/views            # writes .blade.rs beside each .blade.php
+rustblade check resources/views              # parses every .blade.rs; exit code 1 on errors
+```
+
+The tool never runs PHP and never changes `.blade.php` files. It converts only constructs with an exact RustBlade equivalent; everything else is kept as written behind a `{{-- RUSTBLADE-TODO: reason --}}` comment. See [docs/MIGRATION.md](docs/MIGRATION.md).
+
 ## Crates
 
 - `rustblade-core`: lexer, parser, AST, expressions, diagnostics. No framework dependencies.
 - `rustblade`: the engine. Standalone rendering, loading, caching, components, layouts.
 - `rustblade-laravel`: the `laravel::view::Engine` for the official Laravel Rust framework (`.blade.rs` beside MiniJinja's `.html`).
 - `rustblade-axum`, `rustblade-actix`: web framework integrations.
+- `rustblade-cli`: the `rustblade` command (`check`, `report`, `migrate`).
 
 ## License
 

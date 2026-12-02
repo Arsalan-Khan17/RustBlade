@@ -6,6 +6,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Added
 
+- Milestone 7, the migration tool: the `rustblade-cli` crate and its `rustblade` command.
+  - `report`: what in a `.blade.php` directory converts automatically, and what needs manual work, with reasons and locations; possible custom directives, raw output, missing views and probable class components.
+  - `migrate` (`--dry-run`, `--force`): writes `.blade.rs` beside each original, translating a documented PHP subset and keeping everything else verbatim behind `RUSTBLADE-TODO` comments.
+  - `check`: parses `.blade.rs` files and reports errors with locations, plus warnings for unquoted echo attributes, unknown `@name(…)` and discarded output in extending templates.
+  - Text and JSON output.
+  - `docs/MIGRATION.md`.
 - Milestone 6, web frameworks:
   - `rustblade-axum` and `rustblade-actix`: a `Views` handle, `render`, `render_fragment` and `render_with` to framework responses, and `ViewError` as `500` responses with optional details;
   - `Error::to_html_page`, shared by both;

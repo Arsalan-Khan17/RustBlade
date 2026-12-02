@@ -31,7 +31,7 @@ rustblade/
 └── benches/
 ```
 
-Future crates (`rustblade-axum`, `rustblade-actix`, `rustblade-cli`) are created only when their milestone starts.
+`rustblade-axum` and `rustblade-actix` were added in Milestone 6, and `rustblade-cli` in Milestone 7.
 
 ### MSRV and edition
 

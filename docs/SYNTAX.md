@@ -31,7 +31,7 @@ A template is UTF-8 text made of these constructs:
 2. it is followed by an identifier `[A-Za-z_][A-Za-z0-9_]*`;
 3. that identifier is a known directive (built in or registered).
 
-An unknown `@word` is **text**. This keeps CSS `@media`, `@font-face`, Alpine `@click` and decorators intact. (`rustblade check` reports unknown `@word`s that look like Blade directives, §8.)
+An unknown `@word` is **text**. This keeps CSS `@media`, `@font-face`, Alpine `@click` and decorators intact. (`rustblade check` warns about an unknown `@word(…)` that looks like a directive call; see `docs/MIGRATION.md`.)
 
 **Delimiters inside strings.** The lexer is string-aware inside echoes, directive arguments and bound attributes. `{{ '}}' }}` and `@if(name == ')')` lex correctly.
 
@@ -533,7 +533,7 @@ The view receives the attributes plus `data()`'s values. An `Err` from `data()` 
 
 ## 8. Diagnostics
 
-Every parse and render error carries the template name, file path (or embedded path), and 1-based line and column (columns count Unicode scalar values). Errors show a source excerpt and, where applicable, the include, component and layout chain. Parse errors are reported in batches where recovery is possible (Tolerant mode, used by `rustblade check`).
+Every parse and render error carries the template name, file path (or embedded path), and 1-based line and column (columns count Unicode scalar values). Errors show a source excerpt and, where applicable, the include, component and layout chain. The parser stops at the first syntax error, so `rustblade check` reports one error per file; error recovery, to report several at once, is planned and not yet implemented.
 
 ---
 
