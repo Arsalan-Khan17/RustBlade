@@ -1,0 +1,20 @@
+[package]
+name = "rustblade-example-laravel"
+description = "A Laravel Rust application rendering .blade.rs views with RustBlade, beside MiniJinja .html views"
+version = "0.0.0"
+edition.workspace = true
+# Laravel Rust 0.1.x needs Rust 1.99.
+rust-version = "1.99"
+license.workspace = true
+publish = false
+
+[dependencies]
+laravel-rust = { version = "0.1.4" }
+rustblade-laravel = { path = "../../crates/rustblade-laravel" }
+serde = { workspace = true, features = ["derive"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true
