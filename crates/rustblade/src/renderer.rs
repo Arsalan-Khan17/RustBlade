@@ -1,19 +1,23 @@
-//! Renders a parsed template against a context.
+//! Renders parsed templates: echoes, directives, includes, layouts, sections and stacks.
+//!
+//! Output is built from [`Piece`]s rather than one string, so that `@parent` and `@stack` are
+//! markers no template data can forge (Blade uses placeholder strings). Stacks are resolved
+//! after the whole render, so a `@push` from anywhere appears in its `@stack`.
 
-use std::fmt::Write as _;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use rustblade_core::ast::{AttributeKind, Node, Test};
-use rustblade_core::diagnostics::{Diagnostic, Span};
+use rustblade_core::ast::{AttributeKind, IncludeKind, Node, SectionBody, Test};
+use rustblade_core::diagnostics::{Diagnostic, Span, locate};
 use rustblade_core::evaluator::{Env, Scope, evaluate, evaluate_lenient};
 use rustblade_core::expression::{Expr, ForeachHead};
 use rustblade_core::json::{to_js, to_json};
 use rustblade_core::{Map, Value, escape_html_into};
 
-use crate::engine::{Escape, Options, RawOutput};
+use crate::engine::{Escape, RawOutput, RustBlade};
 use crate::error::{Error, ErrorKind};
-use crate::helpers::Helpers;
+use crate::loader::ViewName;
 
 /// A parsed template and what's needed to report errors in it.
 pub(crate) struct Compiled {
@@ -48,30 +52,44 @@ impl Compiled {
     fn error(&self, diagnostic: Diagnostic) -> Error {
         Error::from_diagnostic(diagnostic, &self.name, self.path.as_deref(), &self.source)
     }
+
+    /// The layout this template extends, if any.
+    fn extends(&self) -> Option<(&Expr, Span)> {
+        self.nodes.iter().find_map(|node| match node {
+            Node::Extends { name, span } => Some((name, *span)),
+            _ => None,
+        })
+    }
+
+    fn line(&self, span: Span) -> usize {
+        locate(&self.source, span.start).line
+    }
 }
 
+/// Renders `template` with `context`.
 pub(crate) fn render(
-    template: &Compiled,
+    engine: &RustBlade,
+    template: Arc<Compiled>,
     context: &Map,
-    options: &Options,
-    helpers: &Helpers,
 ) -> Result<String, Error> {
     let mut renderer = Renderer {
-        template,
-        options,
-        helpers,
+        engine,
+        template: Arc::clone(&template),
         scopes: Scopes {
             globals: context,
             bindings: Vec::new(),
         },
         loops: Vec::new(),
         iterations: 0,
-        out: String::with_capacity(template.source.len()),
+        depth: 0,
+        views: Vec::new(),
+        out: Out::new(),
+        sections: HashMap::new(),
+        stacks: HashMap::new(),
+        once: HashSet::new(),
     };
-    // The parser only allows `@break` and `@continue` inside loops and switches, so no flow
-    // escapes the template.
-    renderer.nodes(&template.nodes)?;
-    Ok(renderer.out)
+    renderer.view(template)?;
+    Ok(renderer.finish())
 }
 
 /// How rendering continues after a node.
@@ -82,7 +100,84 @@ enum Flow {
     Continue,
 }
 
-/// Variables: loop bindings, innermost last, over the template's context.
+/// A piece of output.
+#[derive(Clone, Debug)]
+enum Piece {
+    Text(String),
+    /// Where a section's `@parent` content goes.
+    Parent,
+    /// Where a stack's content goes, once the render is done.
+    Stack(Arc<str>),
+}
+
+/// The output: a stack of buffers, so that sections and pushes can be captured.
+struct Out {
+    buffers: Vec<Vec<Piece>>,
+    /// Every byte written, including captured and discarded output: the work done.
+    bytes: usize,
+}
+
+impl Out {
+    fn new() -> Self {
+        Self {
+            buffers: vec![Vec::new()],
+            bytes: 0,
+        }
+    }
+
+    fn buffer(&mut self) -> &mut Vec<Piece> {
+        self.buffers.last_mut().expect("there is always a buffer")
+    }
+
+    fn text(&mut self) -> &mut String {
+        let buffer = self.buffer();
+        if !matches!(buffer.last(), Some(Piece::Text(_))) {
+            buffer.push(Piece::Text(String::new()));
+        }
+        match buffer.last_mut() {
+            Some(Piece::Text(text)) => text,
+            _ => unreachable!("a text piece was just ensured"),
+        }
+    }
+
+    fn push_str(&mut self, text: &str) {
+        self.bytes += text.len();
+        self.text().push_str(text);
+    }
+
+    fn push_escaped(&mut self, text: &str) {
+        let added = {
+            let out = self.text();
+            let before = out.len();
+            escape_html_into(out, text);
+            out.len() - before
+        };
+        self.bytes += added;
+    }
+
+    fn piece(&mut self, piece: Piece) {
+        match piece {
+            Piece::Text(text) => self.push_str(&text),
+            other => self.buffer().push(other),
+        }
+    }
+
+    fn begin(&mut self) {
+        self.buffers.push(Vec::new());
+    }
+
+    fn end(&mut self) -> Vec<Piece> {
+        self.buffers.pop().expect("begin and end are paired")
+    }
+}
+
+#[derive(Default)]
+struct StackContent {
+    pushes: Vec<Vec<Piece>>,
+    prepends: Vec<Vec<Piece>>,
+}
+
+/// Variables: loop and include bindings, innermost last, over the template's context.
 struct Scopes<'a> {
     globals: &'a Map,
     bindings: Vec<(Arc<str>, Value)>,
@@ -100,18 +195,33 @@ impl Scope for Scopes<'_> {
 }
 
 struct Renderer<'a> {
-    template: &'a Compiled,
-    options: &'a Options,
-    helpers: &'a Helpers,
+    engine: &'a RustBlade,
+    /// The template whose nodes are rendering, for source text and error locations.
+    template: Arc<Compiled>,
     scopes: Scopes<'a>,
     /// The `loop` values of the enclosing loops, innermost last.
     loops: Vec<Value>,
     iterations: u64,
-    out: String,
+    /// Blocks, includes and layouts currently open: one budget for all nesting.
+    depth: usize,
+    /// The views being rendered, outermost first, for messages.
+    views: Vec<String>,
+    out: Out,
+    sections: HashMap<String, Vec<Piece>>,
+    stacks: HashMap<String, StackContent>,
+    once: HashSet<String>,
 }
 
 fn int(value: usize) -> Value {
     Value::Int(i64::try_from(value).unwrap_or(i64::MAX))
+}
+
+fn article(type_name: &str) -> String {
+    match type_name {
+        "null" => "null".to_owned(),
+        "int" | "html" => format!("an {type_name}"),
+        name => format!("a {name}"),
+    }
 }
 
 /// Blade's `$loop`: `index` counts from 0, `iteration` from 1, and `depth` is 1 for the
@@ -132,11 +242,23 @@ fn loop_value(index: usize, count: usize, depth: usize, parent: Value) -> Value 
     Value::from(map)
 }
 
+/// Replaces each `@parent` marker in `child` with `parent`.
+fn fill_parent(child: &[Piece], parent: &[Piece]) -> Vec<Piece> {
+    let mut filled = Vec::with_capacity(child.len() + parent.len());
+    for piece in child {
+        match piece {
+            Piece::Parent => filled.extend(parent.iter().cloned()),
+            other => filled.push(other.clone()),
+        }
+    }
+    filled
+}
+
 impl Renderer<'_> {
     fn env(&self) -> Env<'_> {
         Env {
             scope: &self.scopes,
-            functions: self.helpers,
+            functions: &self.engine.helpers,
         }
     }
 
@@ -152,15 +274,135 @@ impl Renderer<'_> {
         self.template.error(Diagnostic::render(message, span))
     }
 
+    /// Evaluates `expr`, which must be a string, such as a section's name.
+    fn string(&self, expr: &Expr, what: &str) -> Result<String, Error> {
+        match self.eval(expr)? {
+            Value::Str(text) => Ok(text.to_string()),
+            other => Err(self.error(
+                format!(
+                    "{what} must be a string, but `{expr}` is {}",
+                    article(other.type_name())
+                ),
+                expr.span(),
+            )),
+        }
+    }
+
+    fn view_name(&self, expr: &Expr) -> Result<ViewName, Error> {
+        let name = self.string(expr, "a view name")?;
+        ViewName::parse(&name).map_err(|error| {
+            self.error(error.to_string(), expr.span())
+                .with_kind(ErrorKind::InvalidName)
+        })
+    }
+
+    /// Loads a view for a directive at `span`. A load failure is reported at the directive.
+    fn load(&self, name: &ViewName, span: Span) -> Result<Arc<Compiled>, Error> {
+        self.engine.compiled(name).map_err(|error| {
+            if error.line().is_some() {
+                // A syntax error inside the loaded template: it points at that template.
+                let note = format!(
+                    "loaded from {}:{}",
+                    self.template.name,
+                    self.template.line(span)
+                );
+                return error.with_note(note);
+            }
+            self.error(error.message().to_owned(), span)
+                .with_kind(error.kind())
+        })
+    }
+
+    fn finish(mut self) -> String {
+        let pieces = self.out.end();
+        let mut html = String::with_capacity(self.out.bytes);
+        self.flatten(&pieces, &mut html, 0);
+        html
+    }
+
+    fn flatten(&self, pieces: &[Piece], html: &mut String, depth: usize) {
+        for piece in pieces {
+            match piece {
+                Piece::Text(text) => html.push_str(text),
+                Piece::Parent => {}
+                // A stack inside pushed content resolves too, a few levels deep at most.
+                Piece::Stack(name) if depth < 8 => {
+                    if let Some(stack) = self.stacks.get(&**name) {
+                        for content in stack.prepends.iter().rev().chain(&stack.pushes) {
+                            self.flatten(content, html, depth + 1);
+                        }
+                    }
+                }
+                Piece::Stack(_) => {}
+            }
+        }
+    }
+
+    /// Renders a whole view: its own nodes, then its layout if it `@extends` one.
+    fn view(&mut self, template: Arc<Compiled>) -> Result<(), Error> {
+        self.views.push(template.name.clone());
+        let previous = std::mem::replace(&mut self.template, Arc::clone(&template));
+        let result = self.view_body(&template);
+        self.template = previous;
+        self.views.pop();
+        result
+    }
+
+    fn view_body(&mut self, template: &Arc<Compiled>) -> Result<(), Error> {
+        let Some((layout, span)) = template.extends() else {
+            self.nodes(&template.nodes)?;
+            return Ok(());
+        };
+
+        // A child renders first: its sections and pushes are recorded, everything else is
+        // discarded, as in Blade.
+        self.out.begin();
+        let rendered = self.nodes(&template.nodes);
+        self.out.end();
+        rendered?;
+
+        let name = self.view_name(layout)?;
+        let chain = &self.views;
+        if chain.iter().any(|view| *view == name.to_string()) {
+            return Err(self.error(
+                format!("layout cycle: {} → {name}", chain.join(" → ")),
+                span,
+            ));
+        }
+        let layout = self.load(&name, span)?;
+        let child = template.name.clone();
+        self.view(layout)
+            .map_err(|error| error.with_note(format!("the layout of `{child}`")))
+    }
+
     fn nodes(&mut self, nodes: &[Node]) -> Result<Flow, Error> {
+        self.depth += 1;
+        let result = if self.depth > self.engine.options.max_depth {
+            Err(Error::new(
+                ErrorKind::Render,
+                format!(
+                    "templates are nested more than {} levels deep (blocks, includes and layouts together)",
+                    self.engine.options.max_depth
+                ),
+            )
+            .with_template(self.template.name.clone(), self.template.path.as_deref())
+            .with_note(format!("views: {}", self.views.join(" → "))))
+        } else {
+            self.nodes_inner(nodes)
+        };
+        self.depth -= 1;
+        result
+    }
+
+    fn nodes_inner(&mut self, nodes: &[Node]) -> Result<Flow, Error> {
         for node in nodes {
             let flow = self.node(node)?;
-            if self.out.len() > self.options.max_output_bytes {
+            if self.out.bytes > self.engine.options.max_output_bytes {
                 return Err(Error::new(
                     ErrorKind::Render,
                     format!(
                         "the rendered output is larger than the {}-byte limit",
-                        self.options.max_output_bytes
+                        self.engine.options.max_output_bytes
                     ),
                 )
                 .with_template(self.template.name.clone(), self.template.path.as_deref()));
@@ -178,9 +420,16 @@ impl Renderer<'_> {
             Test::Falsy(expr) => !self.eval(expr)?.is_truthy(),
             Test::Isset(expr) => !self.eval_lenient(expr)?.is_null(),
             Test::Empty(expr) => !self.eval_lenient(expr)?.is_truthy(),
+            Test::HasSection(expr) => self
+                .sections
+                .contains_key(&self.string(expr, "a section name")?),
+            Test::SectionMissing(expr) => !self
+                .sections
+                .contains_key(&self.string(expr, "a section name")?),
         })
     }
 
+    #[allow(clippy::too_many_lines)]
     fn node(&mut self, node: &Node) -> Result<Flow, Error> {
         match node {
             Node::Text(span) => self
@@ -256,8 +505,74 @@ impl Renderer<'_> {
                 };
                 self.out
                     .push_str(r#"<input type="hidden" name="_method" value=""#);
-                escape_html_into(&mut self.out, &method);
+                self.out.push_escaped(&method);
                 self.out.push_str(r#"">"#);
+            }
+            Node::Include { kind, args, span } => self.include(*kind, args, *span)?,
+            Node::Extends { .. } => {}
+            Node::Section {
+                name, body, show, ..
+            } => return self.section(name, body, *show),
+            Node::Yield { name, default, .. } => {
+                let name = self.string(name, "a section name")?;
+                if let Some(pieces) = self.sections.get(&name).cloned() {
+                    for piece in pieces {
+                        if !matches!(piece, Piece::Parent) {
+                            self.out.piece(piece);
+                        }
+                    }
+                } else if let Some(default) = default {
+                    let value = self.eval(default)?;
+                    self.write_value(&value, false, default)
+                        .map_err(|diagnostic| self.template.error(diagnostic))?;
+                }
+            }
+            Node::Parent { .. } => self.out.piece(Piece::Parent),
+            Node::Push {
+                stack,
+                prepend,
+                once,
+                when,
+                body,
+                span,
+            } => {
+                if let Some(when) = when {
+                    if !self.eval(when)?.is_truthy() {
+                        return Ok(Flow::Normal);
+                    }
+                }
+                let stack = self.string(stack, "a stack name")?;
+                if let Some(key) = once {
+                    let key = match key {
+                        Some(key) => {
+                            format!("push:{stack}:{}", self.string(key, "a `@pushOnce` key")?)
+                        }
+                        None => format!("at:{}:{}", self.template.name, span.start),
+                    };
+                    if !self.once.insert(key) {
+                        return Ok(Flow::Normal);
+                    }
+                }
+                self.out.begin();
+                let flow = self.nodes(body);
+                let pieces = self.out.end();
+                let content = self.stacks.entry(stack).or_default();
+                if *prepend {
+                    content.prepends.push(pieces);
+                } else {
+                    content.pushes.push(pieces);
+                }
+                return flow;
+            }
+            Node::Stack { name, .. } => {
+                let name = self.string(name, "a stack name")?;
+                self.out.piece(Piece::Stack(Arc::from(name)));
+            }
+            Node::Once { body, span } => {
+                let key = format!("at:{}:{}", self.template.name, span.start);
+                if self.once.insert(key) {
+                    return self.nodes(body);
+                }
             }
             _ => {
                 return Err(Error::new(ErrorKind::Render, "unsupported template node")
@@ -272,6 +587,144 @@ impl Renderer<'_> {
             Some(expr) => Ok(self.eval(expr)?.is_truthy()),
             None => Ok(true),
         }
+    }
+
+    /// Records a section, Blade-style: content defined earlier (by a child) wins, with its
+    /// `@parent` replaced by this content.
+    fn section(&mut self, name: &Expr, body: &SectionBody, show: bool) -> Result<Flow, Error> {
+        let name = self.string(name, "a section name")?;
+        self.out.begin();
+        let flow = match body {
+            SectionBody::Block(nodes) => self.nodes(nodes),
+            SectionBody::Inline(expr) => match self.eval(expr) {
+                Ok(value) => match self.write_value(&value, false, expr) {
+                    Ok(()) => Ok(Flow::Normal),
+                    Err(diagnostic) => Err(self.template.error(diagnostic)),
+                },
+                Err(error) => Err(error),
+            },
+        };
+        let pieces = self.out.end();
+        let flow = flow?;
+
+        let combined = match self.sections.get(&name) {
+            Some(child) => fill_parent(child, &pieces),
+            None => pieces,
+        };
+        if show {
+            for piece in &combined {
+                if !matches!(piece, Piece::Parent) {
+                    self.out.piece(piece.clone());
+                }
+            }
+        }
+        self.sections.insert(name, combined);
+        Ok(flow)
+    }
+
+    fn include(&mut self, kind: IncludeKind, args: &[Expr], span: Span) -> Result<(), Error> {
+        let (names, data) = match kind {
+            IncludeKind::IncludeWhen | IncludeKind::IncludeUnless => {
+                let condition = self.eval(&args[0])?.is_truthy();
+                if condition != (kind == IncludeKind::IncludeWhen) {
+                    return Ok(());
+                }
+                (vec![self.view_name(&args[1])?], args.get(2))
+            }
+            IncludeKind::IncludeFirst => {
+                let Value::List(items) = self.eval(&args[0])? else {
+                    return Err(self.error(
+                        "`@includeFirst` expects a list of view names",
+                        args[0].span(),
+                    ));
+                };
+                let mut names = Vec::with_capacity(items.len());
+                for item in items.iter() {
+                    let Value::Str(name) = item else {
+                        return Err(self.error(
+                            "`@includeFirst` expects a list of view names",
+                            args[0].span(),
+                        ));
+                    };
+                    names.push(ViewName::parse(name).map_err(|error| {
+                        self.error(error.to_string(), args[0].span())
+                            .with_kind(ErrorKind::InvalidName)
+                    })?);
+                }
+                (names, args.get(1))
+            }
+            _ => (vec![self.view_name(&args[0])?], args.get(1)),
+        };
+
+        let data = match data {
+            Some(expr) => match self.eval(expr)? {
+                Value::Map(map) => Some(map),
+                other => {
+                    return Err(self.error(
+                        format!(
+                            "an include's data must be a map like `{{ user: user }}`, but `{expr}` is {}",
+                            article(other.type_name())
+                        ),
+                        expr.span(),
+                    ));
+                }
+            },
+            None => None,
+        };
+
+        let mut found = None;
+        for name in &names {
+            match self.load(name, span) {
+                Ok(template) => {
+                    found = Some(template);
+                    break;
+                }
+                Err(error)
+                    if error.kind() == ErrorKind::NotFound
+                        && matches!(kind, IncludeKind::IncludeIf | IncludeKind::IncludeFirst) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        let Some(template) = found else {
+            if kind == IncludeKind::IncludeIf {
+                return Ok(());
+            }
+            let names: Vec<String> = names.iter().map(ToString::to_string).collect();
+            return Err(self
+                .error(
+                    format!("none of the views exist: {}", names.join(", ")),
+                    span,
+                )
+                .with_kind(ErrorKind::NotFound));
+        };
+
+        if let Some((_, extends)) = template.extends() {
+            return Err(template
+                .error(Diagnostic::render(
+                    format!(
+                        "`{}` extends a layout, so it can't be included",
+                        template.name
+                    ),
+                    extends,
+                ))
+                .with_note(format!(
+                    "included from {}:{}",
+                    self.template.name,
+                    self.template.line(span)
+                )));
+        }
+
+        // The included view sees the caller's variables, with the include's data on top.
+        let base = self.scopes.bindings.len();
+        if let Some(data) = data {
+            for (key, value) in data.iter() {
+                self.scopes.bindings.push((Arc::clone(key), value.clone()));
+            }
+        }
+        let caller = format!("{}:{}", self.template.name, self.template.line(span));
+        let result = self.view(template);
+        self.scopes.bindings.truncate(base);
+        result.map_err(|error| error.with_note(format!("included from {caller}")))
     }
 
     fn foreach(
@@ -296,11 +749,7 @@ impl Renderer<'_> {
                     format!(
                         "can't loop over `{}`, which is {}",
                         head.subject,
-                        match other.type_name() {
-                            "null" => "null".to_owned(),
-                            "int" | "html" => format!("an {}", other.type_name()),
-                            name => format!("a {name}"),
-                        }
+                        article(other.type_name())
                     ),
                     head.subject.span(),
                 ));
@@ -324,11 +773,11 @@ impl Renderer<'_> {
 
         for (index, (key, item)) in items.into_iter().enumerate() {
             self.iterations += 1;
-            if self.iterations > self.options.max_loop_iterations {
+            if self.iterations > self.engine.options.max_loop_iterations {
                 return Err(self.error(
                     format!(
                         "this render looped more than {} times in total",
-                        self.options.max_loop_iterations
+                        self.engine.options.max_loop_iterations
                     ),
                     head.subject.span(),
                 ));
@@ -337,11 +786,11 @@ impl Renderer<'_> {
             self.scopes.bindings.truncate(base);
             self.scopes
                 .bindings
-                .push((loop_name.clone(), current.clone()));
+                .push((Arc::clone(&loop_name), current.clone()));
             if let Some(key_name) = &key_name {
-                self.scopes.bindings.push((key_name.clone(), key));
+                self.scopes.bindings.push((Arc::clone(key_name), key));
             }
-            self.scopes.bindings.push((value_name.clone(), item));
+            self.scopes.bindings.push((Arc::clone(&value_name), item));
 
             self.loops.push(current);
             let flow = self.nodes(body);
@@ -377,22 +826,19 @@ impl Renderer<'_> {
                     .iter()
                     .filter(|(_, enabled)| enabled.is_truthy())
                     .map(|(name, _)| {
-                        if kind == AttributeKind::Style {
-                            let style = name.trim();
-                            if style.ends_with(';') {
-                                style.to_owned()
-                            } else {
-                                format!("{style};")
-                            }
+                        let part = name.trim();
+                        if kind == AttributeKind::Style && !part.ends_with(';') {
+                            format!("{part};")
                         } else {
-                            name.trim().to_owned()
+                            part.to_owned()
                         }
                     })
                     .filter(|part| !part.is_empty())
                     .collect();
-                let _ = write!(self.out, "{}=\"", kind.name());
-                escape_html_into(&mut self.out, &parts.join(" "));
-                self.out.push('"');
+                self.out.push_str(kind.name());
+                self.out.push_str("=\"");
+                self.out.push_escaped(&parts.join(" "));
+                self.out.push_str("\"");
             }
             _ => {
                 if value.is_truthy() {
@@ -408,16 +854,12 @@ impl Renderer<'_> {
         match value {
             Value::Null => {}
             Value::Bool(value) => self.out.push_str(if *value { "true" } else { "false" }),
-            Value::Int(value) => {
-                let _ = write!(self.out, "{value}");
-            }
-            Value::Float(value) => {
-                let _ = write!(self.out, "{value}");
-            }
+            Value::Int(value) => self.out.push_str(&value.to_string()),
+            Value::Float(value) => self.out.push_str(&value.to_string()),
             Value::Html(html) => self.out.push_str(html.as_str()),
             Value::Str(text) => {
                 if raw {
-                    if self.options.raw_output != RawOutput::AllowStrings {
+                    if self.engine.options.raw_output != RawOutput::AllowStrings {
                         return Err(Diagnostic::render(
                             format!(
                                 "`{{!! {expr} !!}}` would print an untrusted string without escaping"
@@ -429,10 +871,10 @@ impl Renderer<'_> {
                         ));
                     }
                     self.out.push_str(text);
-                } else if self.options.escape == Escape::None {
+                } else if self.engine.options.escape == Escape::None {
                     self.out.push_str(text);
                 } else {
-                    escape_html_into(&mut self.out, text);
+                    self.out.push_escaped(text);
                 }
             }
             Value::List(_) | Value::Map(_) => {

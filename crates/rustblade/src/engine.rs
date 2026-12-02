@@ -6,6 +6,7 @@ use std::sync::Arc;
 use rustblade_core::{Map, Value};
 use serde::Serialize;
 
+use crate::cache::{Cache, DEFAULT_CACHE_CAPACITY};
 use crate::context::to_value;
 use crate::error::{Error, ErrorKind};
 use crate::helpers::{Helpers, is_helper_name};
@@ -17,6 +18,10 @@ pub const DEFAULT_MAX_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
 
 /// The most loop iterations a render may run in total by default: 1,000,000.
 pub const DEFAULT_MAX_LOOP_ITERATIONS: u64 = 1_000_000;
+
+/// How deeply blocks, includes and layouts may nest in one render, together, by default.
+/// Measured to fit a 1 MiB stack in a debug build (docs/SECURITY.md §6).
+pub const DEFAULT_MAX_DEPTH: usize = 64;
 
 /// What `{!! !!}` may print.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -48,6 +53,8 @@ pub(crate) struct Options {
     pub(crate) escape: Escape,
     pub(crate) max_output_bytes: usize,
     pub(crate) max_loop_iterations: u64,
+    pub(crate) max_depth: usize,
+    pub(crate) reload: bool,
 }
 
 /// A template engine: where templates live and how they render.
@@ -69,8 +76,9 @@ pub(crate) struct Options {
 /// ```
 pub struct RustBlade {
     loader: Arc<dyn Loader>,
-    options: Options,
-    helpers: Helpers,
+    pub(crate) options: Options,
+    pub(crate) helpers: Helpers,
+    cache: Cache,
 }
 
 impl RustBlade {
@@ -97,10 +105,9 @@ impl RustBlade {
         let view = ViewName::parse(name).map_err(|error| {
             Error::new(ErrorKind::InvalidName, error.to_string()).with_source(error)
         })?;
-        let source = self.loader.load(&view).map_err(load_error)?;
-        let template = Compiled::parse(view.to_string(), source.path, source.text)?;
+        let template = self.compiled(&view)?;
         let context = context_map(context)?;
-        render(&template, &context, &self.options, &self.helpers)
+        render(self, template, &context)
     }
 
     /// Renders a template given as source text. Errors name the template `<inline>`.
@@ -115,7 +122,23 @@ impl RustBlade {
     ) -> Result<String, Error> {
         let template = Compiled::parse("<inline>".to_owned(), None, source.to_owned())?;
         let context = context_map(context)?;
-        render(&template, &context, &self.options, &self.helpers)
+        render(self, Arc::new(template), &context)
+    }
+
+    /// Empties the parsed-template cache, so every template is read again on next use.
+    pub fn clear_cache(&self) {
+        self.cache.clear();
+    }
+
+    /// How many parsed templates the cache holds.
+    #[must_use]
+    pub fn cached_templates(&self) -> usize {
+        self.cache.len()
+    }
+
+    /// The parsed template `name`, from the cache when it is current.
+    pub(crate) fn compiled(&self, name: &ViewName) -> Result<Arc<Compiled>, Error> {
+        self.cache.get(name, &*self.loader, self.options.reload)
     }
 }
 
@@ -128,7 +151,7 @@ impl std::fmt::Debug for RustBlade {
     }
 }
 
-fn load_error(error: LoadError) -> Error {
+pub(crate) fn load_error(error: LoadError) -> Error {
     let kind = match error {
         LoadError::NotFound { .. } | LoadError::UnknownNamespace { .. } => ErrorKind::NotFound,
         _ => ErrorKind::Load,
@@ -161,6 +184,9 @@ pub struct Builder {
     max_output_bytes: Option<usize>,
     max_template_bytes: Option<u64>,
     max_loop_iterations: Option<u64>,
+    max_depth: Option<usize>,
+    reload: bool,
+    cache_capacity: Option<usize>,
     helpers: Helpers,
 }
 
@@ -230,6 +256,32 @@ impl Builder {
         self
     }
 
+    /// Sets how deeply blocks, includes and layouts may nest in one render, counted together.
+    /// The default, 64, is measured to fit a 1 MiB stack in a debug build. Raising it needs a
+    /// bigger thread stack.
+    #[must_use]
+    pub const fn max_depth(mut self, depth: usize) -> Self {
+        self.max_depth = Some(depth);
+        self
+    }
+
+    /// Turns development reload on or off (default off). With reload on, every render checks
+    /// whether each template it uses changed, through the loader's [`Stamp`](crate::Stamp),
+    /// and reparses the ones that did. With it off, templates are parsed once and cached.
+    #[must_use]
+    pub const fn reload(mut self, reload: bool) -> Self {
+        self.reload = reload;
+        self
+    }
+
+    /// Sets how many parsed templates the cache keeps (default 1,024). The least recently used
+    /// is evicted first. `0` turns the cache off.
+    #[must_use]
+    pub const fn cache_capacity(mut self, capacity: usize) -> Self {
+        self.cache_capacity = Some(capacity);
+        self
+    }
+
     /// Registers a helper that templates call as `name(arguments)`, replacing any helper with
     /// that name, including the built-in `json`, `length`, `lower` and `upper`.
     ///
@@ -284,8 +336,11 @@ impl Builder {
                 max_loop_iterations: self
                     .max_loop_iterations
                     .unwrap_or(DEFAULT_MAX_LOOP_ITERATIONS),
+                max_depth: self.max_depth.unwrap_or(DEFAULT_MAX_DEPTH),
+                reload: self.reload,
             },
             helpers: self.helpers,
+            cache: Cache::new(self.cache_capacity.unwrap_or(DEFAULT_CACHE_CAPACITY)),
         }
     }
 }

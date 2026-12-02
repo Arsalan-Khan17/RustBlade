@@ -23,6 +23,7 @@
 //! escapes and `@verbatim`, and the full expression language. See `docs/SYNTAX.md` and
 //! `docs/COMPATIBILITY.md`.
 
+mod cache;
 mod context;
 mod engine;
 mod error;
@@ -30,14 +31,16 @@ mod helpers;
 mod loader;
 mod renderer;
 
+pub use cache::DEFAULT_CACHE_CAPACITY;
 pub use context::{Context, SerializeError, to_value};
 pub use engine::{
-    Builder, DEFAULT_MAX_LOOP_ITERATIONS, DEFAULT_MAX_OUTPUT_BYTES, Escape, RawOutput, RustBlade,
+    Builder, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LOOP_ITERATIONS, DEFAULT_MAX_OUTPUT_BYTES, Escape,
+    RawOutput, RustBlade,
 };
 pub use error::{Error, ErrorKind};
 pub use helpers::HelperFn;
 pub use loader::{
     DEFAULT_MAX_TEMPLATE_BYTES, EXTENSION, FileSystemLoader, InvalidName, LoadError, Loader,
-    MemoryLoader, Source, ViewName,
+    MemoryLoader, Source, Stamp, ViewName,
 };
 pub use rustblade_core::{Html, Map, Value, escape_html};

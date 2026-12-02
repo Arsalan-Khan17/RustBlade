@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -195,6 +196,21 @@ fn tried_list(tried: &[PathBuf]) -> String {
     }
 }
 
+/// A cheap fingerprint of a template's current version, such as its file's modification time
+/// and size. With development reload on, the engine compares stamps to decide whether a cached
+/// template is still current.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Stamp(u64);
+
+impl Stamp {
+    /// A stamp from anything hashable that changes when the template changes.
+    pub fn of(value: &impl Hash) -> Self {
+        let mut hasher = DefaultHasher::new();
+        value.hash(&mut hasher);
+        Self(hasher.finish())
+    }
+}
+
 /// Finds templates by name.
 ///
 /// Implement it to load templates from somewhere other than the filesystem. Loaders must only
@@ -206,6 +222,14 @@ pub trait Loader: Send + Sync + 'static {
     ///
     /// Fails when there's no such template or it can't be read.
     fn load(&self, name: &ViewName) -> Result<Source, LoadError>;
+
+    /// The template's current [`Stamp`], without reading it, for development reload. `None`,
+    /// the default, means "unknown": with reload on, such templates are loaded on every
+    /// render. Loaders whose templates never change can return a constant stamp.
+    fn stamp(&self, name: &ViewName) -> Option<Stamp> {
+        let _ = name;
+        None
+    }
 }
 
 /// Loads `.blade.rs` files from template directories.
@@ -281,6 +305,22 @@ fn io_error(path: &Path, source: io::Error) -> LoadError {
 }
 
 impl Loader for FileSystemLoader {
+    /// The first matching file's path, modification time and size. Filesystems with coarse
+    /// timestamps can miss an edit that keeps the size and lands within the same tick.
+    fn stamp(&self, name: &ViewName) -> Option<Stamp> {
+        let relative = name.relative_path();
+        self.directories(name)
+            .ok()?
+            .into_iter()
+            .find_map(|directory| {
+                let path = directory.join(&relative);
+                let metadata = std::fs::metadata(&path)
+                    .ok()
+                    .filter(std::fs::Metadata::is_file)?;
+                Some(Stamp::of(&(path, metadata.modified().ok(), metadata.len())))
+            })
+    }
+
     fn load(&self, name: &ViewName) -> Result<Source, LoadError> {
         let relative = name.relative_path();
         let mut tried = Vec::new();
@@ -367,6 +407,11 @@ impl MemoryLoader {
 }
 
 impl Loader for MemoryLoader {
+    /// A memory loader can't change once the engine owns it, so its stamp is constant.
+    fn stamp(&self, name: &ViewName) -> Option<Stamp> {
+        self.templates.contains_key(name).then(|| Stamp::of(&0_u8))
+    }
+
     fn load(&self, name: &ViewName) -> Result<Source, LoadError> {
         self.templates
             .get(name)

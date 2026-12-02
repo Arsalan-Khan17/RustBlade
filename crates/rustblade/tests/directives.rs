@@ -467,8 +467,8 @@ fn malformed_directives_are_located_errors() {
             1,
         ),
         (
-            "@include('x')",
-            "`@include` is not supported yet in this version of RustBlade",
+            "@props(['x'])",
+            "`@props` is not supported yet in this version of RustBlade",
             1,
             1,
         ),

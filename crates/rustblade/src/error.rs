@@ -43,6 +43,7 @@ struct Inner {
     path: Option<PathBuf>,
     location: Option<Location>,
     excerpt: Option<Excerpt>,
+    notes: Vec<String>,
     source: Option<Box<dyn std::error::Error + Send + Sync>>,
 }
 
@@ -61,6 +62,7 @@ impl Error {
             path: None,
             location: None,
             excerpt: None,
+            notes: Vec::new(),
             source: None,
         }))
     }
@@ -72,6 +74,17 @@ impl Error {
     ) -> Self {
         self.0.template = Some(template.into());
         self.0.path = path.map(Path::to_owned);
+        self
+    }
+
+    /// Adds a note, such as how the failing template was reached.
+    pub(crate) fn with_note(mut self, note: impl Into<String>) -> Self {
+        self.0.notes.push(note.into());
+        self
+    }
+
+    pub(crate) const fn with_kind(mut self, kind: ErrorKind) -> Self {
+        self.0.kind = kind;
         self
     }
 
@@ -147,6 +160,13 @@ impl Error {
         self.0.path.as_deref()
     }
 
+    /// Notes on how the failing template was reached, innermost first, such as
+    /// "included from users.index:3".
+    #[must_use]
+    pub fn notes(&self) -> &[String] {
+        &self.0.notes
+    }
+
     /// The 1-based line, when known.
     #[must_use]
     pub fn line(&self) -> Option<usize> {
@@ -166,6 +186,9 @@ impl fmt::Display for Error {
         let Some(location) = self.0.location else {
             if let Some(template) = &self.0.template {
                 write!(f, " (in `{template}`)")?;
+            }
+            for note in &self.0.notes {
+                write!(f, "\n = note: {note}")?;
             }
             return Ok(());
         };
@@ -195,6 +218,9 @@ impl fmt::Display for Error {
         if let Some(help) = &self.0.help {
             write!(f, "\n{gutter} = help: {help}")?;
         }
+        for note in &self.0.notes {
+            write!(f, "\n{gutter} = note: {note}")?;
+        }
         Ok(())
     }
 }
@@ -207,6 +233,7 @@ impl fmt::Debug for Error {
             .field("template", &self.0.template)
             .field("path", &self.0.path)
             .field("location", &self.0.location)
+            .field("notes", &self.0.notes)
             .finish_non_exhaustive()
     }
 }

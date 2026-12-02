@@ -142,13 +142,91 @@ fn non_utf8_templates_are_load_errors() {
 }
 
 #[test]
-fn templates_are_reread_on_each_render() {
-    // Milestone 1 has no cache: edits show on the next render. Caching arrives in Milestone 3.
-    let dir = common::TempDir::with_files("reload", &[("page.blade.rs", "one")]);
+fn templates_are_cached_until_cleared() {
+    let dir = common::TempDir::with_files("cache", &[("page.blade.rs", "one")]);
     let engine = RustBlade::new(dir.path());
     assert_eq!(engine.render("page", &context! {}).unwrap(), "one");
-    dir.write("page.blade.rs", "two");
-    assert_eq!(engine.render("page", &context! {}).unwrap(), "two");
+    assert_eq!(engine.cached_templates(), 1);
+    dir.write("page.blade.rs", "two, edited");
+    assert_eq!(
+        engine.render("page", &context! {}).unwrap(),
+        "one",
+        "served from the cache"
+    );
+    engine.clear_cache();
+    assert_eq!(engine.render("page", &context! {}).unwrap(), "two, edited");
+}
+
+#[test]
+fn development_reload_picks_up_edits() {
+    let dir = common::TempDir::with_files("reload", &[("page.blade.rs", "one")]);
+    let engine = RustBlade::builder().root(dir.path()).reload(true).build();
+    assert_eq!(engine.render("page", &context! {}).unwrap(), "one");
+    // A different length changes the stamp even where file timestamps are coarse.
+    dir.write("page.blade.rs", "two, edited");
+    assert_eq!(engine.render("page", &context! {}).unwrap(), "two, edited");
+}
+
+#[test]
+fn syntax_errors_are_not_cached() {
+    let dir = common::TempDir::with_files("broken", &[("page.blade.rs", "{{ x")]);
+    let engine = RustBlade::new(dir.path());
+    assert!(engine.render("page", &context! {}).is_err());
+    assert_eq!(engine.cached_templates(), 0);
+    dir.write("page.blade.rs", "fixed");
+    assert_eq!(engine.render("page", &context! {}).unwrap(), "fixed");
+}
+
+#[test]
+fn the_cache_is_bounded() {
+    let files: Vec<(String, String)> = (0..5)
+        .map(|n| (format!("p{n}.blade.rs"), format!("{n}")))
+        .collect();
+    let files: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
+    let dir = common::TempDir::with_files("bounded", &files);
+    let engine = RustBlade::builder()
+        .root(dir.path())
+        .cache_capacity(3)
+        .build();
+    for n in 0..5 {
+        assert_eq!(
+            engine.render(&format!("p{n}"), &context! {}).unwrap(),
+            n.to_string()
+        );
+    }
+    assert_eq!(engine.cached_templates(), 3);
+    let engine = RustBlade::builder()
+        .root(dir.path())
+        .cache_capacity(0)
+        .build();
+    engine.render("p0", &context! {}).unwrap();
+    assert_eq!(engine.cached_templates(), 0);
+}
+
+#[test]
+fn one_engine_renders_from_many_threads() {
+    let engine = std::sync::Arc::new(RustBlade::new(basic()));
+    let handles: Vec<_> = (0..8)
+        .map(|n| {
+            let engine = std::sync::Arc::clone(&engine);
+            std::thread::spawn(move || {
+                let user = context! { name => format!("user {n}") };
+                engine.render("welcome", &context! { user }).unwrap()
+            })
+        })
+        .collect();
+    for (n, handle) in handles.into_iter().enumerate() {
+        assert_eq!(
+            handle.join().unwrap(),
+            format!(
+                "<h1>Hello, user {n}</h1>
+"
+            )
+        );
+    }
 }
 
 #[test]

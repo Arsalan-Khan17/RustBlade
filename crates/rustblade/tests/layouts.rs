@@ -1,0 +1,436 @@
+//! Includes, layouts, sections and stacks (Milestone 3).
+
+use rustblade::{Context, ErrorKind, MemoryLoader, RustBlade, context};
+
+fn engine(templates: &[(&str, &str)]) -> RustBlade {
+    let mut loader = MemoryLoader::new();
+    for (name, source) in templates {
+        loader.insert(name, *source).unwrap();
+    }
+    RustBlade::builder().loader(loader).build()
+}
+
+fn render(templates: &[(&str, &str)], name: &str, context: &Context) -> String {
+    match engine(templates).render(name, context) {
+        Ok(html) => html,
+        Err(error) => panic!("{error}"),
+    }
+}
+
+fn fail(templates: &[(&str, &str)], name: &str, context: &Context) -> rustblade::Error {
+    engine(templates).render(name, context).unwrap_err()
+}
+
+// --- Includes -------------------------------------------------------------------------------
+
+#[test]
+fn includes_see_the_callers_variables_and_their_own_data() {
+    let templates = [
+        (
+            "page",
+            "@foreach(users as user)@include('row', { highlight: loop.first }) @endforeach{{ title }}",
+        ),
+        (
+            "row",
+            "[{{ user }}@if(highlight)*@endif {{ loop.iteration }} {{ title }}]",
+        ),
+    ];
+    assert_eq!(
+        render(
+            &templates,
+            "page",
+            &context! { users => vec!["a", "b"], title => "T" }
+        ),
+        "[a* 1 T] [b 2 T] T"
+    );
+}
+
+#[test]
+fn include_data_overrides_the_callers_variables_only_inside_the_include() {
+    let templates = [
+        (
+            "page",
+            "{{ name }} @include('greet', { name: 'Grace' }) {{ name }}",
+        ),
+        ("greet", "hi {{ name }}"),
+    ];
+    assert_eq!(
+        render(&templates, "page", &context! { name => "Ada" }),
+        "Ada hi Grace Ada"
+    );
+}
+
+#[test]
+fn include_variants() {
+    let templates = [
+        (
+            "page",
+            "@includeIf('missing')|@includeIf('a')|@includeWhen(yes, 'a')|@includeWhen(no, 'a')|@includeUnless(yes, 'a')|@includeFirst(['missing', 'b', 'a'])",
+        ),
+        ("a", "A"),
+        ("b", "B"),
+    ];
+    assert_eq!(
+        render(&templates, "page", &context! { yes => true, no => false }),
+        "|A|A|||B"
+    );
+}
+
+#[test]
+fn missing_includes_are_located_errors_naming_the_view() {
+    let error = fail(
+        &[("page", "line one\n  @include('partials.nav')")],
+        "page",
+        &context! {},
+    );
+    assert_eq!(error.kind(), ErrorKind::NotFound);
+    assert_eq!(error.message(), "the view `partials.nav` doesn't exist");
+    assert_eq!(error.template(), Some("page"));
+    assert_eq!((error.line(), error.column()), (Some(2), Some(3)));
+
+    let error = fail(
+        &[("page", "@includeFirst(['a', 'b'])")],
+        "page",
+        &context! {},
+    );
+    assert_eq!(error.message(), "none of the views exist: a, b");
+}
+
+#[test]
+fn errors_inside_includes_point_into_the_include_and_say_how_it_was_reached() {
+    let templates = [
+        ("page", "a\n@include('outer')"),
+        ("outer", "b\nc @include('inner')"),
+        ("inner", "{{ nobody }}"),
+    ];
+    let error = fail(&templates, "page", &context! {});
+    assert_eq!(error.message(), "undefined variable `nobody`");
+    assert_eq!(error.template(), Some("inner"));
+    assert_eq!(
+        error.notes(),
+        ["included from outer:2", "included from page:2"]
+    );
+    let shown = error.to_string();
+    assert!(shown.contains("= note: included from outer:2"), "{shown}");
+}
+
+#[test]
+fn include_names_and_data_are_checked() {
+    let error = fail(
+        &[("page", "@include(name)")],
+        "page",
+        &context! { name => 3 },
+    );
+    assert_eq!(
+        error.message(),
+        "a view name must be a string, but `name` is an int"
+    );
+    let error = fail(&[("page", "@include('../x')")], "page", &context! {});
+    assert_eq!(error.kind(), ErrorKind::InvalidName);
+    let error = fail(
+        &[("page", "@include('a', [1])"), ("a", "")],
+        "page",
+        &context! {},
+    );
+    assert!(
+        error
+            .message()
+            .starts_with("an include's data must be a map"),
+        "{error}"
+    );
+}
+
+#[test]
+fn recursive_includes_render_trees_and_stop_at_the_depth_limit() {
+    let templates = [(
+        "tree",
+        "<li>{{ node.name }}@if(node.children.length > 0)<ul>@foreach(node.children as child)@include('tree', { node: child })@endforeach</ul>@endif</li>",
+    )];
+    let leaf = |name: &str| context! { name => name, children => Vec::<Context>::new() };
+    let node = context! { name => "root", children => vec![leaf("a"), context! { name => "b", children => vec![leaf("c")] }] };
+    assert_eq!(
+        render(&templates, "tree", &context! { node }),
+        "<li>root<ul><li>a</li><li>b<ul><li>c</li></ul></li></ul></li>"
+    );
+
+    let error = fail(&[("loop", "@include('loop')")], "loop", &context! {});
+    assert!(
+        error
+            .message()
+            .starts_with("templates are nested more than 64 levels deep"),
+        "{error}"
+    );
+    assert!(
+        error.notes()[0].starts_with("views: loop → loop → loop"),
+        "{:?}",
+        error.notes()
+    );
+}
+
+#[test]
+fn a_view_that_extends_a_layout_cannot_be_included() {
+    let templates = [
+        ("page", "@include('child')"),
+        ("child", "@extends('layout')"),
+        ("layout", "L"),
+    ];
+    let error = fail(&templates, "page", &context! {});
+    assert_eq!(
+        error.message(),
+        "`child` extends a layout, so it can't be included"
+    );
+    assert_eq!(error.template(), Some("child"));
+}
+
+// --- Layouts --------------------------------------------------------------------------------
+
+const LAYOUT: &str = "<title>@yield('title', 'Site')</title>\n<nav>\n@section('sidebar')\n<a>Home</a>\n@show\n</nav>\n<main>@yield('content')</main>\n";
+
+#[test]
+fn a_child_fills_its_layouts_sections() {
+    let templates = [
+        ("layouts.app", LAYOUT),
+        (
+            "page",
+            "@extends('layouts.app')\n@section('title', 'Dashboard')\n@section('content')\n<h1>{{ heading }}</h1>\n@endsection\nignored text outside sections\n",
+        ),
+    ];
+    assert_eq!(
+        render(&templates, "page", &context! { heading => "<Hi>" }),
+        "<title>Dashboard</title>\n<nav>\n<a>Home</a>\n</nav>\n<main><h1>&lt;Hi&gt;</h1>\n</main>\n"
+    );
+}
+
+#[test]
+fn yield_defaults_are_escaped_and_missing_sections_are_empty() {
+    let templates = [("layouts.app", LAYOUT), ("page", "@extends('layouts.app')")];
+    assert_eq!(
+        render(&templates, "page", &context! {}),
+        "<title>Site</title>\n<nav>\n<a>Home</a>\n</nav>\n<main></main>\n"
+    );
+    let templates = [("page", "@yield('x', tricky)")];
+    assert_eq!(
+        render(&templates, "page", &context! { tricky => "<b>" }),
+        "&lt;b&gt;"
+    );
+}
+
+#[test]
+fn parent_includes_the_layouts_section_content() {
+    let templates = [
+        ("layouts.app", LAYOUT),
+        (
+            "page",
+            "@extends('layouts.app')\n@section('sidebar')\n@parent\n<a>Extra</a>\n@endsection\n",
+        ),
+    ];
+    assert_eq!(
+        render(&templates, "page", &context! {}),
+        // `@parent` produces output, so its own line keeps its line break, like `@yield`.
+        "<title>Site</title>\n<nav>\n<a>Home</a>\n\n<a>Extra</a>\n</nav>\n<main></main>\n"
+    );
+}
+
+#[test]
+fn layouts_can_extend_layouts_with_parent_at_every_level() {
+    let templates = [
+        ("app", "[@section('nav')app @show]{{ who }}"),
+        (
+            "admin",
+            "@extends('app')@section('nav')admin(@parent) @endsection",
+        ),
+        (
+            "page",
+            "@extends('admin')@section('nav')page(@parent) @endsection",
+        ),
+    ];
+    assert_eq!(
+        render(&templates, "page", &context! { who => "!" }),
+        "[page(admin(app ) ) ]!"
+    );
+}
+
+#[test]
+fn sections_render_in_the_childs_scope_and_may_be_conditional() {
+    let templates = [
+        ("app", "@yield('a')|@yield('b', 'no b')"),
+        (
+            "page",
+            "@extends('app')@foreach(items as item)@section('a'){{ item }}@endsection @endforeach @if(show)@section('b', 'B') @endif",
+        ),
+    ];
+    // Like Blade, the first definition of a section wins; later ones only fill its @parent.
+    assert_eq!(
+        render(
+            &templates,
+            "page",
+            &context! { items => vec![1, 2], show => false }
+        ),
+        "1|no b"
+    );
+    assert_eq!(
+        render(
+            &templates,
+            "page",
+            &context! { items => vec![1], show => true }
+        ),
+        "1|B"
+    );
+}
+
+#[test]
+fn has_section_and_section_missing() {
+    let templates = [
+        (
+            "app",
+            "@hasSection('side')<aside>@yield('side')</aside>@else no side @endif|@sectionMissing('foot')no foot @endif",
+        ),
+        ("with", "@extends('app')@section('side', 'S')"),
+        ("without", "@extends('app')"),
+    ];
+    assert_eq!(
+        render(&templates, "with", &context! {}),
+        "<aside>S</aside>|no foot "
+    );
+    assert_eq!(
+        render(&templates, "without", &context! {}),
+        " no side |no foot "
+    );
+}
+
+#[test]
+fn parent_markers_cannot_be_forged_by_data() {
+    // Blade marks @parent with a placeholder string; RustBlade's markers aren't text at all.
+    let templates = [
+        ("app", "@section('a')APP @show"),
+        (
+            "page",
+            "@extends('app')@section('a'){{ text }} @parent @endsection",
+        ),
+    ];
+    let text = "##parent-placeholder-c5f9b1b0d0e5e0e5##";
+    assert_eq!(
+        render(&templates, "page", &context! { text }),
+        format!("{text} APP  ")
+    );
+}
+
+#[test]
+fn layout_errors() {
+    let error = fail(
+        &[("a", "@extends('b')"), ("b", "@extends('a')")],
+        "a",
+        &context! {},
+    );
+    assert_eq!(error.message(), "layout cycle: a → b → a");
+    let error = fail(&[("a", "@extends('missing')")], "a", &context! {});
+    assert_eq!(error.kind(), ErrorKind::NotFound);
+    assert_eq!((error.template(), error.line()), (Some("a"), Some(1)));
+    let error = fail(
+        &[("a", "@extends('b')"), ("b", "{{ nobody }}")],
+        "a",
+        &context! {},
+    );
+    assert_eq!(error.template(), Some("b"));
+    assert_eq!(error.notes(), ["the layout of `a`"]);
+}
+
+// --- Stacks ---------------------------------------------------------------------------------
+
+#[test]
+fn stacks_collect_pushes_and_prepends_from_the_whole_render() {
+    let templates = [
+        (
+            "app",
+            "<head>@stack('scripts')</head><body>@yield('body')@include('widget')</body>",
+        ),
+        (
+            "page",
+            "@extends('app')\n@push('scripts')\n[page]\n@endpush\n@section('body')\nB\n@prepend('scripts')\n[first]\n@endprepend\n@endsection\n",
+        ),
+        // The widget renders after @stack in the layout, and its push still appears.
+        (
+            "widget",
+            "W\n@push('scripts')\n[widget]\n@endpush\n@prepend('scripts')\n[very first]\n@endprepend\n",
+        ),
+    ];
+    // Prepends: newest first, as in Blade. Pushes: in order.
+    assert_eq!(
+        render(&templates, "page", &context! {}),
+        "<head>[very first]\n[first]\n[page]\n[widget]\n</head><body>B\nW\n</body>"
+    );
+}
+
+#[test]
+fn once_and_push_once() {
+    let templates = [
+        (
+            "page",
+            "@foreach(items as item)@include('item')@endforeach|@stack('js')",
+        ),
+        (
+            "item",
+            "{{ item }}\n@once\n(once)\n@endonce\n@pushOnce('js')\n<chart>\n@endPushOnce\n@pushOnce('js', 'lib')\n<lib>\n@endPushOnce\n@pushOnce('js', 'lib')\n<lib again>\n@endPushOnce\n",
+        ),
+    ];
+    assert_eq!(
+        render(&templates, "page", &context! { items => vec![1, 2, 3] }),
+        "1\n(once)\n2\n3\n|<chart>\n<lib>\n"
+    );
+}
+
+#[test]
+fn push_if_and_unknown_stacks() {
+    let templates = [(
+        "page",
+        "@pushIf(yes, 'a')<A>@endPushIf @pushIf(no, 'a')<X>@endPushIf [@stack('a')][@stack('none')]",
+    )];
+    assert_eq!(
+        render(&templates, "page", &context! { yes => true, no => false }),
+        "  [<A>][]"
+    );
+}
+
+#[test]
+fn stack_markers_cannot_be_forged_by_data() {
+    let templates = [("page", "@push('js')<js>@endpush{{ text }}@stack('js')")];
+    assert_eq!(
+        render(&templates, "page", &context! { text => "@stack('js')" }),
+        "@stack(&#39;js&#39;)<js>"
+    );
+}
+
+// --- Depth ----------------------------------------------------------------------------------
+
+#[test]
+fn nesting_at_the_depth_limit_renders_on_a_small_stack() {
+    // 64 levels counted together: an include chain whose views each nest blocks. Run on a
+    // 1 MiB thread: half of what test threads and Tokio workers get.
+    std::thread::Builder::new()
+        .stack_size(1024 * 1024)
+        .spawn(|| {
+            let mut loader = MemoryLoader::new();
+            // 16 views × (1 view + 3 blocks) = 64.
+            for level in 0..16 {
+                let next = if level == 15 {
+                    "{{ x }}".to_owned()
+                } else {
+                    format!("@include('v{}')", level + 1)
+                };
+                loader
+                    .insert(
+                        &format!("v{level}"),
+                        format!(
+                            "@foreach(xs as x) @if(x) @isset(x) {next} @endisset @endif @endforeach"
+                        ),
+                    )
+                    .unwrap();
+            }
+            let engine = RustBlade::builder().loader(loader).build();
+            let html = engine.render("v0", &context! { xs => vec![7] }).unwrap();
+            assert!(html.contains('7'));
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
