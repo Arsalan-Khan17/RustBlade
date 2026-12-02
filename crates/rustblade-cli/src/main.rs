@@ -154,6 +154,9 @@ fn run(cli: Cli) -> std::io::Result<ExitCode> {
                         Outcome::Written => "wrote",
                         Outcome::WouldWrite => "would write",
                         Outcome::SkippedExisting => "skipped (exists; --force to overwrite)",
+                        Outcome::SkippedNotAFile => {
+                            "skipped (not a regular file, such as a symbolic link; never written through)"
+                        }
                     };
                     println!(
                         "{outcome} {} -> {}: {} converted, {} TODO{}",

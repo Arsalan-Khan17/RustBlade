@@ -92,6 +92,9 @@ pub enum Outcome {
     WouldWrite,
     /// A `.blade.rs` file is already there; pass `--force` to overwrite it.
     SkippedExisting,
+    /// Something other than a regular file is at the `.blade.rs` path, such as a symbolic link
+    /// or a directory. It is never written through, even with `--force`.
+    SkippedNotAFile,
 }
 
 /// One migrated file.
@@ -128,13 +131,25 @@ pub fn migrate_dir(root: &Path, dry_run: bool, force: bool) -> io::Result<Vec<Wr
             ..
         } = migrate(&source);
         let target = target(&path);
-        let outcome = if target.exists() && !force {
-            Outcome::SkippedExisting
-        } else if dry_run {
-            Outcome::WouldWrite
-        } else {
-            std::fs::write(&target, &output)?;
-            Outcome::Written
+        // `symlink_metadata` doesn't follow links, so a link at the target (even a dangling
+        // one) is never written through to wherever it points.
+        let outcome = match std::fs::symlink_metadata(&target) {
+            Ok(metadata) if !metadata.file_type().is_file() => Outcome::SkippedNotAFile,
+            Ok(_) if !force => Outcome::SkippedExisting,
+            _ if dry_run => Outcome::WouldWrite,
+            Ok(_) => {
+                std::fs::write(&target, &output)?;
+                Outcome::Written
+            }
+            Err(_) => {
+                // `create_new` fails if anything appeared at the path since the check.
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&target)
+                    .and_then(|mut file| std::io::Write::write_all(&mut file, output.as_bytes()))?;
+                Outcome::Written
+            }
         };
         results.push(WriteResult {
             source: display(root, &path),

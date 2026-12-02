@@ -438,10 +438,12 @@ fn rewrite_tag(text: &str) -> Result<String, String> {
     let mut out = String::from(&text[..name_end]);
     let mut pos = name_end;
     while pos < bytes.len() {
-        let c = bytes[pos];
-        if c.is_ascii_whitespace() || c == b'/' || c == b'>' {
-            out.push(c as char);
-            pos += 1;
+        // The same separator test as the name search below (`char::is_whitespace`, which
+        // includes the vertical tab), so every pass of the loop makes progress.
+        let c = text[pos..].chars().next().expect("pos is inside the text");
+        if c.is_whitespace() || c == '/' || c == '>' {
+            out.push(c);
+            pos += c.len_utf8();
             continue;
         }
         if text[pos..].starts_with("{{") {
@@ -454,6 +456,9 @@ fn rewrite_tag(text: &str) -> Result<String, String> {
             .find(|c: char| c.is_whitespace() || c == '=' || c == '>' || c == '/')
             .map_or(text.len(), |end| pos + end);
         let name = &text[pos..name_end];
+        if name.is_empty() && !text[name_end..].starts_with('=') {
+            return Err("an unexpected character in a component tag".to_owned());
+        }
         pos = name_end;
         let value = if text[pos..].starts_with('=') {
             let quote = bytes
@@ -637,6 +642,18 @@ mod tests {
             migration.output.contains("@datetime($at)"),
             "kept as written"
         );
+    }
+
+    /// Regression test (found by the `migrate` fuzz target): a vertical tab in a component tag
+    /// counted as a separator in one check and not in the other, and the loop never advanced.
+    #[test]
+    fn tags_with_unusual_whitespace_terminate() {
+        let tab = char::from(11u8);
+        let nul = char::from(0u8);
+        let migration = migrate(&format!("<x-j{nul}{tab}{nul}>{nul}@>Qd%{{l{nul}"));
+        assert!(migration.output.contains("<x-j"));
+        let tag = format!("<x-card{tab}title=\"a\"{tab}/>");
+        assert_eq!(migrate(&tag).output, tag);
     }
 
     #[test]

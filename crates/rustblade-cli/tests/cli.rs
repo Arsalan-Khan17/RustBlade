@@ -108,6 +108,37 @@ fn migrate_writes_beside_the_originals_and_never_overwrites_without_force() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
+/// Regression test: `--force` must not write through a symbolic link at the target path, which
+/// could overwrite a file outside the view directory.
+#[cfg(unix)]
+#[test]
+fn migrate_never_writes_through_a_symbolic_link() {
+    let root = copy();
+    let outside = root.join("outside.txt");
+    std::fs::write(&outside, "keep").unwrap();
+    std::os::unix::fs::symlink(&outside, root.join("layouts/app.blade.rs")).unwrap();
+    std::os::unix::fs::symlink(root.join("missing"), root.join("dashboard.blade.rs")).unwrap();
+
+    let results = migrate_dir(&root, false, true).unwrap();
+    let outcome = |target: &str| {
+        results
+            .iter()
+            .find(|result| result.target == target)
+            .unwrap()
+            .outcome
+    };
+    assert_eq!(outcome("layouts/app.blade.rs"), Outcome::SkippedNotAFile);
+    assert_eq!(
+        outcome("dashboard.blade.rs"),
+        Outcome::SkippedNotAFile,
+        "a dangling link too"
+    );
+    assert_eq!(std::fs::read_to_string(&outside).unwrap(), "keep");
+    assert!(!root.join("missing").exists());
+
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
 #[test]
 fn migrated_templates_render_with_rustblade() {
     let root = copy();
