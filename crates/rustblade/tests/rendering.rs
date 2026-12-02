@@ -233,8 +233,8 @@ fn invalid_syntax_is_a_located_error() {
         ("{{ a b }}", "unexpected `b` after the expression", 1, 6),
         ("{{ 'oops }}", "unterminated string literal", 1, 4),
         (
-            "{{ a && b }}",
-            "`&&` is not supported in expressions yet",
+            "{{ a + b }}",
+            "`+` is not supported: RustBlade expressions have no arithmetic or string concatenation",
             1,
             6,
         ),

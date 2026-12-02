@@ -1,0 +1,11 @@
+---
+source: crates/rustblade/tests/snapshots.rs
+expression: html
+---
+
+<section class="users">
+    <h1>Team members (0)</h1>
+
+    <p>No users found.</p>
+</section>
+<script>window.userCount = 0;</script>

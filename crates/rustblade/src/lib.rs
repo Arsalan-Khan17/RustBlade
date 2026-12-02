@@ -17,19 +17,25 @@
 //! # Ok::<(), rustblade::Error>(())
 //! ```
 //!
-//! This release (Milestone 1) supports text, `{{ }}`, `{!! !!}` and `{{-- --}}`, with
-//! expressions made of variables, `.` property access, `[ ]` indexing, literals and
-//! parentheses. See `docs/SYNTAX.md` and `docs/COMPATIBILITY.md` for what is planned.
+//! This release (Milestone 2) supports echoes, comments, conditionals (`@if`, `@unless`,
+//! `@isset`, `@empty`, `@switch`), loops (`@foreach`, `@forelse`) with Blade's `loop`
+//! metadata, `@class`, `@style`, the boolean attribute directives, `@json`, `@js`, `@method`,
+//! escapes and `@verbatim`, and the full expression language. See `docs/SYNTAX.md` and
+//! `docs/COMPATIBILITY.md`.
 
 mod context;
 mod engine;
 mod error;
+mod helpers;
 mod loader;
 mod renderer;
 
 pub use context::{Context, SerializeError, to_value};
-pub use engine::{Builder, DEFAULT_MAX_OUTPUT_BYTES, Escape, RawOutput, RustBlade};
+pub use engine::{
+    Builder, DEFAULT_MAX_LOOP_ITERATIONS, DEFAULT_MAX_OUTPUT_BYTES, Escape, RawOutput, RustBlade,
+};
 pub use error::{Error, ErrorKind};
+pub use helpers::HelperFn;
 pub use loader::{
     DEFAULT_MAX_TEMPLATE_BYTES, EXTENSION, FileSystemLoader, InvalidName, LoadError, Loader,
     MemoryLoader, Source, ViewName,

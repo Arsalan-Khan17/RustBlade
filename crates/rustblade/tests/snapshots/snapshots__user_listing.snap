@@ -1,0 +1,54 @@
+---
+source: crates/rustblade/tests/snapshots.rs
+expression: html
+---
+
+<section class="users">
+    <h1>Team members (3)</h1>
+
+    <article class="user user--admin">
+        <h2>1/3: Ada &lt;Lovelace&gt;</h2>
+        <p class="email">ada@example.com</p>
+
+        <span class="badge">Administrator</span>
+
+
+
+        <ul class="teams">
+            <li class="first">Core (team 1 of user 1)</li>
+            <li class="last">Docs &amp; Guides (team 3 of user 1)</li>
+        </ul>
+
+        <label><input type="checkbox" name="active" checked disabled> Active</label>
+    </article>
+    <article class="user user--inactive">
+        <h2>2/3: Grace</h2>
+        <p class="email">no email</p>
+
+        <span class="badge">Writer</span>
+
+        <p class="notice">This account is inactive.</p>
+
+        <p>Manager: Ada</p>
+
+        <p>No teams.</p>
+
+        <label><input type="checkbox" name="active"  disabled> Active</label>
+    </article>
+    <article class="user">
+        <h2>3/3: Linus</h2>
+        <p class="email">linus@example.com</p>
+
+        <span class="badge">Member</span>
+
+
+
+        <ul class="teams">
+            <li class="first last">Kernel (team 1 of user 3)</li>
+        </ul>
+
+        <label><input type="checkbox" name="active" checked disabled> Active</label>
+        <footer>End of list</footer>
+    </article>
+</section>
+<script>window.userCount = 3;</script>

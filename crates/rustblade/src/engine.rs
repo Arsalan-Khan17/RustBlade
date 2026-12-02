@@ -8,11 +8,15 @@ use serde::Serialize;
 
 use crate::context::to_value;
 use crate::error::{Error, ErrorKind};
+use crate::helpers::{Helpers, is_helper_name};
 use crate::loader::{FileSystemLoader, LoadError, Loader, ViewName};
 use crate::renderer::{Compiled, render};
 
 /// The largest output a render may produce by default: 32 MiB.
 pub const DEFAULT_MAX_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
+
+/// The most loop iterations a render may run in total by default: 1,000,000.
+pub const DEFAULT_MAX_LOOP_ITERATIONS: u64 = 1_000_000;
 
 /// What `{!! !!}` may print.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -43,6 +47,7 @@ pub(crate) struct Options {
     pub(crate) raw_output: RawOutput,
     pub(crate) escape: Escape,
     pub(crate) max_output_bytes: usize,
+    pub(crate) max_loop_iterations: u64,
 }
 
 /// A template engine: where templates live and how they render.
@@ -65,6 +70,7 @@ pub(crate) struct Options {
 pub struct RustBlade {
     loader: Arc<dyn Loader>,
     options: Options,
+    helpers: Helpers,
 }
 
 impl RustBlade {
@@ -94,7 +100,7 @@ impl RustBlade {
         let source = self.loader.load(&view).map_err(load_error)?;
         let template = Compiled::parse(view.to_string(), source.path, source.text)?;
         let context = context_map(context)?;
-        render(&template, &context, &self.options)
+        render(&template, &context, &self.options, &self.helpers)
     }
 
     /// Renders a template given as source text. Errors name the template `<inline>`.
@@ -109,7 +115,7 @@ impl RustBlade {
     ) -> Result<String, Error> {
         let template = Compiled::parse("<inline>".to_owned(), None, source.to_owned())?;
         let context = context_map(context)?;
-        render(&template, &context, &self.options)
+        render(&template, &context, &self.options, &self.helpers)
     }
 }
 
@@ -117,6 +123,7 @@ impl std::fmt::Debug for RustBlade {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RustBlade")
             .field("options", &self.options)
+            .field("helpers", &self.helpers)
             .finish_non_exhaustive()
     }
 }
@@ -153,6 +160,8 @@ pub struct Builder {
     escape: Escape,
     max_output_bytes: Option<usize>,
     max_template_bytes: Option<u64>,
+    max_loop_iterations: Option<u64>,
+    helpers: Helpers,
 }
 
 impl Builder {
@@ -213,6 +222,49 @@ impl Builder {
         self
     }
 
+    /// Sets the most loop iterations one render may run, counting every iteration of every
+    /// loop. The default is 1,000,000.
+    #[must_use]
+    pub const fn max_loop_iterations(mut self, iterations: u64) -> Self {
+        self.max_loop_iterations = Some(iterations);
+        self
+    }
+
+    /// Registers a helper that templates call as `name(arguments)`, replacing any helper with
+    /// that name, including the built-in `json`, `length`, `lower` and `upper`.
+    ///
+    /// Helpers receive values, not engine internals, and should not have side effects: a
+    /// template may call them any number of times.
+    ///
+    /// ```
+    /// use rustblade::{RustBlade, Value, context};
+    ///
+    /// let engine = RustBlade::builder()
+    ///     .helper("initial", |args: &[Value]| match args {
+    ///         [Value::Str(name)] => Ok(Value::from(name.chars().take(1).collect::<String>())),
+    ///         _ => Err("expects one string".to_owned()),
+    ///     })
+    ///     .build();
+    /// let html = engine.render_source("{{ initial(name) }}", &context! { name => "Ada" })?;
+    /// assert_eq!(html, "A");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// Panics when `name` isn't an identifier, or is `true`, `false` or `null`.
+    #[must_use]
+    #[track_caller]
+    pub fn helper(
+        mut self,
+        name: &str,
+        helper: impl Fn(&[Value]) -> Result<Value, String> + Send + Sync + 'static,
+    ) -> Self {
+        assert!(is_helper_name(name), "`{name}` isn't a valid helper name");
+        self.helpers.insert(name, helper);
+        self
+    }
+
     /// Builds the engine.
     #[must_use]
     pub fn build(self) -> RustBlade {
@@ -229,7 +281,11 @@ impl Builder {
                 raw_output: self.raw_output,
                 escape: self.escape,
                 max_output_bytes: self.max_output_bytes.unwrap_or(DEFAULT_MAX_OUTPUT_BYTES),
+                max_loop_iterations: self
+                    .max_loop_iterations
+                    .unwrap_or(DEFAULT_MAX_LOOP_ITERATIONS),
             },
+            helpers: self.helpers,
         }
     }
 }
