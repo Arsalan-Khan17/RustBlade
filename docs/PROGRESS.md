@@ -1,9 +1,92 @@
 # RustBlade Progress Log
 
+## Milestone 3 — Includes and layouts
+
+**Date:** 2026-12-03
+**Status:** Complete, pending the GitHub Actions run after push. All checks pass locally.
+
+### Implemented
+
+- **Includes:**
+  - `@include`, `@includeIf`, `@includeWhen`, `@includeUnless` and `@includeFirst`, with map data;
+  - the included view sees the caller's variables (including loop variables), with the data on top, and nothing leaks back;
+  - a missing view is an error at the `@include`;
+  - errors inside an included view point into it and carry notes such as "included from page:2";
+  - an included view can't `@extends`.
+- **Layouts:**
+  - `@extends` (top level only, at most once), `@section` (block and inline, closed by `@endsection` or `@show`), `@yield` with an escaped default, `@parent`, `@hasSection` and `@sectionMissing`;
+  - multi-level inheritance;
+  - Blade's "first definition wins, later definitions fill `@parent`" rule;
+  - layout cycles are detected.
+- **Stacks:** `@push`, `@prepend` (newest first), `@pushOnce` and `@prependOnce` (keyed by location or by an explicit key), `@pushIf`, `@stack` and `@once`. Stacks resolve after the whole render, so pushes from views rendered after a `@stack` still appear.
+- **Unforgeable markers:** output is built from structured pieces (`Text | Parent | Stack`), so `@parent` and `@stack` can't be forged by data. Blade uses placeholder strings for these.
+- **Recursion protection:** one nesting budget for blocks, includes and layouts together, default 64 (`Builder::max_depth`). The error lists the chain of views.
+- **Cache:**
+  - parsed templates in a thread-safe, bounded LRU (default 1,024; `Builder::cache_capacity`, `RustBlade::clear_cache`, `cached_templates`);
+  - development reload (`Builder::reload`) through loader `Stamp`s: path, modification time and size for files, constant for memory loaders;
+  - parse errors are never cached.
+- **Errors:** `Error::notes()`, with notes in `Display`.
+- **Example application:** `examples/basic`, a workspace package and runnable binary:
+  - a site layout, and an admin layout that extends it;
+  - shared nav, flash and member-card partials;
+  - a recursive reply-thread partial;
+  - `@push`/`@pushOnce` for styles and scripts.
+
+### Acceptance (spec §19, M3)
+
+| Required | Result |
+|---|---|
+| A multi-page example application shares layouts and partials correctly | Pass. `examples/basic/tests/pages.rs`: 3 pages share one layout and one nav, with exactly one active link per page; the admin layout extends the site layout (`@parent` in the footer); `@pushOnce` stylesheets appear once in `<head>`; recursive reply threads render. All 3 pages are snapshot-tested, and the snapshots were reviewed line by line. |
+| Recursive include protection | Pass. `layouts.rs::recursive_includes_render_trees_and_stop_at_the_depth_limit` |
+
+### Tests
+
+- **Rust:** 203 in total, 0 failing. New in this milestone:
+  - `layouts.rs`: 21;
+  - `loading.rs`: 5 for the cache, reload, uncached parse errors, the bound and concurrency (16 in total);
+  - core parser: 4;
+  - the example application: 5.
+- **Browsers:** 294 of 294 passed again, against the rewritten renderer.
+
+### Commands executed
+
+```bash
+# rust:1 (1.100.1)
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets --all-features -- -D warnings  # pass
+cargo test --workspace                                                # 203 passed
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps            # pass
+# rust:1.85 (1.85.1)
+cargo check -p rustblade-core -p rustblade --lib                      # pass
+# mcr.microsoft.com/playwright:v1.65.2-noble
+npx playwright test                                                   # 294 passed
+```
+
+### Measurements
+
+Render stack cost: 399 KiB in a debug build and 95 KiB in a release build at nesting depth 64, found by binary search with one process per attempt (SECURITY.md §6). The default depth of 64 rests on this measurement.
+
+### Bugs found
+
+None in the engine. Several test templates were first written with directives glued to words (`[page]@endpush@section`), which the Blade-compatible lexer correctly treats as text. They were rewritten before the first run; no engine change was needed.
+
+### Deviations and limitations
+
+- **Included views can't `@extends`.** In Blade an include is a full view render that shares section state; RustBlade rejects it as confusing. Components (M4) cover the reusable-markup use case.
+- **`@yield` inside its own section** needs no detection: sections render eagerly, so it can't recurse. SECURITY.md said "detected"; it is corrected.
+- **Development reload** compares the modification time and size. A same-size edit within one timestamp tick on a coarse-timestamp filesystem can be missed; `clear_cache()` covers that.
+- **Worst-case stack.** A deeply nested included template parsed at full render depth is estimated, by adding the two measurements, at about 1.1 MiB in a debug build. That is within the 2 MiB default thread stack, but not covered by the 1 MiB tests.
+- **Not supported yet:** `@stop`, `@append`, `@overwrite` and `@each` (they fail with "not supported yet").
+
+### Remaining work
+
+Milestone 4: components. Anonymous components, `@props` (camelCase props, D-9), default and named slots, attribute bags with Blade's methods (D-6) and merging, forwarding, namespaces, dynamic components, `@aware`, and Rust-registered components.
+
+---
+
 ## Milestone 2 — Lexer, parser and expressions
 
 **Date:** 2026-12-03
-**Status:** Complete, pending the GitHub Actions run after push. All checks pass locally: Rust in the `rust:1` container, and browsers in the `mcr.microsoft.com/playwright:v1.65.2-noble` container.
+**Status:** Complete. All checks pass locally and in GitHub Actions [run 46948398162](https://github.com/Arsalan-Khan17/RustBlade/actions/runs/46948398162). All 8 jobs passed: fmt, clippy, docs, MSRV 1.85, tests on Ubuntu, Windows and macOS, and the Playwright browser job.
 
 ### Implemented
 

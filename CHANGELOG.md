@@ -6,6 +6,14 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Added
 
+- Milestone 3, includes and layouts:
+  - `@include`, `@includeIf`, `@includeWhen`, `@includeUnless` and `@includeFirst`;
+  - `@extends`, `@section`, `@yield`, `@show`, `@parent`, `@hasSection` and `@sectionMissing`;
+  - `@push`, `@prepend`, `@pushOnce`, `@prependOnce`, `@pushIf`, `@stack` and `@once`;
+  - one nesting budget for blocks, includes and layouts (`Builder::max_depth`);
+  - a bounded parsed-template cache with development reload (`Builder::reload`, `Builder::cache_capacity`, `RustBlade::clear_cache`, `Loader::stamp`, `Stamp`);
+  - `Error::notes()`;
+  - the `examples/basic` multi-page example application.
 - Milestone 2, lexer, parser and expressions:
   - directives `@if/@elseif/@else`, `@unless`, `@isset`, `@empty`, `@switch/@case/@default` (no fall-through), `@foreach`, `@forelse/@empty`, `@break`/`@continue` (with optional conditions), `@class`, `@style`, `@checked`, `@selected`, `@disabled`, `@readonly`, `@required`, `@json`, `@js` and `@method`; escapes `@@`, `@{{ }}` and `@verbatim`;
   - Blade's full `loop` metadata, including `parent` and `depth`;

@@ -60,7 +60,7 @@ HTML escaping is **not** sufficient in these contexts, and RustBlade does not cl
 |---|---|---|
 | Parser block nesting | **32** (measured, see below) | parse error |
 | Expression nesting | **32** (measured, see below) | parse error |
-| Render depth (includes + components + layouts) | 64 | render error with chain |
+| Nesting per render: blocks + includes + layouts **together** | **64** (measured, see below) | render error listing the views |
 | Loop iterations per render | 1,000,000 | render error |
 | Output size | 32 MiB | render error |
 | Template file size | 8 MiB | load error |
@@ -77,7 +77,17 @@ Limits fail **loudly**. Nothing is truncated silently (unlike zeno-rs's silent 1
 | 32 blocks + 31 parentheses | 735 KiB | 143 KiB |
 | 64 blocks + 63 parentheses | 1438 KiB | 255 KiB |
 
-The limits are 32 and 32, so the worst case fits in a 1 MiB stack in a debug build. That is half the 2 MiB that Rust test threads and Tokio workers get by default. Tests on 1 MiB threads enforce this: `parser::tests::nesting_at_the_limit_parses_on_a_small_stack` (parsing) and `directives.rs::deeply_nested_templates_render_on_a_small_stack` (parsing and rendering). Smaller stack frames could raise the limits later (M8).
+Rendering, measured the same way with a deliberately mixed nesting of `@forelse`, `@switch`, `@push`, `@once`, `@unless`, `@section` and includes:
+
+| Render nesting depth | Debug build | Release build |
+|---|---|---|
+| 16 | 159 KiB | 47 KiB |
+| 32 | 239 KiB | 63 KiB |
+| 64 | 399 KiB | 95 KiB |
+
+An included template is parsed during the render, so in the absolute worst case the parser's peak sits on top of the render's. Estimated **by addition, not measured together**, that is about 1.1 MiB in a debug build and 0.24 MiB in a release build. It is within the 2 MiB default thread stack, but above the 1 MiB margin the separate tests prove.
+
+The parser limits are 32 and 32, so the worst parse fits in a 1 MiB stack in a debug build. That is half the 2 MiB that Rust test threads and Tokio workers get by default. Tests on 1 MiB threads enforce this: `parser::tests::nesting_at_the_limit_parses_on_a_small_stack` (parsing) and `directives.rs::deeply_nested_templates_render_on_a_small_stack` (parsing and rendering). Smaller stack frames could raise the limits later (M8).
 
 ## 7. Path resolution (M1)
 
@@ -89,13 +99,14 @@ The limits are 32 and 32, so the worst case fits in a 1 MiB stack in a debug bui
 
 ## 8. Recursion (M3)
 
-- Recursive includes are permitted up to the render depth limit (tree rendering is legitimate). The error shows the chain.
-- `@extends` cycles are detected immediately.
-- A `@yield` of a section from inside that same section is detected (rustlavel-view lacks this guard).
+- Recursive includes are permitted up to the nesting budget (tree rendering is legitimate). The error lists the chain of views. Tested: `layouts.rs::recursive_includes_render_trees_and_stop_at_the_depth_limit`.
+- `@extends` cycles are detected immediately ("layout cycle: a → b → a").
+- A `@yield` inside the section it names can't recurse, because sections render eagerly (rustlavel-view renders lazily and can recurse without bound).
+- `@parent` and `@stack` markers are not strings, so data can't inject them (tested: `parent_markers_cannot_be_forged_by_data`, `stack_markers_cannot_be_forged_by_data`).
 
 ## 9. Caches and isolation (M3, M5)
 
-- No global mutable state. Caches belong to an engine instance.
+- No global mutable state. Caches belong to an engine instance (`RwLock`, bounded LRU, default 1,024 templates). Parse errors are never cached.
 - In Laravel Rust, caches are keyed by `Weak<ViewFinder>`, so two applications in one process (as in tests) never share compiled templates or shared data.
 - Debug mode bypasses the cache.
 

@@ -302,8 +302,12 @@ Errors name the template, line and column, and the full path that failed, e.g. `
 - **Inheritance:** the included view sees the caller's whole current scope, including loop variables (as in Blade).
 - **Precedence:** explicit data > caller scope > globals.
 - **Isolation:** includes cannot write back into the caller's scope.
-- **Missing template:** an error naming the files tried, except for `@includeIf` (renders nothing) and `@includeFirst` (tries each name, then errors).
-- **Recursion:** recursion is allowed (useful for trees) but bounded by the render depth limit (default 64 frames across includes, components and layouts). Exceeding it is an error that shows the include chain.
+- **Data** must be a map. The view name must be a string (`@includeFirst`: a list of strings).
+- **Missing template:** an error at the `@include`, naming the files tried, except for `@includeIf` (renders nothing) and `@includeFirst` (tries each name, then errors: "none of the views exist: a, b").
+- **No layouts in includes:** an included view can't `@extends` a layout; that is an error. Sections and pushes defined in an included view do count, as in Blade.
+- **Recursion:** recursion is allowed (useful for trees) but bounded by the render's nesting budget: blocks, includes and layouts **together**, default 64 (`Builder::max_depth`, SECURITY.md §6). Exceeding it is an error that lists the chain of views.
+- **Errors** inside an included view point into that view and carry notes such as `included from users.index:12`.
+- **Whitespace:** an included view's output is inserted as is, including its final line break (as in Blade).
 - The view name may be any string expression; it is resolved through the same finder rules as top-level views (§10).
 
 ### 5.7 Layouts (M3)
@@ -339,12 +343,14 @@ Layout:
 ```
 
 - `@extends` must appear at the top level of the template, not inside a directive block, at most once. Violations are parse errors (this fixes the hoisting problem seen in rustlavel-view).
-- Child sections are rendered in the child's scope, eagerly, in source order. Sections inside `@if` therefore work at render time.
+- Child sections are rendered in the child's scope, eagerly, in source order. Sections inside `@if` therefore work at render time. The layout receives the same data as the child.
+- **The first definition of a section wins**, as in Blade: the most derived template's content is kept, and a later definition (a parent layout's, or a repeat in a loop) only fills its `@parent`.
 - Content outside sections in an extending template is discarded, as in Blade. `rustblade check` warns when that content is not whitespace.
 - `@section('x', expr)`: the inline form is escaped like `{{ }}`.
-- `@parent` inserts the parent layout's content for the same section. `@show` ends a section in a layout and yields it immediately.
+- `@parent` inserts the parent layout's content for the same section. `@show` ends a section in a layout and yields it immediately. `@parent` produces output, so on its own line it keeps its line break, like `@yield`.
+- `@parent` and `@stack` are structured markers in the output, not placeholder strings as in Blade, so template data can't forge them.
 - Multi-level inheritance is supported (`page → layouts.admin → layouts.app`). Extends cycles are errors. Depth counts toward the render depth limit.
-- `@yield` inside the section it yields is detected and reported as an error.
+- Because sections render eagerly, a `@yield` inside the section it names just prints that section's earlier content (or the default). It can't recurse, so no detection is needed.
 
 ### 5.8 Stacks and once (M3)
 
@@ -357,7 +363,12 @@ Layout:
 @stack('scripts')
 ```
 
-`@stack` output is assembled **after** the whole render, so a `@push` from a component rendered after the `@stack` (for example in the body) still appears. This deliberately improves on Blade's ordering. `@once` / `@pushOnce` blocks are keyed by source location, per render.
+`@stack` output is assembled **after** the whole render, so a `@push` from a view rendered after the `@stack` (for example a partial in the body) still appears. This deliberately improves on Blade's ordering.
+
+- Order: prepends, newest first (as in Blade), then pushes in order.
+- `@once` and `@pushOnce('stack')` are keyed by their source location, per render; `@pushOnce('stack', key)` and `@prependOnce('stack', key)` by the key.
+- `@pushIf(condition, 'stack') … @endPushIf` pushes when the condition is truthy.
+- A `@stack` nobody pushed to prints nothing.
 
 ### 5.9 Fragments (M5)
 

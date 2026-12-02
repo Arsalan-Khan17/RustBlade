@@ -1,6 +1,6 @@
 # RustBlade Compatibility
 
-**Status:** Milestone 2 complete. A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
+**Status:** Milestone 3 complete. A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
 
 RustBlade is compatible with **Blade syntax**, not with PHP. "Compatible" means a Laravel developer recognises the construct and it behaves as Blade documents, except for the documented differences below.
 
@@ -34,12 +34,11 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 | `@class`, `@style` | `@class({ 'a': cond })` | **Supported** (M2) — Differs | map literal instead of a PHP array (keys that are always on use `true`) | `crates/rustblade/tests/directives.rs` |
 | `@checked/@selected/@disabled/@readonly/@required` | same | **Supported** (M2) | — | `crates/rustblade/tests/directives.rs` |
 | `@json`, `@js` | same | **Supported** (M2) | no flags or depth arguments; `@json` is not for double-quoted attributes (use `@js`) | `crates/rustblade/tests/directives.rs`, `tests/browser` |
-| `@include`, `@includeIf`, `@includeWhen`, `@includeUnless`, `@includeFirst` | same, data as a map literal | Planned (M3) | — | — |
+| `@include`, `@includeIf`, `@includeWhen`, `@includeUnless`, `@includeFirst` | same, data as a map literal | **Supported** (M3) — Differs | an included view can't `@extends` | `crates/rustblade/tests/layouts.rs` |
 | `@each` | — | Planned later | — | — |
-| `@extends`, `@section`, `@yield`, `@show`, `@parent`, `@hasSection`, `@sectionMissing` | same | Planned (M3) | `@extends` must be at top level | — |
+| `@extends`, `@section`, `@yield`, `@show`, `@parent`, `@hasSection`, `@sectionMissing` | same | **Supported** (M3) | `@extends` must be at top level; `@parent` can't be forged by data | `layouts.rs`, `examples/basic/tests/pages.rs` |
 | `@stop`, `@append`, `@overwrite` | — | Not supported (initially) | rarely used; `rustblade check` reports them | — |
-| `@push`, `@prepend`, `@stack`, `@pushOnce`, `@prependOnce`, `@once` | same | Planned (M3) — Differs | stacks are assembled after the whole render | — |
-| `@pushIf` | — | Planned later | — | — |
+| `@push`, `@prepend`, `@stack`, `@pushOnce`, `@prependOnce`, `@pushIf`, `@once` | same | **Supported** (M3) — Differs | stacks are assembled after the whole render | `layouts.rs`, `examples/basic/tests/pages.rs` |
 | `<x-name>` anonymous components | same | Planned (M4) | — | — |
 | `@props`, `@aware` | `@props(['user'], { type: 'info' })` | Planned (M4) — Differs | map/list literals instead of PHP arrays; kebab → camelCase as in Blade (D-9) | — |
 | `$attributes->merge/class/style/only/except/get/has/hasAny/missing/whereStartsWith/…`, `$slot->isEmpty()/isNotEmpty()/hasActualContent()` | `attributes.merge(…)`, `slot.isEmpty()` | Planned (M4) | same names as Blade (D-6); closure-taking and mutating methods unavailable | — |
