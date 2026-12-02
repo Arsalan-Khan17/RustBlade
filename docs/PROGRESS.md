@@ -1,9 +1,88 @@
 # RustBlade Progress Log
 
-## Milestone 4 — Components
+## Milestone 5 — Laravel Rust integration
 
 **Date:** 2026-12-03
 **Status:** Complete, pending the GitHub Actions run after push. All checks pass locally.
+
+### Implemented
+
+- **`rustblade-laravel`** (new crate, Rust 1.99+, depends on `laravel-rust` 0.1.4 without default features):
+  - `BladeEngine` implements the real `laravel::view::Engine`.
+  - `RustBladeServiceProvider` registers it for the `blade.rs` extension through `ViewConfig::engine`. The multi-part extension is now proven to work end to end (risk R1, closed).
+  - **Loading:** `FinderLoader` reads every template (root, includes, layouts, components) through Laravel Rust's `ViewFinder::find_with` and `ViewFile::contents`, never `std::fs`. That gives package namespaces, embedded views and `vendor/` overrides for free.
+  - **Data layers:** shared, then request, form the shared layer (visible to components). The view's data plus `with_html` markup (as trusted HTML) form the data layer. Ordinary data never becomes trusted, including Laravel Rust's `Html` inside `data!`.
+  - **Helpers per render:** `csrf_token`/`csrf_field` (`@csrf`), `session` (`@session`), `old`, `error` (`@error`, including named error bags), `vite` (`@vite`), `vite_react_refresh`, `url`, `vendor_asset`, `csp_nonce`, `head`, `app_name` and `app_url`. They are built from `Template::session()`, `old_input()`, the data layers and `config()`.
+  - **Render modes:** `Template::is_plain_text()` turns off escaping; `Template::block()` renders an `@fragment`.
+  - **Caching:** one RustBlade engine per application, keyed by `Weak<ViewFinder>`, extension and debug flag, with dead applications pruned. Debug mode turns the cache off, so edits show on the next render.
+  - **Errors:** RustBlade errors become `TemplateError`s with the failing file (the include's, not just the root's), line and full source, so Laravel Rust's debug page shows the code.
+- **`rustblade`:**
+  - `RenderRequest` + `render_with` (per-render shared data, escaping, fragment and helpers), and `render_fragment`;
+  - `@fragment`, `@csrf`, `@vite`, `@error … @enderror` and `@session … @endsession`;
+  - `Error::source_text`, `LoadError::Other`.
+- **`examples/laravel-rust`:** a separate Laravel Rust application (`cargo run -p rustblade-example-laravel -- serve`) with a layout, a component, a CSRF form, an htmx-style fragment route, and a MiniJinja `.html` page.
+- **CI:** an MSRV job for `rustblade-laravel` on Rust 1.99.
+
+### Acceptance (spec §19, M5)
+
+| Required | Result |
+|---|---|
+| A separate Laravel Rust application renders `.blade.rs` templates through its normal view workflow | Pass. `examples/laravel-rust/tests/app.rs` (4 tests, over HTTP through Laravel Rust's router), and `rustblade-laravel/tests/laravel.rs::welcome_renders_through_laravel_rusts_normal_view_workflow`, the spec §10 first integration test, over HTTP with nothing mocked. |
+| Existing MiniJinja templates continue to work | Pass. `minijinja_html_views_keep_working_beside_blade_rs`, and the example's `/legacy` page. |
+
+The spec §14.7 Laravel integration list, all covered in `rustblade-laravel/tests/laravel.rs`:
+
+- normal views; shared, request and view data with their precedence;
+- embedded templates and vendor overrides;
+- session and CSRF helpers, including the no-session error;
+- trusted HTML; plain-text rendering, through a real `mail::render` text body;
+- fragments; debug mode against production caching;
+- two applications sharing one engine;
+- MiniJinja coexistence;
+- errors with file and line, on the debug page.
+
+### Tests
+
+- **Rust:** 266 in total, 0 failing. New in this milestone:
+  - `rustblade-laravel`: 13 integration tests, 1 unit test and 2 doc tests;
+  - `rustblade/tests/host_api.rs`: 8;
+  - the `RenderRequest` doc test: 1;
+  - the core parser: 1;
+  - the example application: 4.
+- **MSRV:** 1.85 for `rustblade-core` and `rustblade`; 1.99 for `rustblade-laravel` (checked in a `rust:1.99` container).
+
+### Commands executed
+
+```bash
+# rust:1 (1.100.1)
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets --all-features -- -D warnings  # pass
+cargo test --workspace                                                # 266 passed
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps            # pass
+# rust:1.85: cargo check -p rustblade-core -p rustblade --lib         # pass
+# rust:1.99 (1.99.1): cargo check -p rustblade-laravel --lib (-D warnings)  # pass
+```
+
+### Verified against the framework's source before use
+
+Every Laravel Rust API the adapter calls was read in `rust-framework@a748eb4f` before use: `Engine`, `Template` and `DataLayers`, `ViewFinder::find_with`, `ViewFile::contents`, `ViewError`, `TemplateError`, `ViewConfig::engine`, `Registrar::views`, `ServiceProvider`, `Session::{token, get, old, flash}`, `url::{to, vendor_asset}`, `view::{vite, vite_react_refresh, csp_nonce}`, `head::render`, `mail::render`, and the `embed!` path rule.
+
+### Deviations and limitations
+
+- **`route('name')` is not available.** Laravel Rust's public `url::route` takes a handler function; looking routes up by name is crate-internal. Documented in SYNTAX §5.10, not worked around.
+- **Mail text versions** (`Format::TextVersion`) can't be detected by an external engine, as Milestone 0 found. They render as HTML, which the framework converts.
+- **Not offered yet:** `feature(..)` and the `date`/`for_humans` filters.
+- **Test expectations corrected:** two adapter test expectations were wrong, not the adapter. An included view's final line break is kept, and I wrote another directive glued to a word.
+
+### Remaining work
+
+Milestone 6: the Axum integration (and an Actix evaluation), sharing the same renderer.
+
+---
+
+## Milestone 4 — Components
+
+**Date:** 2026-12-03
+**Status:** Complete. In GitHub Actions run 46956119200, 7 of 8 jobs passed. The macOS test job was cancelled before it started: GitHub annotated "The job was not acquired by Runner of type hosted even after multiple attempts" (macOS arm64 capacity). No code ran, and the next push re-runs it.
 
 ### Implemented
 

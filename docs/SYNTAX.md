@@ -378,21 +378,31 @@ Layout:
 @endfragment
 ```
 
-A normal render outputs the contents in place. Laravel Rust's `view(..).fragment("results")` renders only that block, with the template's full layout context available.
+A normal render outputs the contents in place. Rendering only the fragment uses `RustBlade::render_fragment(view, "results", &context)` standalone, or Laravel Rust's `view(..).fragment("results")` / `fragment_if(..)`. The whole view still renders, including its layouts and sections, so the fragment sees the same data as in a full page; only the fragment's output is returned. The first matching fragment is used. A missing fragment is an error naming it.
 
 ### 5.10 Framework directives and helpers (M5, via the host's registered helpers)
 
-| Directive / helper | Output | Provider |
-|---|---|---|
-| `@csrf`, `csrf_field()`, `csrf_token()` | hidden `_token` input / token | Laravel adapter (needs session) |
-| `@method('PUT')` | hidden `_method` input | core |
-| `@error('email') {{ message }} @enderror` | first validation message for the field | Laravel adapter |
-| `old('email', default)` | old input | Laravel adapter |
-| `@session('status') {{ value }} @endsession` | session value | Laravel adapter |
-| `@vite(['resources/js/app.ts'])`, `vite_react_refresh()` | asset tags | Laravel adapter |
-| `url(path)`, `route(name, params)`, `vendor_asset(ns, path)`, `csp_nonce()`, `app_name()`, `app_url()` | strings | Laravel adapter |
+The directives call helpers by name. `rustblade-laravel` registers the helpers for each render from Laravel Rust's `Template`; standalone, register your own with `Builder::helper` or `RenderRequest::helper`.
 
-Using a framework directive whose helper is not registered (for example `@csrf` in standalone mode) is a clear render error.
+| Directive / helper | Output | Laravel Rust source |
+|---|---|---|
+| `@csrf` (calls `csrf_field()`), `csrf_token()` | hidden `_token` input (Laravel Rust's markup) / the token | `Template::session()`; without a session, an error worded as Laravel Rust's |
+| `@method('PUT')` | hidden `_method` input | core, no helper |
+| `@error('email') {{ message }} @enderror`, `@error('password', 'login')` | the field's first validation message, bound to `message`; supports `@else` | `errors` / `form_errors[form]` from the data layers (view, then request, then shared) |
+| `old('email', default)` | old input | `Template::old_input()`, then `Session::old` |
+| `@session('status') {{ value }} @endsession` | the session value, bound to `value`; supports `@else` | `Session::get` |
+| `@vite(['resources/js/app.ts'])` (calls `vite(..)`), `vite_react_refresh()` | asset tags (trusted HTML) | `laravel::view::vite`, `vite_react_refresh` |
+| `url(path)`, `vendor_asset(namespace, path)` | URLs | `laravel::url::to`, `vendor_asset` |
+| `csp_nonce()` | the request's nonce, or null | `laravel::view::csp_nonce` |
+| `head()` | head metadata tags | `laravel::head::render` |
+| `app_name()`, `app_url()` | strings | `Template::config()` |
+
+**Not available in the adapter:**
+
+- `route('name', …)`: Laravel Rust's public `url::route` takes a handler function, and lookup by route name is internal to the framework (its MiniJinja engine has it, an outside engine can't). Pass URLs in from Rust, or use `url(path)`.
+- `feature(..)`, `date`/`for_humans` filters: not offered yet.
+
+A framework directive whose helper isn't registered (for example `@csrf` standalone) is a render error that names the missing helper.
 
 ### 5.11 Not supported (by design)
 

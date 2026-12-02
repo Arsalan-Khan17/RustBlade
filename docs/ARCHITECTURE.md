@@ -219,7 +219,17 @@ How each requirement in spec §10 maps to the design:
 | Helpers | Registered per render with access to `template.session()`, `old_input()` and `config()`: `@csrf`/`csrf_field`/`csrf_token` (`Session::token`), `old` (view input, then `Session::old`), `@error` (`errors`/`form_errors` from the layers), `@session`, `@vite`/`vite_react_refresh` (`laravel::view::vite`), `url`, `route`, `vendor_asset`, `csp_nonce`, `@js` (`laravel::view::js`), `app_name`, `app_url`. |
 | Attribute interop | Conversion between RustBlade attribute bags and `laravel::view::Attributes`. |
 
-**Known limitation (documented, not worked around):** an external engine cannot detect `Format::TextVersion` (`Template::format()` is `pub(crate)`), so mail text versions render as HTML, which the framework then converts to text.
+**Known limitations (documented, not worked around):**
+
+- An external engine can't detect `Format::TextVersion` (`Template::format()` is `pub(crate)`), so mail text versions render as HTML, which the framework then converts to text.
+- `route('name')` can't be offered: name-based route lookup is internal to the framework (SYNTAX §5.10).
+
+**As built (M5):**
+
+- The adapter builds one RustBlade engine per application, keyed by `Weak<ViewFinder>`, extension and debug flag; in debug mode the engine's cache is off.
+- Shared and request data go into the render's shared layer, which components see; the view's data and `with_html` markup go into its data layer.
+- Helpers are registered per render through `RenderRequest`.
+- Errors become `TemplateError`s carrying the failing file's path, line and full source.
 
 **First integration test (M5 gate)** — the pattern is copied from the framework's own `tests/view_engines.rs`:
 

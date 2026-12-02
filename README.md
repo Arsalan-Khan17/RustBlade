@@ -18,7 +18,7 @@ RustBlade is a planned Rust-native, Blade-inspired template engine. Templates us
 
 ## Status
 
-**Early development: Milestone 4 complete.** RustBlade renders `.blade.rs` templates with:
+**Early development: Milestone 5 complete.** RustBlade renders `.blade.rs` templates with:
 
 - escaped and raw echoes, and comments;
 - conditionals, loops with Blade's `loop` metadata, `@class`, `@style`, `@json` and `@js`;
@@ -26,7 +26,7 @@ RustBlade is a planned Rust-native, Blade-inspired template engine. Templates us
 - Blade-style components: `<x-alert type="success">`, `@props`, named slots, attribute bags with `merge`/`class`, `@aware`, and Rust-backed components;
 - a small Rust-native expression language with `??`, `?.` and registered helpers.
 
-Parsed templates are cached, with optional development reload. The Laravel Rust integration comes next; `docs/COMPATIBILITY.md` shows exactly what is supported and tested. Escaping is verified in Chromium, Firefox and WebKit (`tests/browser`). See `examples/basic` for a small multi-page site (`cargo run -p rustblade-example-basic -- users.index`).
+Parsed templates are cached, with optional development reload. `.blade.rs` views work in [Laravel Rust](https://github.com/laravel/rust-framework) through `rustblade-laravel` (below); `docs/COMPATIBILITY.md` shows exactly what is supported and tested. Escaping is verified in Chromium, Firefox and WebKit (`tests/browser`). See `examples/basic` for a small multi-page site (`cargo run -p rustblade-example-basic -- users.index`).
 
 ```rust
 use rustblade::{RustBlade, context};
@@ -47,11 +47,24 @@ assert_eq!(html, "<h1>Hello, Taylor</h1>\n");
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model and controls |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | Milestone log |
 
-## Planned crates
+## Laravel Rust
+
+Add `rustblade-laravel` and register its provider; `.blade.rs` views then render through `view(..)` beside your existing `.html` MiniJinja views:
+
+```rust
+Application::configure()
+    .with_providers(|providers| {
+        providers.add(rustblade_laravel::RustBladeServiceProvider);
+    })
+```
+
+See `examples/laravel-rust` (`cargo run -p rustblade-example-laravel -- serve`). The adapter needs Rust 1.99, as Laravel Rust does.
+
+## Crates
 
 - `rustblade-core`: lexer, parser, AST, expressions, diagnostics. No framework dependencies.
 - `rustblade`: the engine. Standalone rendering, loading, caching, components, layouts.
-- `rustblade-laravel`: a `laravel::view::Engine` for the official Laravel Rust framework (`.blade.rs` beside MiniJinja's `.html`).
+- `rustblade-laravel`: the `laravel::view::Engine` for the official Laravel Rust framework (`.blade.rs` beside MiniJinja's `.html`).
 
 ## License
 

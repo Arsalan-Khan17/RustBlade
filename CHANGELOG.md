@@ -6,6 +6,16 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Added
 
+- Milestone 5, the Laravel Rust integration:
+  - the new crate `rustblade-laravel` (`BladeEngine`, `RustBladeServiceProvider`, `from_json`), registering `.blade.rs` with Laravel Rust's `ViewConfig::engine`;
+  - loading through Laravel Rust's `ViewFinder`, including embedded package views and `vendor/` overrides;
+  - Laravel's data layers and `with_html` markup;
+  - session, CSRF, old input, validation errors, Vite, URL, `csp_nonce`, `head` and app helpers;
+  - fragments, plain-text email bodies, and debug-mode reload;
+  - per-application caches;
+  - `TemplateError`s for Laravel Rust's debug page.
+- In `rustblade`: `RenderRequest` and `RustBlade::render_with`, `render_fragment`, `@fragment`, `@csrf`, `@vite`, `@error`, `@session`, `Error::source_text`, and `LoadError::Other`.
+- The `examples/laravel-rust` application.
 - Milestone 4, components:
   - anonymous `<x-…>` components (self-closing, nested, dot and `namespace::` names, `<x-dynamic-component>`), with literal, interpolated, bound, passthrough and forwarded attributes;
   - `@props` and `@aware`, with camelCase prop names;

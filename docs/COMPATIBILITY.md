@@ -1,6 +1,6 @@
 # RustBlade Compatibility
 
-**Status:** Milestone 4 complete. A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
+**Status:** Milestone 5 complete. A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
 
 RustBlade is compatible with **Blade syntax**, not with PHP. "Compatible" means a Laravel developer recognises the construct and it behaves as Blade documents, except for the documented differences below.
 
@@ -45,9 +45,9 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 | `<x-slot:name>`, `<x-slot name="">`, `$slot` | same / `slot` | **Supported** (M4) | trimmed as in Blade; slot attributes; conditional slots | `components.rs` |
 | `<x-dynamic-component>` | same | **Supported** (M4) | — | `components.rs` |
 | Class-based components (PHP) | `rustblade::Component` | **Supported** (M4) — Differs | Rust computes the view's data; no PHP classes or public-method exposure | `components.rs`, doc test |
-| `@fragment` | same | Planned (M5) | — | — |
+| `@fragment` | same | **Supported** (M5) | first matching fragment; `RustBlade::render_fragment`, Laravel Rust `View::fragment` | `crates/rustblade/tests/host_api.rs`, `crates/rustblade-laravel/tests/laravel.rs` |
 | `@method` | same | **Supported** (M2) | — | `crates/rustblade/tests/directives.rs` |
-| `@csrf`, `@error`, `@session`, `@vite`, `old()` | same | Planned (M5) | via Laravel Rust adapter helpers | — |
+| `@csrf`, `@error`, `@session`, `@vite`, `old()`, `csrf_token()` | same | **Supported** (M5) | through helpers the Laravel Rust adapter registers per render; `route('name')` is not available (SYNTAX §5.10) | `rustblade-laravel/tests/laravel.rs`, `host_api.rs` |
 | `@env`, `@production` | — | Planned later (adapter) | — | — |
 | `@auth`, `@guest`, `@can`, `@cannot` | — | Not supported (initially) | use `@if(…)` with data or registered helpers | — |
 | `@lang`, `@choice`, `__()` | — | Planned later | needs a registered translator | — |
@@ -84,7 +84,7 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 | Framework | Version targeted | Status |
 |---|---|---|
 | Standalone | — | **Supported** (M1): `RustBlade::render`, `render_source`, directory and in-memory loaders |
-| Laravel Rust (`laravel-rust`) | 0.1.x (verified against 0.1.4 / `rust-framework@a748eb4f`) | Planned (M5) |
+| Laravel Rust (`laravel-rust`) | 0.1.x (built and tested against 0.1.4) | **Supported** (M5): `rustblade-laravel`, Rust 1.99+ |
 | Axum | 0.8 | Planned (M6) |
 | Actix Web | — | Evaluation (M6) |
 
