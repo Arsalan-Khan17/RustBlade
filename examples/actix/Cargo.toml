@@ -1,0 +1,16 @@
+[package]
+name = "rustblade-example-actix"
+description = "The basic example site served with Actix Web"
+version = "0.0.0"
+edition.workspace = true
+rust-version = "1.89"
+license.workspace = true
+publish = false
+
+[dependencies]
+actix-web = { version = "4.20", default-features = false, features = ["macros"] }
+rustblade-actix = { path = "../../crates/rustblade-actix" }
+rustblade-example-basic = { path = "../basic" }
+
+[lints]
+workspace = true
