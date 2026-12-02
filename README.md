@@ -18,7 +18,17 @@ RustBlade is a planned Rust-native, Blade-inspired template engine. Templates us
 
 ## Status
 
-**Pre-development: Milestone 0 (research and architecture) is complete and awaiting review.** There is no code yet, and no feature is supported until it has tests.
+**Early development: Milestone 1 (minimal rendering engine).** RustBlade renders `.blade.rs` templates containing text, `{{ }}`, `{!! !!}` and `{{-- --}}`, with expressions made of variables, `.` property access, `[ ]` indexing, literals and parentheses. Directives, layouts and components come in later milestones; `docs/COMPATIBILITY.md` shows exactly what is supported and tested.
+
+```rust
+use rustblade::{RustBlade, context};
+
+// resources/views/welcome.blade.rs:  <h1>Hello, {{ user.name }}</h1>
+let engine = RustBlade::new("resources/views");
+let user = context! { name => "Taylor" };
+let html = engine.render("welcome", &context! { user })?;
+assert_eq!(html, "<h1>Hello, Taylor</h1>\n");
+```
 
 | Document | Contents |
 |---|---|

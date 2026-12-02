@@ -1,6 +1,6 @@
 # RustBlade Compatibility
 
-**Status:** Milestone 0 plan. **Nothing in this matrix is implemented yet.** A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
+**Status:** Milestone 1 complete. A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
 
 RustBlade is compatible with **Blade syntax**, not with PHP. "Compatible" means a Laravel developer recognises the construct and it behaves as Blade documents, except for the documented differences below.
 
@@ -19,9 +19,9 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 
 | Blade | RustBlade | Status | Difference / reason | Test |
 |---|---|---|---|---|
-| `{{ $x }}` | `{{ x }}` | Planned (M1) | no `$`; Rust-native expressions | — |
-| `{!! $x !!}` | `{!! x !!}` | Planned (M1) — Differs | trusted HTML only (D-1) | — |
-| `{{-- --}}` | same | Planned (M1) | — | — |
+| `{{ $x }}` | `{{ x }}` | **Supported** (M1) | no `$`; Rust-native expressions. M1 expressions: variables, `.`, `[ ]`, literals (incl. negative numbers), parentheses | `crates/rustblade/tests/rendering.rs`, `security.rs` |
+| `{!! $x !!}` | `{!! x !!}` | **Supported** (M1) — Differs | trusted HTML and scalars only (D-1); `RawOutput::AllowStrings` opt-out | `rendering.rs` (`raw_output_*`), `security.rs` |
+| `{{-- --}}` | same | **Supported** (M1) | — | `rendering.rs`, `rustblade-core` lexer tests |
 | `@{{ }}`, `@@` | same | Planned (M2) | — | — |
 | `@verbatim` | same | Planned (M2) | — | — |
 | `@if/@elseif/@else/@endif` | same | Planned (M2) | — | — |
@@ -83,7 +83,7 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 
 | Framework | Version targeted | Status |
 |---|---|---|
-| Standalone | — | Planned (M1) |
+| Standalone | — | **Supported** (M1): `RustBlade::render`, `render_source`, directory and in-memory loaders |
 | Laravel Rust (`laravel-rust`) | 0.1.x (verified against 0.1.4 / `rust-framework@a748eb4f`) | Planned (M5) |
 | Axum | 0.8 | Planned (M6) |
 | Actix Web | — | Evaluation (M6) |
