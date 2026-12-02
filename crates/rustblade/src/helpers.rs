@@ -82,12 +82,39 @@ impl Default for Helpers {
 }
 
 impl Helpers {
+    /// No helpers, not even the built-in ones: for per-render helpers layered over an engine's.
+    pub(crate) fn empty() -> Self {
+        Self(HashMap::new())
+    }
+
     pub(crate) fn insert(
         &mut self,
         name: &str,
         helper: impl Fn(&[Value]) -> Result<Value, String> + Send + Sync + 'static,
     ) {
         self.0.insert(name.to_owned(), Arc::new(helper));
+    }
+}
+
+/// Per-render helpers over an engine's helpers: the render's win.
+pub(crate) struct Layered<'a> {
+    pub(crate) render: Helpers,
+    pub(crate) engine: &'a Helpers,
+}
+
+impl Functions for Layered<'_> {
+    fn call(&self, name: &str, args: &[Value]) -> Option<Result<Value, String>> {
+        self.render
+            .call(name, args)
+            .or_else(|| self.engine.call(name, args))
+    }
+
+    fn names(&self) -> Vec<String> {
+        let mut names = self.render.names();
+        names.extend(self.engine.names());
+        names.sort();
+        names.dedup();
+        names
     }
 }
 

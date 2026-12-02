@@ -43,6 +43,8 @@ struct Inner {
     path: Option<PathBuf>,
     location: Option<Location>,
     excerpt: Option<Excerpt>,
+    /// The failing template's whole source, for hosts that show it.
+    source_text: Option<std::sync::Arc<str>>,
     notes: Vec<String>,
     source: Option<Box<dyn std::error::Error + Send + Sync>>,
 }
@@ -62,6 +64,7 @@ impl Error {
             path: None,
             location: None,
             excerpt: None,
+            source_text: None,
             notes: Vec::new(),
             source: None,
         }))
@@ -122,6 +125,7 @@ impl Error {
         let mut error = Self::new(kind, diagnostic.message).with_template(template, path);
         error.0.help = diagnostic.help;
         error.0.location = Some(location);
+        error.0.source_text = Some(std::sync::Arc::from(source));
         error.0.excerpt = Some(Excerpt {
             line: line.to_owned(),
             caret_width,
@@ -165,6 +169,13 @@ impl Error {
     #[must_use]
     pub fn notes(&self) -> &[String] {
         &self.0.notes
+    }
+
+    /// The whole source of the template that failed, when the error has a location, so a
+    /// host such as a framework's debug page can show the code around the line.
+    #[must_use]
+    pub fn source_text(&self) -> Option<&str> {
+        self.0.source_text.as_deref()
     }
 
     /// The 1-based line, when known.

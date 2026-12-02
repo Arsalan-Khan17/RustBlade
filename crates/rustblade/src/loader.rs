@@ -174,6 +174,14 @@ pub enum LoadError {
         /// The limit.
         limit: u64,
     },
+    /// Any other failure a custom loader reports, such as a framework's own lookup error.
+    #[error("the view `{name}` can't be loaded: {message}")]
+    Other {
+        /// The view's name.
+        name: String,
+        /// What went wrong.
+        message: String,
+    },
     /// The file couldn't be read, or isn't UTF-8.
     #[error("the view file {} can't be read: {source}", .path.display())]
     Io {

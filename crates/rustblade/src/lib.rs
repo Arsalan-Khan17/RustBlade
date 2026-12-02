@@ -37,7 +37,7 @@ pub use components::Component;
 pub use context::{Context, SerializeError, to_value};
 pub use engine::{
     Builder, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LOOP_ITERATIONS, DEFAULT_MAX_OUTPUT_BYTES, Escape,
-    RawOutput, RustBlade,
+    RawOutput, RenderRequest, RustBlade,
 };
 pub use error::{Error, ErrorKind};
 pub use helpers::HelperFn;

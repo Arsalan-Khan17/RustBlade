@@ -13,6 +13,7 @@ use crate::context::to_value;
 use crate::error::{Error, ErrorKind};
 use crate::helpers::{Helpers, is_helper_name};
 use crate::loader::{FileSystemLoader, LoadError, Loader, ViewName};
+use crate::renderer::Params;
 use crate::renderer::{Compiled, render};
 
 /// The largest output a render may produce by default: 32 MiB.
@@ -111,7 +112,55 @@ impl RustBlade {
         })?;
         let template = self.compiled(&view)?;
         let context = context_map(context)?;
-        render(self, template, context)
+        render(self, template, context, Params::default())
+    }
+
+    /// Renders only the `@fragment(fragment) … @endfragment` block of the template `name`,
+    /// with the template's layouts and sections evaluated as for a full render.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`render`](Self::render) does, and when the template has no such fragment.
+    pub fn render_fragment<C: Serialize + ?Sized>(
+        &self,
+        name: &str,
+        fragment: &str,
+        context: &C,
+    ) -> Result<String, Error> {
+        self.render_with(
+            RenderRequest::view(name)
+                .data(context_map(context)?)
+                .fragment(fragment),
+        )
+    }
+
+    /// Renders with per-render settings: data layers, escaping, a fragment and helpers. This
+    /// is the API framework adapters use; see [`RenderRequest`].
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`render`](Self::render) does.
+    pub fn render_with(&self, request: RenderRequest) -> Result<String, Error> {
+        let template = match request.target {
+            Target::View(name) => {
+                let view = ViewName::parse(&name).map_err(|error| {
+                    Error::new(ErrorKind::InvalidName, error.to_string()).with_source(error)
+                })?;
+                self.compiled(&view)?
+            }
+            Target::Source { name, text } => Arc::new(Compiled::parse(name, None, text)?),
+        };
+        render(
+            self,
+            template,
+            request.data,
+            Params {
+                shared: request.shared,
+                escape: request.escape,
+                fragment: request.fragment,
+                helpers: request.helpers,
+            },
+        )
     }
 
     /// Renders a template given as source text. Errors name the template `<inline>`.
@@ -126,7 +175,7 @@ impl RustBlade {
     ) -> Result<String, Error> {
         let template = Compiled::parse("<inline>".to_owned(), None, source.to_owned())?;
         let context = context_map(context)?;
-        render(self, Arc::new(template), context)
+        render(self, Arc::new(template), context, Params::default())
     }
 
     /// Empties the parsed-template cache, so every template is read again on next use.
@@ -177,6 +226,122 @@ fn context_map<C: Serialize + ?Sized>(context: &C) -> Result<Map, Error> {
             ),
         )),
         Err(error) => Err(Error::new(ErrorKind::Context, error.to_string()).with_source(error)),
+    }
+}
+
+enum Target {
+    View(String),
+    Source { name: String, text: String },
+}
+
+/// One render with per-render settings, for [`RustBlade::render_with`]. Framework adapters use
+/// it to pass a request's shared data, plain-text escaping, a fragment and request-bound
+/// helpers (such as a CSRF field built from the request's session).
+///
+/// ```
+/// use rustblade::{Escape, Map, MemoryLoader, RenderRequest, RustBlade, Value};
+///
+/// let engine = RustBlade::builder()
+///     .loader(MemoryLoader::new().with("mail", "Hi {{ name }}, {{ token() }}"))
+///     .build();
+/// let mut data = Map::new();
+/// data.insert("name".into(), Value::from("Tom & Jerry"));
+/// let text = engine.render_with(
+///     RenderRequest::view("mail")
+///         .data(data)
+///         .escape(Escape::None)
+///         .helper("token", |_: &[Value]| Ok(Value::from("abc"))),
+/// )?;
+/// assert_eq!(text, "Hi Tom & Jerry, abc");
+/// # Ok::<(), rustblade::Error>(())
+/// ```
+pub struct RenderRequest {
+    target: Target,
+    data: Map,
+    shared: Map,
+    escape: Option<Escape>,
+    fragment: Option<String>,
+    helpers: Helpers,
+}
+
+impl RenderRequest {
+    /// Renders the template named `name`.
+    pub fn view(name: impl Into<String>) -> Self {
+        Self::new(Target::View(name.into()))
+    }
+
+    /// Renders `text` as a template named `name` (for messages).
+    pub fn source(name: impl Into<String>, text: impl Into<String>) -> Self {
+        Self::new(Target::Source {
+            name: name.into(),
+            text: text.into(),
+        })
+    }
+
+    fn new(target: Target) -> Self {
+        Self {
+            target,
+            data: Map::new(),
+            shared: Map::new(),
+            escape: None,
+            fragment: None,
+            helpers: Helpers::empty(),
+        }
+    }
+
+    /// The template's data.
+    #[must_use]
+    pub fn data(mut self, data: Map) -> Self {
+        self.data = data;
+        self
+    }
+
+    /// Data shared with every template of this render, including components, over the
+    /// engine's [`Builder::share`] data and under the template's data.
+    #[must_use]
+    pub fn shared(mut self, shared: Map) -> Self {
+        self.shared = shared;
+        self
+    }
+
+    /// Escaping for this render, such as [`Escape::None`] for a plain-text email.
+    #[must_use]
+    pub const fn escape(mut self, escape: Escape) -> Self {
+        self.escape = Some(escape);
+        self
+    }
+
+    /// Renders only this `@fragment`.
+    #[must_use]
+    pub fn fragment(mut self, fragment: impl Into<String>) -> Self {
+        self.fragment = Some(fragment.into());
+        self
+    }
+
+    /// A helper for this render only, over the engine's helper with the same name.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `name` isn't an identifier, or is `true`, `false` or `null`.
+    #[must_use]
+    #[track_caller]
+    pub fn helper(
+        mut self,
+        name: &str,
+        helper: impl Fn(&[Value]) -> Result<Value, String> + Send + Sync + 'static,
+    ) -> Self {
+        assert!(is_helper_name(name), "`{name}` isn't a valid helper name");
+        self.helpers.insert(name, helper);
+        self
+    }
+}
+
+impl std::fmt::Debug for RenderRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RenderRequest")
+            .field("escape", &self.escape)
+            .field("fragment", &self.fragment)
+            .finish_non_exhaustive()
     }
 }
 

@@ -20,6 +20,7 @@ use rustblade_core::{Html, Map, Value, escape_html_into};
 
 use crate::engine::{Escape, RawOutput, RustBlade};
 use crate::error::{Error, ErrorKind};
+use crate::helpers::{Helpers, Layered};
 use crate::loader::ViewName;
 
 /// A parsed template and what's needed to report errors in it.
@@ -69,18 +70,52 @@ impl Compiled {
     }
 }
 
+/// Per-render settings from a [`RenderRequest`](crate::RenderRequest).
+pub(crate) struct Params {
+    pub(crate) shared: Map,
+    pub(crate) escape: Option<Escape>,
+    pub(crate) fragment: Option<String>,
+    pub(crate) helpers: Helpers,
+}
+
+impl Default for Params {
+    fn default() -> Self {
+        Self {
+            shared: Map::new(),
+            escape: None,
+            fragment: None,
+            helpers: Helpers::empty(),
+        }
+    }
+}
+
 /// Renders `template` with `context`.
 pub(crate) fn render(
     engine: &RustBlade,
     template: Arc<Compiled>,
     context: Map,
+    params: Params,
 ) -> Result<String, Error> {
+    let shared = if params.shared.is_empty() {
+        Arc::clone(&engine.shared)
+    } else {
+        let mut shared = (*engine.shared).clone();
+        shared.extend(params.shared);
+        Arc::new(shared)
+    };
     let mut renderer = Renderer {
         engine,
+        functions: Layered {
+            render: params.helpers,
+            engine: &engine.helpers,
+        },
+        escape: params.escape.unwrap_or(engine.options.escape),
+        fragment: params.fragment,
+        fragment_result: None,
         template: Arc::clone(&template),
         scopes: Scopes {
             data: Arc::new(context),
-            shared: Arc::clone(&engine.shared),
+            shared,
             bindings: Vec::new(),
         },
         slot_collectors: Vec::new(),
@@ -96,7 +131,7 @@ pub(crate) fn render(
         once: HashSet::new(),
     };
     renderer.view(template)?;
-    Ok(renderer.finish())
+    renderer.finish()
 }
 
 /// How rendering continues after a node.
@@ -206,6 +241,11 @@ impl Scope for Scopes {
 
 struct Renderer<'a> {
     engine: &'a RustBlade,
+    functions: Layered<'a>,
+    escape: Escape,
+    /// The fragment a host asked for, and its content once rendered.
+    fragment: Option<String>,
+    fragment_result: Option<Vec<Piece>>,
     /// The template whose nodes are rendering, for source text and error locations.
     template: Arc<Compiled>,
     scopes: Scopes,
@@ -285,7 +325,7 @@ impl Renderer<'_> {
     fn env(&self) -> Env<'_> {
         Env {
             scope: &self.scopes,
-            functions: &self.engine.helpers,
+            functions: &self.functions,
         }
     }
 
@@ -340,11 +380,23 @@ impl Renderer<'_> {
         })
     }
 
-    fn finish(mut self) -> String {
-        let pieces = self.out.end();
+    fn finish(mut self) -> Result<String, Error> {
+        let mut pieces = self.out.end();
+        if let Some(fragment) = &self.fragment {
+            match self.fragment_result.take() {
+                Some(captured) => pieces = captured,
+                None => {
+                    return Err(Error::new(
+                        ErrorKind::Render,
+                        format!("the view has no fragment `{fragment}`"),
+                    )
+                    .with_template(self.template.name.clone(), self.template.path.as_deref()));
+                }
+            }
+        }
         let mut html = String::with_capacity(self.out.bytes);
         self.flatten(&pieces, &mut html, 0);
-        html
+        Ok(html)
     }
 
     fn flatten(&self, pieces: &[Piece], html: &mut String, depth: usize) {
@@ -621,6 +673,63 @@ impl Renderer<'_> {
                 span,
             } => self.props(required, defaults, *span)?,
             Node::Aware { entries, span } => self.aware(entries, *span)?,
+            Node::Fragment { name, body, .. } => {
+                let name = self.string(name, "a fragment name")?;
+                let capture = self.fragment.as_deref() == Some(name.as_str())
+                    && self.fragment_result.is_none();
+                if !capture {
+                    return self.nodes(body);
+                }
+                self.out.begin();
+                let flow = self.nodes(body);
+                let pieces = self.out.end();
+                for piece in &pieces {
+                    self.out.piece(piece.clone());
+                }
+                self.fragment_result = Some(pieces);
+                return flow;
+            }
+            Node::Bind {
+                helper,
+                args,
+                var,
+                body,
+                otherwise,
+                span,
+            } => {
+                let values = args
+                    .iter()
+                    .map(|arg| self.eval(arg))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let value = match rustblade_core::evaluator::Functions::call(
+                    &self.functions,
+                    helper,
+                    &values,
+                ) {
+                    Some(Ok(value)) => value,
+                    Some(Err(message)) => {
+                        return Err(self.error(format!("`{helper}(…)` failed: {message}"), *span));
+                    }
+                    None => {
+                        return Err(self.error(
+                            format!("`@{helper}` needs the `{helper}` helper, which isn't registered"),
+                            *span,
+                        )
+                        .with_note("the Laravel Rust adapter registers it; standalone, register it with `Builder::helper`"));
+                    }
+                };
+                if value.is_null() {
+                    if let Some(otherwise) = otherwise {
+                        return self.nodes(otherwise);
+                    }
+                    return Ok(Flow::Normal);
+                }
+                let base = self.scopes.bindings.len();
+                self.scopes.bindings.push((Arc::from(var.as_str()), value));
+                let flow = self.nodes(body);
+                self.scopes.bindings.truncate(base);
+                return flow;
+            }
             Node::Once { body, span } => {
                 let key = format!("at:{}:{}", self.template.name, span.start);
                 if self.once.insert(key) {
@@ -1224,7 +1333,7 @@ impl Renderer<'_> {
                         ));
                     }
                     self.out.push_str(text);
-                } else if self.engine.options.escape == Escape::None {
+                } else if self.escape == Escape::None {
                     self.out.push_str(text);
                 } else {
                     self.out.push_escaped(text);
