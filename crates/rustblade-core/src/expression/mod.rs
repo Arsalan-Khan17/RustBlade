@@ -942,6 +942,24 @@ pub fn parse_expression(source: &str, region: Span) -> Result<Expr, Diagnostic> 
     Ok(expr)
 }
 
+/// Parses a comma-separated list of expressions, such as the arguments of
+/// `@include('name', { data })`. A trailing comma is allowed.
+///
+/// # Errors
+///
+/// Fails when an argument isn't a valid expression or the separators are wrong.
+pub fn parse_arguments(source: &str, region: Span) -> Result<Vec<Expr>, Diagnostic> {
+    let mut parser = parser(source, region)?;
+    let mut args = Vec::new();
+    while parser.peek().is_some() {
+        args.push(parser.expression()?);
+        if parser.peek().is_some() {
+            parser.expect(",")?;
+        }
+    }
+    Ok(args)
+}
+
 /// The head of a `@foreach`: `items as item` or `items as key => value`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ForeachHead {

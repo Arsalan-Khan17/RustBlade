@@ -95,6 +95,104 @@ pub enum Node {
         /// The directive.
         span: Span,
     },
+    /// `@include` and its variants.
+    Include {
+        /// Which variant.
+        kind: IncludeKind,
+        /// The arguments, already checked for count: `[name, data?]` for `@include`,
+        /// `@includeIf` and `@includeFirst` (whose name is a list); `[condition, name, data?]`
+        /// for `@includeWhen` and `@includeUnless`.
+        args: Vec<Expr>,
+        /// The directive.
+        span: Span,
+    },
+    /// `@extends('layout')`. Only at the top level of a template, at most once.
+    Extends {
+        /// The layout's name.
+        name: Expr,
+        /// The directive.
+        span: Span,
+    },
+    /// `@section('name') … @endsection`, `@section('name') … @show`, or
+    /// `@section('name', value)`.
+    Section {
+        /// The section's name.
+        name: Expr,
+        /// Its content.
+        body: SectionBody,
+        /// Whether it ends with `@show`, yielding the section where it is defined.
+        show: bool,
+        /// The opening directive.
+        span: Span,
+    },
+    /// `@yield('name')` or `@yield('name', default)`.
+    Yield {
+        /// The section's name.
+        name: Expr,
+        /// The value printed (escaped) when the section is missing.
+        default: Option<Expr>,
+        /// The directive.
+        span: Span,
+    },
+    /// `@parent`, inside a section: the parent layout's content for the same section.
+    Parent {
+        /// The directive.
+        span: Span,
+    },
+    /// `@push`, `@prepend`, their `Once` variants, and `@pushIf`.
+    Push {
+        /// The stack's name.
+        stack: Expr,
+        /// Whether the content goes before earlier pushes.
+        prepend: bool,
+        /// For `@pushOnce`/`@prependOnce`: the key that identifies the content, when given.
+        /// `Some(None)` means "once, keyed by this directive's position".
+        once: Option<Option<Expr>>,
+        /// For `@pushIf`: the condition.
+        when: Option<Expr>,
+        /// The content.
+        body: Vec<Node>,
+        /// The opening directive.
+        span: Span,
+    },
+    /// `@stack('name')`: where pushed content is printed, once the whole render is done.
+    Stack {
+        /// The stack's name.
+        name: Expr,
+        /// The directive.
+        span: Span,
+    },
+    /// `@once … @endonce`: rendered only the first time in a render.
+    Once {
+        /// The content.
+        body: Vec<Node>,
+        /// The opening directive.
+        span: Span,
+    },
+}
+
+/// The content of a [`Section`](Node::Section).
+#[derive(Clone, Debug, PartialEq)]
+pub enum SectionBody {
+    /// `@section('name') … @endsection`.
+    Block(Vec<Node>),
+    /// `@section('name', value)`: the value, escaped.
+    Inline(Expr),
+}
+
+/// Which `@include` variant an [`Include`](Node::Include) is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IncludeKind {
+    /// `@include(name, data?)`: a missing view is an error.
+    Include,
+    /// `@includeIf(name, data?)`: a missing view renders nothing.
+    IncludeIf,
+    /// `@includeWhen(condition, name, data?)`.
+    IncludeWhen,
+    /// `@includeUnless(condition, name, data?)`.
+    IncludeUnless,
+    /// `@includeFirst([names], data?)`: the first view that exists.
+    IncludeFirst,
 }
 
 /// One branch of an [`If`](Node::If).
@@ -117,6 +215,10 @@ pub enum Test {
     Isset(Expr),
     /// `@empty(…)`: the value is missing or falsy.
     Empty(Expr),
+    /// `@hasSection('name')`: a section with this name has been defined.
+    HasSection(Expr),
+    /// `@sectionMissing('name')`: no section with this name has been defined.
+    SectionMissing(Expr),
 }
 
 /// One `@case` of a [`Switch`](Node::Switch). Adjacent cases with no body share one.

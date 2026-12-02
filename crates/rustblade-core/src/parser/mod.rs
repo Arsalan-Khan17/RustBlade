@@ -1,9 +1,9 @@
 //! Builds the [`Node`] tree from the lexer's tokens.
 
-use crate::ast::{AttributeKind, Branch, Case, Node, Test};
+use crate::ast::{AttributeKind, Branch, Case, IncludeKind, Node, SectionBody, Test};
 use crate::diagnostics::{Diagnostic, Span, locate};
 use crate::directives::{self, Support};
-use crate::expression::{Expr, parse_expression, parse_foreach};
+use crate::expression::{Expr, parse_arguments, parse_expression, parse_foreach};
 use crate::lexer::{Token, TokenKind, tokenize};
 
 /// The deepest nesting of directive blocks a template may have. Measured: parsing 32 nested
@@ -24,6 +24,8 @@ pub fn parse(source: &str) -> Result<Vec<Node>, Diagnostic> {
         open: Vec::new(),
         loops: 0,
         switches: 0,
+        sections: 0,
+        extends: false,
     };
     let (nodes, _) = parser.block(&[])?;
     Ok(nodes)
@@ -43,6 +45,10 @@ struct Parser<'s> {
     open: Vec<(&'static str, Span)>,
     loops: usize,
     switches: usize,
+    /// How many `@section` blocks are open, for `@parent`.
+    sections: usize,
+    /// Whether the template has an `@extends`.
+    extends: bool,
 }
 
 /// What ended a block: the terminator's key (its name, or `empty:bare` for `@empty` without
@@ -70,6 +76,31 @@ impl Parser<'_> {
             )
         })?;
         parse_expression(self.source, args)
+    }
+
+    /// Parses a directive's argument list and checks how many arguments there are.
+    fn arguments(&self, token: &Token, min: usize, max: usize) -> Result<Vec<Expr>, Diagnostic> {
+        let args = match token.args {
+            Some(args) => parse_arguments(self.source, args)?,
+            None => Vec::new(),
+        };
+        if (min..=max).contains(&args.len()) {
+            return Ok(args);
+        }
+        let expected = match (min, max) {
+            (1, 1) => "1 argument".to_owned(),
+            (min, max) if min == max => format!("{min} arguments"),
+            (min, max) if max == min + 1 => format!("{min} or {max} arguments"),
+            (min, max) => format!("{min} to {max} arguments"),
+        };
+        Err(Diagnostic::syntax(
+            format!(
+                "`@{}` takes {expected}, not {}",
+                self.name(token),
+                args.len()
+            ),
+            token.span,
+        ))
     }
 
     fn line(&self, span: Span) -> usize {
@@ -167,6 +198,44 @@ impl Parser<'_> {
             "unless" => self.conditional(token, "unless", Test::Falsy),
             "isset" => self.conditional(token, "isset", Test::Isset),
             "empty" if token.args.is_some() => self.conditional(token, "empty", Test::Empty),
+            "hasSection" => self.conditional(token, "hasSection", Test::HasSection),
+            "sectionMissing" => self.conditional(token, "sectionMissing", Test::SectionMissing),
+            "include" | "includeIf" | "includeWhen" | "includeUnless" | "includeFirst" => {
+                self.include(token, spec.name)
+            }
+            "extends" => self.extends(token),
+            "section" => self.section(token),
+            "yield" => {
+                let mut args = self.arguments(token, 1, 2)?.into_iter();
+                Ok(Node::Yield {
+                    name: args.next().expect("checked"),
+                    default: args.next(),
+                    span,
+                })
+            }
+            "parent" => {
+                if self.sections == 0 {
+                    return Err(Diagnostic::syntax(
+                        "`@parent` can only be used inside `@section`",
+                        span,
+                    ));
+                }
+                Ok(Node::Parent { span })
+            }
+            "push" | "prepend" | "pushOnce" | "prependOnce" | "pushIf" => {
+                self.push(token, spec.name)
+            }
+            "stack" => Ok(Node::Stack {
+                name: self.arguments(token, 1, 1)?.remove(0),
+                span,
+            }),
+            "once" => {
+                let (body, stop) = self.nested("once", span, &["endonce"])?;
+                if stop.is_none() {
+                    return Err(self.unclosed("once", "endonce", span));
+                }
+                Ok(Node::Once { body, span })
+            }
             "switch" => self.switch(token),
             "foreach" => self.foreach(token, false),
             "forelse" => self.foreach(token, true),
@@ -256,7 +325,7 @@ impl Parser<'_> {
         make: fn(Expr) -> Test,
     ) -> Result<Node, Diagnostic> {
         let closer = match name {
-            "if" => "endif",
+            "if" | "hasSection" | "sectionMissing" => "endif",
             "unless" => "endunless",
             "isset" => "endisset",
             _ => "endempty",
@@ -284,6 +353,106 @@ impl Parser<'_> {
         Ok(Node::If {
             branches,
             otherwise,
+            span: token.span,
+        })
+    }
+
+    fn include(&self, token: &Token, name: &str) -> Result<Node, Diagnostic> {
+        let (kind, min) = match name {
+            "include" => (IncludeKind::Include, 1),
+            "includeIf" => (IncludeKind::IncludeIf, 1),
+            "includeWhen" => (IncludeKind::IncludeWhen, 2),
+            "includeUnless" => (IncludeKind::IncludeUnless, 2),
+            _ => (IncludeKind::IncludeFirst, 1),
+        };
+        Ok(Node::Include {
+            kind,
+            args: self.arguments(token, min, min + 1)?,
+            span: token.span,
+        })
+    }
+
+    fn extends(&mut self, token: &Token) -> Result<Node, Diagnostic> {
+        if let Some((opener, _)) = self.open.last() {
+            return Err(Diagnostic::syntax(
+                format!(
+                    "`@extends` must be at the top level of a template, not inside `@{opener}`"
+                ),
+                token.span,
+            ));
+        }
+        if self.extends {
+            return Err(Diagnostic::syntax(
+                "a template can only `@extends` one layout",
+                token.span,
+            ));
+        }
+        self.extends = true;
+        Ok(Node::Extends {
+            name: self.arguments(token, 1, 1)?.remove(0),
+            span: token.span,
+        })
+    }
+
+    fn section(&mut self, token: &Token) -> Result<Node, Diagnostic> {
+        let mut args = self.arguments(token, 1, 2)?.into_iter();
+        let name = args.next().expect("checked");
+        if let Some(value) = args.next() {
+            return Ok(Node::Section {
+                name,
+                body: SectionBody::Inline(value),
+                show: false,
+                span: token.span,
+            });
+        }
+        self.sections += 1;
+        let result = self.nested("section", token.span, &["endsection", "show"]);
+        self.sections -= 1;
+        let (body, stop) = result?;
+        let Some((key, _)) = stop else {
+            return Err(Diagnostic::syntax(
+                "`@section` is never closed: expected `@endsection` or `@show`",
+                token.span,
+            ));
+        };
+        Ok(Node::Section {
+            name,
+            body: SectionBody::Block(body),
+            show: key == "show",
+            span: token.span,
+        })
+    }
+
+    fn push(&mut self, token: &Token, name: &'static str) -> Result<Node, Diagnostic> {
+        let (closer, prepend) = match name {
+            "push" => ("endpush", false),
+            "prepend" => ("endprepend", true),
+            "pushOnce" => ("endPushOnce", false),
+            "prependOnce" => ("endPrependOnce", true),
+            _ => ("endPushIf", false),
+        };
+        let (stack, once, when) = match name {
+            "pushOnce" | "prependOnce" => {
+                let mut args = self.arguments(token, 1, 2)?.into_iter();
+                (args.next().expect("checked"), Some(args.next()), None)
+            }
+            "pushIf" => {
+                let mut args = self.arguments(token, 2, 2)?.into_iter();
+                let when = args.next().expect("checked");
+                (args.next().expect("checked"), None, Some(when))
+            }
+            _ => (self.arguments(token, 1, 1)?.remove(0), None, None),
+        };
+        let (body, stop) = self.nested(name, token.span, &[closer])?;
+        if stop.is_none() {
+            return Err(self.unclosed(name, closer, token.span));
+        }
+        Ok(Node::Push {
+            stack,
+            prepend,
+            once,
+            when,
+            body,
             span: token.span,
         })
     }
@@ -707,10 +876,129 @@ mod tests {
             error.message,
             "`@php` is not supported: RustBlade templates don't run PHP"
         );
-        let error = parse("@include('header')").unwrap_err();
+        let error = parse("@props(['a'])").unwrap_err();
         assert_eq!(
             error.message,
-            "`@include` is not supported yet in this version of RustBlade"
+            "`@props` is not supported yet in this version of RustBlade"
+        );
+    }
+
+    #[test]
+    fn parses_includes_with_argument_counts() {
+        assert!(matches!(
+            parse("@include('a')").unwrap().as_slice(),
+            [Node::Include { kind: IncludeKind::Include, args, .. }] if args.len() == 1
+        ));
+        assert!(parse("@include('a', { b: 1 })").is_ok());
+        assert!(parse("@includeWhen(x, 'a', { b: 1 })").is_ok());
+        assert!(parse("@includeFirst(['a', 'b'])").is_ok());
+        assert_eq!(
+            parse("@include('a', {}, 3)").unwrap_err().message,
+            "`@include` takes 1 or 2 arguments, not 3"
+        );
+        assert_eq!(
+            parse("@includeWhen('a')").unwrap_err().message,
+            "`@includeWhen` takes 2 or 3 arguments, not 1"
+        );
+        assert_eq!(
+            parse("@include()").unwrap_err().message,
+            "`@include` takes 1 or 2 arguments, not 0"
+        );
+    }
+
+    #[test]
+    fn parses_layouts() {
+        let nodes = parse("@extends('app')\n@section('title', 'Home')\n@section('body')\nx @parent\n@endsection\n").unwrap();
+        assert!(matches!(nodes[0], Node::Extends { .. }));
+        assert!(matches!(
+            nodes[1],
+            Node::Section {
+                body: SectionBody::Inline(_),
+                show: false,
+                ..
+            }
+        ));
+        let Node::Section {
+            body: SectionBody::Block(body),
+            show: false,
+            ..
+        } = &nodes[2]
+        else {
+            panic!("{nodes:?}")
+        };
+        assert!(body.iter().any(|node| matches!(node, Node::Parent { .. })));
+        let nodes = parse("@section('nav') x @show @yield('title', 'Default')").unwrap();
+        assert!(matches!(nodes[0], Node::Section { show: true, .. }));
+        assert!(matches!(
+            nodes[2],
+            Node::Yield {
+                default: Some(_),
+                ..
+            }
+        ));
+        assert!(parse("@hasSection('a') x @else y @endif @sectionMissing('b') z @endif").is_ok());
+    }
+
+    #[test]
+    fn layout_errors() {
+        assert_eq!(
+            parse("@if(a) @extends('x') @endif").unwrap_err().message,
+            "`@extends` must be at the top level of a template, not inside `@if`"
+        );
+        assert_eq!(
+            parse("@extends('a') @extends('b')").unwrap_err().message,
+            "a template can only `@extends` one layout"
+        );
+        assert_eq!(
+            parse("x @parent").unwrap_err().message,
+            "`@parent` can only be used inside `@section`"
+        );
+        assert_eq!(
+            parse("@section('a') x").unwrap_err().message,
+            "`@section` is never closed: expected `@endsection` or `@show`"
+        );
+        assert_eq!(
+            parse("@hasSection('a') x @endhasSection")
+                .unwrap_err()
+                .message,
+            "`@hasSection` is never closed: expected `@endif`"
+        );
+    }
+
+    #[test]
+    fn parses_stacks() {
+        let nodes = parse("@push('js') a @endpush @prepend('js') b @endprepend @pushOnce('js', 'chart') c @endPushOnce @prependOnce('js') d @endPrependOnce @pushIf(x, 'js') e @endPushIf @stack('js') @once f @endonce").unwrap();
+        let pushes: Vec<(bool, bool, bool)> = nodes
+            .iter()
+            .filter_map(|node| match node {
+                Node::Push {
+                    prepend,
+                    once,
+                    when,
+                    ..
+                } => Some((*prepend, once.is_some(), when.is_some())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            pushes,
+            [
+                (false, false, false),
+                (true, false, false),
+                (false, true, false),
+                (true, true, false),
+                (false, false, true)
+            ]
+        );
+        assert!(nodes.iter().any(|node| matches!(node, Node::Stack { .. })));
+        assert!(nodes.iter().any(|node| matches!(node, Node::Once { .. })));
+        assert_eq!(
+            parse("@push('js') a").unwrap_err().message,
+            "`@push` is never closed: expected `@endpush`"
+        );
+        assert_eq!(
+            parse("@stack()").unwrap_err().message,
+            "`@stack` takes 1 argument, not 0"
         );
     }
 
