@@ -1,5 +1,89 @@
 # RustBlade Progress Log
 
+## Milestone 2 — Lexer, parser and expressions
+
+**Date:** 2026-12-03
+**Status:** Complete, pending the GitHub Actions run after push. All checks pass locally: Rust in the `rust:1` container, and browsers in the `mcr.microsoft.com/playwright:v1.65.2-noble` container.
+
+### Implemented
+
+- **Lexer:**
+  - directives with Blade's argument rules: optional whitespace before `(`; string- and bracket-aware argument scanning; no arguments for `@else` and its kind;
+  - escapes `@@name`, `@{{ … }}` and `@{!! … !!}`, and `@verbatim … @endverbatim`;
+  - the D-8 whitespace rule: lines holding only structural directives disappear;
+  - a directive registry (`rustblade-core::directives`). Planned directives (`@include`, `@extends`, …) fail with "not supported yet", and `@php`, `@inject` and `@use` fail with "not supported: RustBlade templates don't run PHP". Unknown `@words` (CSS `@media`, Alpine `@click`) stay text.
+- **Parser:** a real block tree for `@if/@elseif/@else`, `@unless`, `@isset`, `@empty(…)`, `@switch/@case/@default` (no fall-through, D-7), `@foreach`, `@forelse/@empty` and `@break`/`@continue` (with optional conditions; validated to be inside a loop or switch). Unclosed blocks point at their opener; mismatched closers name the block that is still open and its line.
+- **Expressions:** the full SYNTAX §3 grammar, a precedence-climbing parser covering:
+  - `??` (right-associative), `||`, `&&`, `==`/`!=` and ordering operators (non-associative), `!`, unary `-`;
+  - `.`, `?.`, `[ ]`, helper calls, list and map literals;
+  - clear errors for `+ * / % ~ ? = & |`.
+- **Evaluator:**
+  - strict missing-value errors (D-3), with lenient evaluation for `??`, `?.`, `@isset` and `@empty`;
+  - truthiness (D-5), with `"0"` truthy;
+  - structural equality without coercion;
+  - ordering refuses mixed types with an error instead of returning `false`;
+  - helpers in their own namespace; methods on application data are errors (D-6).
+- **Renderer:**
+  - loops over lists and maps (`key => value`), with Blade's full `loop` (`index`, `iteration`, `remaining`, `count`, `first`, `last`, `even`, `odd`, `depth`, `parent`); loop variables don't leak;
+  - `@class`, `@style`, `@checked`, `@selected`, `@disabled`, `@readonly`, `@required`, `@json` (script-safe), `@js` (Laravel Rust's format) and `@method`;
+  - a per-render loop-iteration budget (default 1,000,000).
+- **Helpers:** `Builder::helper(name, f)`, plus the built-in `json`, `length`, `lower` and `upper`.
+- **Browser security tests (new):** Playwright in Chromium, Firefox and WebKit (`tests/browser`), with a CI job.
+- **Snapshot tests (new):** insta snapshots of the user-listing fixture (`tests/fixtures/listing`).
+
+### Acceptance (spec §19, M2)
+
+| Required | Result |
+|---|---|
+| Render a realistic user listing with nested conditions and loops | Pass. `snapshots.rs::user_listing` uses `@forelse`, nested `@foreach` with `@continue`, `@switch` with shared cases, `@unless`, `@isset`, `@empty`/`@else`, `@class`, `@checked`, `@disabled`, `loop.parent` and `@json`. The snapshot was reviewed line by line. |
+| Malformed templates produce useful errors | Pass. `directives.rs::malformed_directives_are_located_errors` (10 cases with exact line and column), `mismatched_closers_say_what_is_open`, and the core parser tests. |
+
+### Tests
+
+- **Rust:** 169 in total, 0 failing.
+  - `rustblade-core` unit tests: 75 (lexer 20, parser 16, evaluator 14, expression 12, json 6, diagnostics 3, directives 2, html 2);
+  - `rustblade` unit tests: 6;
+  - integration tests: directives 29, rendering 21, loading 12, context 8, security 8, properties 3, snapshots 2, browser_pages 1;
+  - doc tests: 4.
+- **Browsers:** 98 checks × 3 browsers = 294 passed, 0 failed (25 s). 12 payloads × 8 contexts, plus one page asserting the documented unquoted-attribute limitation, plus a manifest check.
+- **Negative control** (run once, not committed): 3 unescaped pages × 3 browsers; all 9 were detected as executing. This shows the browser suite can fail.
+
+### Commands executed
+
+```bash
+# rust:1 (1.100.1)
+cargo fmt --all -- --check                                            # pass
+cargo clippy --workspace --all-targets --all-features -- -D warnings  # pass
+cargo test --workspace                                                # 169 passed
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps            # pass
+RUSTBLADE_BROWSER_PAGES=/pages cargo test -p rustblade --test browser_pages
+# rust:1.85 (1.85.1)
+cargo check -p rustblade-core -p rustblade --lib                      # pass
+# mcr.microsoft.com/playwright:v1.65.2-noble (Node 26.14.0)
+npm install && npx playwright test                                    # 294 passed
+```
+
+### Bugs found and fixed (each with a regression test)
+
+1. **Stack overflow on deep nesting.** The milestone's own limit tests overflowed: parsing 64 nested blocks plus 63 parentheses needs 1438 KiB in a debug build.
+   - Fixed by moving binary expressions to precedence climbing (fewer frames per level), measuring the real stack cost by binary search (SECURITY.md §6), and setting both nesting limits to 32.
+   - Tests on 1 MiB threads now prove the limits: `nesting_at_the_limit_parses_on_a_small_stack`, `deeply_nested_templates_render_on_a_small_stack` and `deep_nesting_is_an_error_not_a_stack_overflow`.
+2. **Wrong claim about `@json`.** SYNTAX §5.5 said `@json` is safe in quoted attributes. It is not safe in **double-quoted** ones, because its own `"` ends the attribute. The docs are corrected; the browser suite tests `@json` only in single-quoted attributes and `@js` in a double-quoted event attribute.
+
+### Deviations and limitations
+
+- **Nesting limits:** 32 blocks and 32 expression levels, where M0 proposed 256 and 128 before measuring. Shrinking stack frames to raise them is listed for M8.
+- **Glued directives:** a directive glued to a word (`yes@endif`) is text. This matches Blade's `\B@` rule; it is documented and tested.
+- **`@continue` inside `@switch`** continues the enclosing loop, whereas PHP's `continue` in a `switch` acts like `break`. This is documented.
+- **Development hazard:** the session's editing tools turned `\uXXXX` text into the character it names in three files. Each case was caught (two by the compiler, one by a doc review) and fixed. Tests now build such escapes at runtime.
+- **Still no template cache** (M3). Every render reads and parses its template.
+
+### Remaining work
+
+Milestone 3: includes, layout inheritance (`@extends`, `@section`, `@yield`, `@parent`, `@show`, `@hasSection`, `@sectionMissing`), stacks (`@push`, `@prepend`, `@stack`, `@once`), recursion protection, and the template cache with development reload.
+
+---
+
 ## Milestone 1 — Minimal rendering engine
 
 **Date:** 2026-12-02

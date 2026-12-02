@@ -27,6 +27,8 @@ cargo test --workspace
 cargo doc --workspace --no-deps
 ```
 
+Changes to escaping or output contexts must also pass the browser tests; see `tests/browser/README.md`. Snapshot changes are reviewed with `cargo insta review`.
+
 The minimum supported Rust version is 1.85 for `rustblade-core` and `rustblade`.
 
 ### Building in Docker

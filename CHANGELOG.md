@@ -6,6 +6,14 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Added
 
+- Milestone 2, lexer, parser and expressions:
+  - directives `@if/@elseif/@else`, `@unless`, `@isset`, `@empty`, `@switch/@case/@default` (no fall-through), `@foreach`, `@forelse/@empty`, `@break`/`@continue` (with optional conditions), `@class`, `@style`, `@checked`, `@selected`, `@disabled`, `@readonly`, `@required`, `@json`, `@js` and `@method`; escapes `@@`, `@{{ }}` and `@verbatim`;
+  - Blade's full `loop` metadata, including `parent` and `depth`;
+  - the full expression language: `??`, `?.`, `&&`, `||`, `!`, comparisons, unary minus, list and map literals, and helper calls;
+  - `Builder::helper` and the built-in helpers `json`, `length`, `lower` and `upper`;
+  - the whitespace rule (lines holding only structural directives disappear);
+  - nesting limits (32 blocks, 32 expression levels) and a loop-iteration budget;
+  - snapshot tests, and browser security tests in Chromium, Firefox and WebKit.
 - Milestone 1, the minimal rendering engine:
   - `rustblade-core`: template lexer (text, `{{ }}`, `{!! !!}`, `{{-- --}}`); expression parser (variables, `.`, `[ ]`, literals, parentheses); evaluator with strict missing-value errors; `Value`, `Html`, HTML escaping, spans and diagnostics.
   - `rustblade`: the `RustBlade` engine and `Builder`, `render` and `render_source`; `Context` and `context!`; serde ingestion (`to_value`), which keeps `Html` trusted and reads serde_json `arbitrary_precision` numbers; `ViewName` validation matching Laravel Rust's finder; `FileSystemLoader` (multiple roots, namespaces with `vendor/` overrides, root containment, size limit) and `MemoryLoader`; located errors with source excerpts.

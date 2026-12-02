@@ -18,7 +18,16 @@ RustBlade is a planned Rust-native, Blade-inspired template engine. Templates us
 
 ## Status
 
-**Early development: Milestone 1 (minimal rendering engine).** RustBlade renders `.blade.rs` templates containing text, `{{ }}`, `{!! !!}` and `{{-- --}}`, with expressions made of variables, `.` property access, `[ ]` indexing, literals and parentheses. Directives, layouts and components come in later milestones; `docs/COMPATIBILITY.md` shows exactly what is supported and tested.
+**Early development: Milestone 2 complete.** RustBlade renders `.blade.rs` templates with:
+
+- escaped and raw echoes, and comments;
+- conditionals: `@if`, `@unless`, `@isset`, `@empty`, `@switch`;
+- loops: `@foreach` and `@forelse`, with Blade's `loop` metadata;
+- the attribute directives: `@class`, `@style`, `@checked` and the rest;
+- `@json` and `@js`;
+- a small Rust-native expression language with `??`, `?.` and registered helpers.
+
+Includes, layouts, stacks and components come in later milestones; `docs/COMPATIBILITY.md` shows exactly what is supported and tested. Escaping is verified in Chromium, Firefox and WebKit (`tests/browser`).
 
 ```rust
 use rustblade::{RustBlade, context};

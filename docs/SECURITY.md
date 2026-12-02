@@ -33,7 +33,7 @@ HTML escaping is **not** sufficient in these contexts, and RustBlade does not cl
 
 | Context | Risk | Guidance |
 |---|---|---|
-| Unquoted attribute `<a title={{ x }}>` | spaces, `=` and backticks start new attributes | always quote attributes; `rustblade check` warns on `={{` (M7) |
+| Unquoted attribute `<a title={{ x }}>` | spaces, `=` and backticks start new attributes (**demonstrated** by a browser test) | always quote attributes; `rustblade check` warns on `={{` (M7) |
 | `<script>` bodies | escaped quotes may still break JS | use `@json(x)` / `@js(x)` |
 | `href`/`src` values | `javascript:` URLs pass HTML escaping | validate URLs in Rust; a `safe_url` helper is planned |
 | `<style>` / `style=` | CSS injection | `@style({...})` with fixed keys; never interpolate user CSS |
@@ -58,14 +58,26 @@ HTML escaping is **not** sufficient in these contexts, and RustBlade does not cl
 
 | Limit | Default (proposed; revisited in M8) | Failure |
 |---|---|---|
-| Parser block nesting | 256 | parse error |
-| Expression nesting | 128 | parse error |
+| Parser block nesting | **32** (measured, see below) | parse error |
+| Expression nesting | **32** (measured, see below) | parse error |
 | Render depth (includes + components + layouts) | 64 | render error with chain |
 | Loop iterations per render | 1,000,000 | render error |
 | Output size | 32 MiB | render error |
 | Template file size | 8 MiB | load error |
 
-Limits fail **loudly**. Nothing is truncated silently (unlike zeno-rs's silent 10,000-iteration loop cap). The defaults are engineering assumptions, not measured values.
+Limits fail **loudly**. Nothing is truncated silently (unlike zeno-rs's silent 10,000-iteration loop cap).
+
+**Nesting limits are measured, not assumed.** Milestone 0 proposed 256 blocks and 128 expression levels. Milestone 2 tests found that those values **overflow the stack**. Stack needed to parse, found by binary search with one process per attempt (`rust:1` 1.100.1, x86_64 Linux, 2026-12-02):
+
+| Case | Debug build | Release build |
+|---|---|---|
+| 32 nested blocks | 351 KiB | 95 KiB |
+| 64 nested blocks | 687 KiB | 175 KiB |
+| 63 nested parentheses | 783 KiB | 111 KiB |
+| 32 blocks + 31 parentheses | 735 KiB | 143 KiB |
+| 64 blocks + 63 parentheses | 1438 KiB | 255 KiB |
+
+The limits are 32 and 32, so the worst case fits in a 1 MiB stack in a debug build. That is half the 2 MiB that Rust test threads and Tokio workers get by default. Tests on 1 MiB threads enforce this: `parser::tests::nesting_at_the_limit_parses_on_a_small_stack` (parsing) and `directives.rs::deeply_nested_templates_render_on_a_small_stack` (parsing and rendering). Smaller stack frames could raise the limits later (M8).
 
 ## 7. Path resolution (M1)
 
@@ -87,10 +99,15 @@ Limits fail **loudly**. Nothing is truncated silently (unlike zeno-rs's silent 1
 - In Laravel Rust, caches are keyed by `Weak<ViewFinder>`, so two applications in one process (as in tests) never share compiled templates or shared data.
 - Debug mode bypasses the cache.
 
-## 10. Fuzzing and property tests (M2 onward, M8 gate)
+## 10. Browser, property and fuzz testing
 
-- `proptest`: the lexer and parser never panic on arbitrary input; rendering escaped output of arbitrary strings never yields `<` from data.
-- `cargo-fuzz` targets: `parse`, `render_source` with fixed data, `ViewName::parse`.
+- **Browser tests (in place since M2, run in CI):** `tests/browser` renders 12 XSS payloads into 8 output contexts and loads all 97 pages in Chromium, Firefox and WebKit with Playwright. Each page must run no payload, open no dialog and throw no error, and the browser must read back exactly the original string.
+  - The contexts are: element text, double- and single-quoted attributes, `<textarea>`, `@json` and `@js` in `<script>`, `@js` in an event attribute, and `@json` in a single-quoted attribute.
+  - A negative control (unescaped payloads, run once and not committed) showed the same checks catch execution in every browser, including asynchronous `<img onerror>`.
+  - The unquoted-attribute limitation (§3) has its own page, which asserts that the injection **does** work, so the documented warning stays true.
+  - Result on 2026-12-02: 294 of 294 passed.
+- **Property tests (in place since M1):** the lexer and parser never panic on arbitrary input or on random sequences of delimiters, and escaped output of arbitrary strings contains no `<`, `>`, `"` or `'`. They found one real bug, a panic on multi-byte characters, now fixed with a regression test.
+- **Planned (M8):** `cargo-fuzz` targets for `parse`, `render_source` with fixed data, and `ViewName::parse`.
 
 ## 11. Reporting vulnerabilities
 

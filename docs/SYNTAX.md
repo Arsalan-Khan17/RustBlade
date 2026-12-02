@@ -27,7 +27,7 @@ A template is UTF-8 text made of these constructs:
 
 **Directive recognition.** `@` starts a directive only when all three hold:
 
-1. the character before it is not alphanumeric, `_` or `.`, so `user@example.com` stays text;
+1. the character before it is not alphanumeric, `_` or `.`, so `user@example.com` stays text. As in Blade, whose compiler matches `\B@`, this also means a directive glued to a word is text: `yes@endif` doesn't close anything, while `yes @endif`, `)@endif` and `}}@endif` do;
 2. it is followed by an identifier `[A-Za-z_][A-Za-z0-9_]*`;
 3. that identifier is a known directive (built in or registered).
 
@@ -249,6 +249,8 @@ Errors name the template, line and column, and the full path that failed, e.g. `
 
 - Iterating a list yields its elements. Iterating a map yields values, or `key => value` pairs, in insertion order. Iterating a string, number, bool or null is an **error**.
 - There is no `@for` or `@while`: templates cannot create unbounded iteration.
+- `@break` inside a `@case` leaves the `@switch`; `@continue` inside a `@switch` continues the enclosing loop. (In PHP, `continue` in a `switch` acts like `break`; RustBlade does what the template says.)
+- Every iteration of every loop counts toward the render's iteration budget (default 1,000,000; `Builder::max_loop_iterations`).
 - `loop` metadata follows Blade (verified against `ManagesLoops.php`):
 
 | Field | Meaning |
@@ -284,7 +286,7 @@ Errors name the template, line and column, and the full path that failed, e.g. `
 
 ### 5.5 JSON (M2)
 
-`@json(value)` outputs JSON with `<`, `>`, `&`, `'`, `"` escaped as `<` and so on, safe inside `<script>` and quoted attributes. `@js(value)` emits Laravel Rust's `JSON.parse(`…`)` form (same escaping as `laravel::view::js`).
+`@json(value)` outputs JSON with `<`, `>`, `&` and `'`, and `"` inside strings, written as `\u003C`-style escapes (Blade's `JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT`). It is safe inside `<script>` and inside **single-quoted** attributes. It is **not** safe inside a double-quoted attribute, because the JSON's own quotes would end the attribute; use `@js` there. `@js(value)` emits Laravel Rust's `` JSON.parse(`…`) `` form (the same escaping as `laravel::view::js`), which is safe in `<script>` and in attributes with either quote style. Both are verified in Chromium, Firefox and WebKit by `tests/browser` (SECURITY.md §10).
 
 ### 5.6 Includes (M3)
 

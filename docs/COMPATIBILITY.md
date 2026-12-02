@@ -1,6 +1,6 @@
 # RustBlade Compatibility
 
-**Status:** Milestone 1 complete. A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
+**Status:** Milestone 2 complete. A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
 
 RustBlade is compatible with **Blade syntax**, not with PHP. "Compatible" means a Laravel developer recognises the construct and it behaves as Blade documents, except for the documented differences below.
 
@@ -19,21 +19,21 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 
 | Blade | RustBlade | Status | Difference / reason | Test |
 |---|---|---|---|---|
-| `{{ $x }}` | `{{ x }}` | **Supported** (M1) | no `$`; Rust-native expressions. M1 expressions: variables, `.`, `[ ]`, literals (incl. negative numbers), parentheses | `crates/rustblade/tests/rendering.rs`, `security.rs` |
+| `{{ $x }}` | `{{ x }}` | **Supported** (M1, full expressions M2) | no `$`; Rust-native expressions (SYNTAX §3) | `crates/rustblade/tests/rendering.rs`, `security.rs` |
 | `{!! $x !!}` | `{!! x !!}` | **Supported** (M1) — Differs | trusted HTML and scalars only (D-1); `RawOutput::AllowStrings` opt-out | `rendering.rs` (`raw_output_*`), `security.rs` |
 | `{{-- --}}` | same | **Supported** (M1) | — | `rendering.rs`, `rustblade-core` lexer tests |
-| `@{{ }}`, `@@` | same | Planned (M2) | — | — |
-| `@verbatim` | same | Planned (M2) | — | — |
-| `@if/@elseif/@else/@endif` | same | Planned (M2) | — | — |
-| `@unless`, `@isset`, `@empty` | same | Planned (M2) | `@isset(expr)` takes one expression (Blade accepts several) | — |
-| `@switch/@case/@break/@default` | same | Planned (M2) — Differs | no fall-through (D-7) | — |
-| `@foreach`, `@forelse/@empty` | `@foreach(items as item)` | Planned (M2) | `key => value` form supported; maps iterate in insertion order | — |
+| `@{{ }}`, `@@` | same | **Supported** (M2) | also `@{!! !!}` | `crates/rustblade/tests/directives.rs`, core lexer tests |
+| `@verbatim` | same | **Supported** (M2) | — | `crates/rustblade/tests/directives.rs` |
+| `@if/@elseif/@else/@endif` | same | **Supported** (M2) | a directive glued to a word (`yes@endif`) is text, as in Blade | `crates/rustblade/tests/directives.rs`, snapshot `user_listing` |
+| `@unless`, `@isset`, `@empty` | same | **Supported** (M2) | `@isset(expr)` takes one expression (Blade accepts several); all accept `@else` | `crates/rustblade/tests/directives.rs` |
+| `@switch/@case/@break/@default` | same | **Supported** (M2) — Differs | no fall-through (D-7); adjacent empty cases share a body | `crates/rustblade/tests/directives.rs`, core parser tests |
+| `@foreach`, `@forelse/@empty` | `@foreach(items as item)` | **Supported** (M2) | `key => value` form supported; maps iterate in insertion order; loop variables don't leak | `crates/rustblade/tests/directives.rs`, snapshots |
 | `@for`, `@while` | — | Not supported | templates cannot create unbounded iteration; compute in Rust | — |
-| `@break`, `@continue` (+ conditional forms) | same | Planned (M2) | — | — |
-| `$loop->…` | `loop.…` | Planned (M2) | identical fields and index bases | — |
-| `@class`, `@style` | `@class({ 'a': cond })` | Planned (M2) | map literal instead of a PHP array | — |
-| `@checked/@selected/@disabled/@readonly/@required` | same | Planned (M2) | — | — |
-| `@json`, `@js` | same | Planned (M2) | no flags or depth arguments | — |
+| `@break`, `@continue` (+ conditional forms) | same | **Supported** (M2) — Differs | `@continue` inside `@switch` continues the loop (PHP: acts like `break`) | `crates/rustblade/tests/directives.rs` |
+| `$loop->…` | `loop.…` | **Supported** (M2) | identical fields and index bases, including `parent` and `depth` | `crates/rustblade/tests/directives.rs` (`loop_metadata_matches_blade`) |
+| `@class`, `@style` | `@class({ 'a': cond })` | **Supported** (M2) — Differs | map literal instead of a PHP array (keys that are always on use `true`) | `crates/rustblade/tests/directives.rs` |
+| `@checked/@selected/@disabled/@readonly/@required` | same | **Supported** (M2) | — | `crates/rustblade/tests/directives.rs` |
+| `@json`, `@js` | same | **Supported** (M2) | no flags or depth arguments; `@json` is not for double-quoted attributes (use `@js`) | `crates/rustblade/tests/directives.rs`, `tests/browser` |
 | `@include`, `@includeIf`, `@includeWhen`, `@includeUnless`, `@includeFirst` | same, data as a map literal | Planned (M3) | — | — |
 | `@each` | — | Planned later | — | — |
 | `@extends`, `@section`, `@yield`, `@show`, `@parent`, `@hasSection`, `@sectionMissing` | same | Planned (M3) | `@extends` must be at top level | — |
@@ -47,7 +47,8 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 | `<x-dynamic-component>` | same | Planned (M4) | — | — |
 | Class-based components (PHP) | Rust-registered components | Planned (M4) — Differs | no PHP classes or public-method exposure | — |
 | `@fragment` | same | Planned (M5) | — | — |
-| `@csrf`, `@method`, `@error`, `@session`, `@vite`, `old()` | same | Planned (M5) | via Laravel Rust adapter helpers | — |
+| `@method` | same | **Supported** (M2) | — | `crates/rustblade/tests/directives.rs` |
+| `@csrf`, `@error`, `@session`, `@vite`, `old()` | same | Planned (M5) | via Laravel Rust adapter helpers | — |
 | `@env`, `@production` | — | Planned later (adapter) | — | — |
 | `@auth`, `@guest`, `@can`, `@cannot` | — | Not supported (initially) | use `@if(…)` with data or registered helpers | — |
 | `@lang`, `@choice`, `__()` | — | Planned later | needs a registered translator | — |
