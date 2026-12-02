@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/rustblade-core", "crates/rustblade", "examples/basic"]
+members = ["crates/rustblade-core", "crates/rustblade", "crates/rustblade-laravel", "examples/basic", "examples/laravel-rust"]
 
 [workspace.package]
 version = "0.1.0"
