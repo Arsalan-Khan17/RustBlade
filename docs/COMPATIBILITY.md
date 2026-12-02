@@ -41,8 +41,8 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 | `@push`, `@prepend`, `@stack`, `@pushOnce`, `@prependOnce`, `@once` | same | Planned (M3) — Differs | stacks are assembled after the whole render | — |
 | `@pushIf` | — | Planned later | — | — |
 | `<x-name>` anonymous components | same | Planned (M4) | — | — |
-| `@props`, `@aware` | `@props({ … })` | Planned (M4) — Differs | map/list literals; kebab → **snake_case** (D-9) | — |
-| `$attributes->merge/class/only/except/has/get` | `attributes.merge(…)` etc. | Planned (M4) | built-in methods only (D-6) | — |
+| `@props`, `@aware` | `@props(['user'], { type: 'info' })` | Planned (M4) — Differs | map/list literals instead of PHP arrays; kebab → camelCase as in Blade (D-9) | — |
+| `$attributes->merge/class/style/only/except/get/has/hasAny/missing/whereStartsWith/…`, `$slot->isEmpty()/isNotEmpty()/hasActualContent()` | `attributes.merge(…)`, `slot.isEmpty()` | Planned (M4) | same names as Blade (D-6); closure-taking and mutating methods unavailable | — |
 | `<x-slot:name>`, `<x-slot name="">`, `$slot` | same / `slot` | Planned (M4) | — | — |
 | `<x-dynamic-component>` | same | Planned (M4) | — | — |
 | Class-based components (PHP) | Rust-registered components | Planned (M4) — Differs | no PHP classes or public-method exposure | — |
@@ -64,7 +64,8 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 | `$a and $b`, `not $a` | `a && b`, `!a` |
 | `'a' . $b` | not in v0.1 (D-2); use markup interpolation |
 | `count($items)` | `items.length` or `length(items)` |
-| `$obj->method()` | not supported; compute in Rust |
+| `$attributes->merge([...])`, `$slot->isEmpty()` | `attributes.merge({...})`, `slot.isEmpty()` |
+| `$obj->method()` on application data | not supported; compute in Rust |
 | `"0"` is falsy | `"0"` is truthy (D-5) |
 | undefined variable: warning or exception | error, located (D-3) |
 | `{{ true }}` prints `1` | prints `true` (D-4) |

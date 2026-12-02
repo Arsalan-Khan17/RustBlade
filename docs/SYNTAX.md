@@ -1,7 +1,7 @@
 # RustBlade Syntax Specification
 
 **Version:** 0.1-draft (Milestone 0 proposal)
-**Status:** Proposed. Items marked **[D-n]** need a project-owner decision; they are collected in §9.
+**Status:** Approved by the project owner on 2026-12-02. Decisions **[D-n]** are recorded in §9.
 **Canonical extension:** `.blade.rs`
 
 The milestone named against each feature is the milestone that implements it. Nothing in this document is implemented yet. A feature counts as supported only once it has tests (COMPATIBILITY.md tracks this).
@@ -177,11 +177,11 @@ Errors name the template, line and column, and the full path that failed, e.g. `
 
 - `name(args)` calls a **registered helper**. Helpers live in their own namespace: a data variable named `url` never shadows the `url(..)` helper, and data values can never be called. Calling an unregistered name is an error that lists the registered helpers.
 - Helpers are registered from Rust (`engine.helper("upper", |s: &str| s.to_uppercase())`). They receive values, not engine internals.
-- **Methods exist only on engine-provided values**, from a fixed list:
-  - attribute bag: `merge(map)`, `class(map)`, `only(list)`, `except(list)`, `has(name)`, `get(name)`, `filter_prefix(prefix)`;
-  - slot: `is_empty()`, `attributes`.
+- **Methods follow Blade [D-6].** The attribute bag and slots expose Blade's own methods, with Blade's names (camelCase), taken from `Illuminate\View\ComponentAttributeBag`, `ComponentSlot` and the `InteractsWithData` trait:
+  - attribute bag: `merge(map)`, `class(list|map)`, `style(list|map)`, `only(name|list)`, `except(name|list)`, `get(name, default?)`, `has(name|list)`, `hasAny(name|list)`, `missing(name)`, `whereStartsWith(prefix|list)`, `whereDoesntStartWith(prefix|list)`, `thatStartWith(prefix|list)` (alias), `first(default?)`, `onlyProps(list)`, `exceptProps(list)`, `prepends(value)` (inside `merge` defaults), `isEmpty()`, `isNotEmpty()`, `all()`, `toHtml()`; and calling the bag directly, `attributes({ ... })`, is `merge`;
+  - slot: `isEmpty()`, `isNotEmpty()`, `hasActualContent()`, `toHtml()`, and the property `attributes`.
 
-  `.method()` on application data is a syntax-directed error. There is no reflection and no other method dispatch. **[D-6]**
+  Not available, because they need PHP closures or mutate state: `filter(callback)`, `hasActualContent(callable)`, `setAttributes`, `withAttributes`, array-style writes. Blade allows arbitrary PHP method calls on application objects. RustBlade cannot, because the spec forbids executing application methods. `.method()` on application data is therefore a render error that names the value, and there is no reflection.
 - Core helpers that ship with the engine (M2): `json(v)` (returns string), `length(v)`, `lower(s)`, `upper(s)`. Framework helpers (`url`, `route`, `old`, `csrf_token`, `vite`, …) are registered by the adapter (§5.10).
 
 ---
@@ -191,7 +191,7 @@ Errors name the template, line and column, and the full path that failed, e.g. `
 - **Standalone:** `engine.render("users.index", &data)` where `data: impl Serialize` serialises to a map, or `context! { user, title => "Users" }`.
 - **Laravel Rust:** the adapter builds the context from `Template::data_layers()`: shared < request < view < markup (markup becomes trusted HTML).
 - **Scopes:** a stack. `@foreach` introduces `loop` and its loop variables, and these do **not** leak after `@endforeach`. Includes see the caller's scope plus their extra data (§5.6). Components see only their own data plus globals (§7.6).
-- **Reserved names:** `loop` (inside loops), `slot` and `attributes` (inside components). Data with these names is shadowed in those scopes.
+- **Reserved names:** `loop` (inside loops), `slot` and `attributes` (inside components). Method names on built-in values are Blade's camelCase names (§3.8). Data with these names is shadowed in those scopes.
 
 ---
 
@@ -421,7 +421,7 @@ Using a framework directive whose helper is not registered (for example `@csrf` 
 | `name` (bare) | `true` |
 | `{{ attributes }}` inside the tag | forwards an attribute bag (attribute forwarding) |
 
-**[D-9] Attribute names to prop names:** kebab-case attributes map to **snake_case** props (`user-id` → `user_id`). Blade's camelCase does not fit Rust naming.
+**[D-9] Attribute names to prop names follow Blade:** kebab-case attributes are camel-cased when they become component data and when they are matched against `@props` (`user-id="1"` → `userId`), as `ComponentTagCompiler` does (`Str::camel`). `<x-slot:user-info>` likewise becomes the slot variable `userInfo`. Attributes that are not props keep their original names in `attributes` (`data-id` stays `data-id`). Rust data passed with snake_case keys is unaffected: `user.created_at` is still `user.created_at`.
 
 Inside the component:
 
@@ -447,7 +447,7 @@ Because there is no string concatenation **[D-2]**, a class built from a value (
 </x-card>
 ```
 
-Inside `card`: `{{ title }}`, `{{ title.attributes }}`, `{{ slot }}`, and `@if(title.is_empty()) … @endif`. Slots are trusted HTML, so they are not escaped twice. Slot content is rendered in the **caller's** scope. Named slots nest: a slot may contain components that have their own slots.
+Inside `card`: `{{ title }}`, `{{ title.attributes }}`, `{{ slot }}`, and `@if(title.isEmpty()) … @endif`. Slots are trusted HTML, so they are not escaped twice. Slot content is rendered in the **caller's** scope. Named slots nest: a slot may contain components that have their own slots.
 
 ### 7.4 `@aware`
 
@@ -479,16 +479,16 @@ Every parse and render error carries the template name, file path (or embedded p
 
 ---
 
-## 9. Decisions for the project owner
+## 9. Decisions (approved 2026-12-02)
 
-| ID | Decision | Recommendation | Main alternative |
-|---|---|---|---|
-| D-1 | Can `{!! !!}` print plain strings? | **No**, trusted HTML only, with a per-engine opt-out | Blade behaviour (print anything raw) |
-| D-2 | Arithmetic / concatenation in v0.1 | **Leave out**, add later if needed | Add `+ - * / %` and `~` now |
-| D-3 | Missing variable / key | **Error**, with `??`, `?.` and `@isset` for leniency | Lenient: missing values render as empty |
-| D-4 | Printing booleans | `true` / `false` (as Laravel Rust's MiniJinja does) | Blade: `1` / empty |
-| D-5 | Is `"0"` falsy? | **Truthy** (Rust-like) | Falsy (PHP-like) |
-| D-6 | Method calls | Only on engine values, from a fixed list | No methods at all; use helpers such as `merge(attributes, {...})` |
-| D-7 | `@switch` fall-through | **None**; adjacent empty cases share a body | Blade fall-through |
-| D-8 | Whitespace | Remove lines that hold only structural directives | Blade/PHP: remove only the newline after a directive |
-| D-9 | Prop naming | kebab-case attribute → snake_case prop | camelCase, like Blade |
+| ID | Decision | Outcome |
+|---|---|---|
+| D-1 | Can `{!! !!}` print plain strings? | **No**: trusted HTML only, with a per-engine opt-out (`RawOutput::AllowStrings`) |
+| D-2 | Arithmetic / concatenation in v0.1 | **Left out**; may be added later as a backwards-compatible extension |
+| D-3 | Missing variable / key | **Error**, located; `??`, `?.` and `@isset` provide leniency |
+| D-4 | Printing booleans | `true` / `false` |
+| D-5 | Is `"0"` falsy? | **Truthy** |
+| D-6 | Method calls | **As in Blade**: Blade's attribute-bag and slot methods with Blade's camelCase names; no methods on application data (the spec forbids it) |
+| D-7 | `@switch` fall-through | **None**; adjacent empty cases share a body |
+| D-8 | Whitespace | Remove lines that hold only structural directives |
+| D-9 | Prop naming | **As in Blade**: kebab-case attributes → camelCase props (`user-id` → `userId`) |

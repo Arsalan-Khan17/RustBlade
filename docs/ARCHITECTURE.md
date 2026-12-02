@@ -1,6 +1,6 @@
 # RustBlade Architecture
 
-**Status:** Milestone 0 proposal, for project-owner review. Type and method names are indicative; they are finalised in the milestone that implements them (spec §11).
+**Status:** Approved 2026-12-02 (Milestone 0). Type and method names are indicative; they are finalised in the milestone that implements them (spec §11).
 
 ---
 

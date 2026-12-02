@@ -3,7 +3,7 @@
 ## Milestone 0 — Research and architecture
 
 **Date:** 2026-12-02
-**Status:** Complete, **awaiting project-owner review**. Milestone 1 does not start without approval (spec §24).
+**Status:** Complete. **Approved by the project owner on 2026-12-02** with the recommended decisions, except that D-6 (methods) and D-9 (prop naming) follow Blade exactly (SYNTAX §9).
 
 ### Delivered
 
@@ -21,7 +21,7 @@
 | Existing projects inspected | Done: source and tests read (RESEARCH §0 lists revisions) |
 | Licences verified | Done: blade-parser.rs has **no licence** |
 | Existing parsers evaluated | Done: none reusable; written from scratch (ADR A3) |
-| Syntax documented | Done (draft, pending D-1…D-9) |
+| Syntax documented | Done; D-1…D-9 approved |
 | Architecture established | Done (draft) |
 | Laravel Rust API verified | Done, by reading source of `laravel-rust` 0.1.4 / `rust-framework@a748eb4f` |
 | `.blade.rs` resolution documented | Done. It works by code reading (`finder.rs:234`); end-to-end proof is the M5 gate (risk R1) |
@@ -45,7 +45,6 @@ None. Milestone 0 is documentation only. **No project was built and no tests wer
 
 ### Remaining work
 
-- Owner decisions D-1…D-9 (SYNTAX §9) and sign-off of ADRs A1…A8.
 - An owner-supplied security contact address for the root `SECURITY.md`.
 - Then Milestone 1.
 
