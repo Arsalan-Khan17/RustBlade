@@ -1,0 +1,13 @@
+{% macro badge(label) %}<span class="badge">{{ label }}</span>{% endmacro %}
+{% macro card(title) %}<div class="card">
+<h3>{{ title }}</h3>
+{{ badge(title) }}
+{{ caller() }}
+</div>{% endmacro %}
+<section>
+{% for row in rows %}
+{% call card(row.name) %}
+<p>{{ row.email }}</p>
+{% endcall %}
+{% endfor %}
+</section>

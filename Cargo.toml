@@ -11,6 +11,7 @@ members = [
     "examples/laravel-rust",
     "examples/axum",
     "examples/actix",
+    "benchmarks",
 ]
 
 [workspace.package]
