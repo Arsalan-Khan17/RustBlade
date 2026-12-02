@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = ["crates/rustblade-core", "crates/rustblade"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Arsalan-Khan17/RustBlade"
+authors = ["The RustBlade Contributors"]
+
+[workspace.dependencies]
+rustblade-core = { path = "crates/rustblade-core", version = "0.1.0" }
+indexmap = "2.7"
+serde = "1.0.200"
+thiserror = "2"
+proptest = "1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

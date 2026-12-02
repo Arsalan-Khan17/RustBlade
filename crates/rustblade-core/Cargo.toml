@@ -1,0 +1,25 @@
+[package]
+name = "rustblade-core"
+description = "Lexer, parser, expressions and diagnostics for the RustBlade template engine (internal; use the `rustblade` crate)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords = ["template", "blade", "html", "parser"]
+categories = ["template-engine"]
+
+[dependencies]
+indexmap.workspace = true
+serde = { workspace = true, optional = true }
+
+[features]
+## Implements `serde::Serialize` for `Value` and `Html`.
+serde = ["dep:serde"]
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true
