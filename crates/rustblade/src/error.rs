@@ -178,6 +178,26 @@ impl Error {
         self.0.source_text.as_deref()
     }
 
+    /// A minimal HTML error page for web framework adapters, so they don't each format one.
+    ///
+    /// With `details`, the page shows the error with its location, source excerpt and notes,
+    /// escaped. Use details only in development: they reveal file paths and template source.
+    /// Without, the page only says that the server failed.
+    #[must_use]
+    pub fn to_html_page(&self, details: bool) -> String {
+        let body = if details {
+            format!(
+                "<h1>Template error</h1>\n<pre>{}</pre>",
+                rustblade_core::escape_html(&self.to_string())
+            )
+        } else {
+            "<h1>Internal Server Error</h1>".to_owned()
+        };
+        format!(
+            "<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><title>Error</title></head>\n<body>\n{body}\n</body>\n</html>\n"
+        )
+    }
+
     /// The 1-based line, when known.
     #[must_use]
     pub fn line(&self) -> Option<usize> {
