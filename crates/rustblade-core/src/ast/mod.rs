@@ -201,6 +201,33 @@ pub enum Node {
         /// The directive.
         span: Span,
     },
+    /// `@fragment('name') … @endfragment`: renders in place, and can be rendered alone, as
+    /// Laravel Rust's `View::fragment` asks.
+    Fragment {
+        /// The fragment's name.
+        name: Expr,
+        /// Its content.
+        body: Vec<Node>,
+        /// The opening directive.
+        span: Span,
+    },
+    /// `@error('field') … @enderror` and `@session('key') … @endsession`: calls a helper, and
+    /// when it returns something other than null, renders the body with the result bound to a
+    /// variable (`message` or `value`), as in Blade.
+    Bind {
+        /// The helper to call: `error` or `session`.
+        helper: String,
+        /// Its arguments.
+        args: Vec<Expr>,
+        /// The variable the result is bound to.
+        var: String,
+        /// Rendered when the result isn't null.
+        body: Vec<Node>,
+        /// The `@else` branch.
+        otherwise: Option<Vec<Node>>,
+        /// The opening directive.
+        span: Span,
+    },
     /// `@aware([names], { defaults })`: values from the nearest parent component that has them.
     Aware {
         /// The names, each with its default when one is given.

@@ -256,6 +256,64 @@ impl Parser<'_> {
                 span,
             }),
             "props" | "aware" => self.props(token, spec.name),
+            // `@csrf` and `@vite(…)` print what the host's helpers return.
+            "csrf" => Ok(Node::Echo {
+                expr: Expr::Call {
+                    name: "csrf_field".to_owned(),
+                    args: Vec::new(),
+                    span,
+                },
+                raw: true,
+                span,
+            }),
+            "vite" => {
+                let args = self.arguments(token, 1, 8)?;
+                Ok(Node::Echo {
+                    expr: Expr::Call {
+                        name: "vite".to_owned(),
+                        args,
+                        span,
+                    },
+                    raw: true,
+                    span,
+                })
+            }
+            "fragment" => {
+                let name = self.arguments(token, 1, 1)?.remove(0);
+                let (body, stop) = self.nested("fragment", span, &["endfragment"])?;
+                if stop.is_none() {
+                    return Err(self.unclosed("fragment", "endfragment", span));
+                }
+                Ok(Node::Fragment { name, body, span })
+            }
+            "error" | "session" => {
+                let (helper, closer, var, max) = if spec.name == "error" {
+                    ("error", "enderror", "message", 2)
+                } else {
+                    ("session", "endsession", "value", 1)
+                };
+                let args = self.arguments(token, 1, max)?;
+                let (body, stop) = self.nested(spec.name, span, &["else", closer])?;
+                let otherwise = match stop {
+                    None => return Err(self.unclosed(spec.name, closer, span)),
+                    Some(("else", _)) => {
+                        let (otherwise, stop) = self.nested(spec.name, span, &[closer])?;
+                        if stop.is_none() {
+                            return Err(self.unclosed(spec.name, closer, span));
+                        }
+                        Some(otherwise)
+                    }
+                    Some(_) => None,
+                };
+                Ok(Node::Bind {
+                    helper: helper.to_owned(),
+                    args,
+                    var: var.to_owned(),
+                    body,
+                    otherwise,
+                    span,
+                })
+            }
             "once" => {
                 let (body, stop) = self.nested("once", span, &["endonce"])?;
                 if stop.is_none() {
@@ -1217,6 +1275,38 @@ mod tests {
         assert_eq!(
             parse("@stack()").unwrap_err().message,
             "`@stack` takes 1 argument, not 0"
+        );
+    }
+
+    #[test]
+    fn parses_framework_directives() {
+        let nodes = parse("@csrf @vite(['a.ts']) @fragment('list') x @endfragment @error('email') {{ message }} @else ok @enderror @session('status') {{ value }} @endsession").unwrap();
+        let blocks: Vec<&Node> = nodes
+            .iter()
+            .filter(|node| !matches!(node, Node::Text(_)))
+            .collect();
+        assert!(
+            matches!(blocks[0], Node::Echo { raw: true, expr: Expr::Call { name, .. }, .. } if name == "csrf_field")
+        );
+        assert!(
+            matches!(blocks[1], Node::Echo { raw: true, expr: Expr::Call { name, args, .. }, .. } if name == "vite" && args.len() == 1)
+        );
+        assert!(matches!(blocks[2], Node::Fragment { .. }));
+        assert!(
+            matches!(blocks[3], Node::Bind { var, otherwise: Some(_), .. } if var == "message")
+        );
+        assert!(matches!(blocks[4], Node::Bind { var, otherwise: None, .. } if var == "value"));
+        assert_eq!(
+            parse("@error('a') x").unwrap_err().message,
+            "`@error` is never closed: expected `@enderror`"
+        );
+        assert_eq!(
+            parse("@fragment('a') x").unwrap_err().message,
+            "`@fragment` is never closed: expected `@endfragment`"
+        );
+        assert_eq!(
+            parse("@vite()").unwrap_err().message,
+            "`@vite` takes 1 to 8 arguments, not 0"
         );
     }
 
