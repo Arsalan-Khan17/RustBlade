@@ -1,0 +1,4 @@
+* text=auto eol=lf
+# RustBlade templates are not Rust source files.
+*.blade.rs linguist-language=Blade
+*.blade.rs linguist-detectable=true

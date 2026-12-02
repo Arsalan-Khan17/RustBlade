@@ -1,0 +1,92 @@
+# RustBlade Compatibility
+
+**Status:** Milestone 0 plan. **Nothing in this matrix is implemented yet.** A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
+
+RustBlade is compatible with **Blade syntax**, not with PHP. "Compatible" means a Laravel developer recognises the construct and it behaves as Blade documents, except for the documented differences below.
+
+## 1. File extensions
+
+| Extension | RustBlade runtime | CLI |
+|---|---|---|
+| `.blade.rs` | **canonical**; the only extension the engine loads | output of `migrate` |
+| `.blade` | not registered (possible future shorthand) | — |
+| `.blade.php` | **never loaded** | input to `check` / `report` / `migrate` |
+| `.html` | not touched; stays with Laravel Rust's MiniJinja | — |
+
+## 2. Directive matrix
+
+Status values: **Planned (Mn)**, **Differs** (supported with a documented difference), **Not supported** (with a reason), **Supported** (tested; none yet).
+
+| Blade | RustBlade | Status | Difference / reason | Test |
+|---|---|---|---|---|
+| `{{ $x }}` | `{{ x }}` | Planned (M1) | no `$`; Rust-native expressions | — |
+| `{!! $x !!}` | `{!! x !!}` | Planned (M1) — Differs | trusted HTML only (D-1) | — |
+| `{{-- --}}` | same | Planned (M1) | — | — |
+| `@{{ }}`, `@@` | same | Planned (M2) | — | — |
+| `@verbatim` | same | Planned (M2) | — | — |
+| `@if/@elseif/@else/@endif` | same | Planned (M2) | — | — |
+| `@unless`, `@isset`, `@empty` | same | Planned (M2) | `@isset(expr)` takes one expression (Blade accepts several) | — |
+| `@switch/@case/@break/@default` | same | Planned (M2) — Differs | no fall-through (D-7) | — |
+| `@foreach`, `@forelse/@empty` | `@foreach(items as item)` | Planned (M2) | `key => value` form supported; maps iterate in insertion order | — |
+| `@for`, `@while` | — | Not supported | templates cannot create unbounded iteration; compute in Rust | — |
+| `@break`, `@continue` (+ conditional forms) | same | Planned (M2) | — | — |
+| `$loop->…` | `loop.…` | Planned (M2) | identical fields and index bases | — |
+| `@class`, `@style` | `@class({ 'a': cond })` | Planned (M2) | map literal instead of a PHP array | — |
+| `@checked/@selected/@disabled/@readonly/@required` | same | Planned (M2) | — | — |
+| `@json`, `@js` | same | Planned (M2) | no flags or depth arguments | — |
+| `@include`, `@includeIf`, `@includeWhen`, `@includeUnless`, `@includeFirst` | same, data as a map literal | Planned (M3) | — | — |
+| `@each` | — | Planned later | — | — |
+| `@extends`, `@section`, `@yield`, `@show`, `@parent`, `@hasSection`, `@sectionMissing` | same | Planned (M3) | `@extends` must be at top level | — |
+| `@stop`, `@append`, `@overwrite` | — | Not supported (initially) | rarely used; `rustblade check` reports them | — |
+| `@push`, `@prepend`, `@stack`, `@pushOnce`, `@prependOnce`, `@once` | same | Planned (M3) — Differs | stacks are assembled after the whole render | — |
+| `@pushIf` | — | Planned later | — | — |
+| `<x-name>` anonymous components | same | Planned (M4) | — | — |
+| `@props`, `@aware` | `@props({ … })` | Planned (M4) — Differs | map/list literals; kebab → **snake_case** (D-9) | — |
+| `$attributes->merge/class/only/except/has/get` | `attributes.merge(…)` etc. | Planned (M4) | built-in methods only (D-6) | — |
+| `<x-slot:name>`, `<x-slot name="">`, `$slot` | same / `slot` | Planned (M4) | — | — |
+| `<x-dynamic-component>` | same | Planned (M4) | — | — |
+| Class-based components (PHP) | Rust-registered components | Planned (M4) — Differs | no PHP classes or public-method exposure | — |
+| `@fragment` | same | Planned (M5) | — | — |
+| `@csrf`, `@method`, `@error`, `@session`, `@vite`, `old()` | same | Planned (M5) | via Laravel Rust adapter helpers | — |
+| `@env`, `@production` | — | Planned later (adapter) | — | — |
+| `@auth`, `@guest`, `@can`, `@cannot` | — | Not supported (initially) | use `@if(…)` with data or registered helpers | — |
+| `@lang`, `@choice`, `__()` | — | Planned later | needs a registered translator | — |
+| `@php`, `<?php`, `@inject`, `@use` | — | **Not supported** | no PHP execution, by design; parse error with a hint | — |
+| `Blade::directive()` custom directives | — | Not supported (initially) | custom helpers instead; custom directives may come later as Rust-registered AST-level extensions | — |
+
+## 3. Expression differences (Blade → RustBlade)
+
+| Blade / PHP | RustBlade |
+|---|---|
+| `$user->name`, `$user['name']` | `user.name`, `user['name']` |
+| `$a ?? 'x'` | `a ?? 'x'` |
+| `$user?->name` | `user?.name` |
+| `$a and $b`, `not $a` | `a && b`, `!a` |
+| `'a' . $b` | not in v0.1 (D-2); use markup interpolation |
+| `count($items)` | `items.length` or `length(items)` |
+| `$obj->method()` | not supported; compute in Rust |
+| `"0"` is falsy | `"0"` is truthy (D-5) |
+| undefined variable: warning or exception | error, located (D-3) |
+| `{{ true }}` prints `1` | prints `true` (D-4) |
+
+## 4. Behavioural differences summary
+
+1. Raw output is trusted-HTML-only (D-1).
+2. Missing data is an error unless guarded (D-3).
+3. `@switch` has no fall-through (D-7).
+4. Whitespace: lines holding only structural directives are removed (D-8).
+5. Stacks see pushes from the entire render.
+6. Loop variables do not leak out of `@foreach`.
+
+## 5. Framework compatibility
+
+| Framework | Version targeted | Status |
+|---|---|---|
+| Standalone | — | Planned (M1) |
+| Laravel Rust (`laravel-rust`) | 0.1.x (verified against 0.1.4 / `rust-framework@a748eb4f`) | Planned (M5) |
+| Axum | 0.8 | Planned (M6) |
+| Actix Web | — | Evaluation (M6) |
+
+## 6. Minimum Rust versions
+
+`rustblade-core`, `rustblade`: 1.85 (proposed). `rustblade-laravel`: 1.99 (inherited from `laravel-rust`).
