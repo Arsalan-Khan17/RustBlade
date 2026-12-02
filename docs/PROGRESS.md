@@ -3,7 +3,7 @@
 ## Milestone 8 — Quality and release preparation
 
 **Date:** 2026-12-03
-**Status:** Complete, pending the GitHub Actions run after push. All checks pass locally. **Not released.** Releasing needs owner actions (below), and the project is not labelled 1.0.
+**Status:** Complete. All 13 jobs passed in GitHub Actions [run 46994024215](https://github.com/Arsalan-Khan17/RustBlade/actions/runs/46994024215), including dependency review, the benchmark build, the fuzz build and the tests on Ubuntu, Windows and macOS. **Not released.** Releasing needs owner actions (below), and the project is not labelled 1.0.
 
 **Decisions taken without the owner.** The owner asked me to continue autonomously with the recommended approach. Each decision is reversible:
 
