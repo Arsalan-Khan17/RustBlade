@@ -1,6 +1,6 @@
 # RustBlade Compatibility
 
-**Status:** Milestone 7 complete. A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
+**Status:** Milestone 8 complete. A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
 
 RustBlade is compatible with **Blade syntax**, not with PHP. "Compatible" means a Laravel developer recognises the construct and it behaves as Blade documents, except for the documented differences below.
 

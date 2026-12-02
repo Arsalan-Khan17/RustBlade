@@ -1,9 +1,111 @@
 # RustBlade Progress Log
 
+## Milestone 8 — Quality and release preparation
+
+**Date:** 2026-12-03
+**Status:** Complete, pending the GitHub Actions run after push. All checks pass locally. **Not released.** Releasing needs owner actions (below), and the project is not labelled 1.0.
+
+**Decisions taken without the owner.** The owner asked me to continue autonomously with the recommended approach. Each decision is reversible:
+
+1. **Benchmarks compare equal work, and the tests prove it.**
+   - Each scenario is written for each engine.
+   - A test asserts that all engines render the same page (after normalising whitespace and entity spelling), and checks each page's content.
+   - Data is converted in advance for every engine, so serde isn't measured.
+   - rustlavel-view has no components, so it is left out of that scenario rather than approximated.
+2. **MiniJinja 2.24.0 is pinned**, the version Laravel Rust 0.1.4 resolves to, because the spec's comparison is with what Laravel Rust ships.
+3. **One benchmark-driven optimisation only:** the `loop` field names are allocated once (−16% on the loop benchmark). The rest of the gap to MiniJinja is reported as measured, not optimised, per "do not optimise prematurely".
+4. **Fuzzing runs locally.** CI only builds the fuzz targets, because shared runners make fuzzing time-boxed and noisy. Runs are recorded below.
+5. **cargo-deny over cargo-audit:** it covers advisories, licenses and sources in one tool. Every license in the tree was reviewed and listed explicitly; all are permissive.
+6. **Patched dependencies pinned above the MSRV-aware resolver's choice.** `time` 0.3.47 and `ctutils` 0.4.4 are used only by crates whose minimum Rust is 1.89 or higher, and `rustblade-actix` was re-checked on 1.89.
+7. **No security contact invented.** The root `SECURITY.md` marks the private channel as pending the owner.
+
+### Implemented
+
+- **`benchmarks/`** (`rustblade-benchmarks`, unpublished, Rust 1.88):
+  - Criterion warm benchmarks for plain HTML, interpolation, conditionals, a 1,000-row loop, 1,000 includes, layout inheritance and 1,000 nested components;
+  - cold-compilation benchmarks;
+  - equivalence tests;
+  - `benchmarks/README.md`, with the results and reproduction steps.
+- **`fuzz/`:** six cargo-fuzz targets (`parse`, `expression`, `render`, `escape`, `view_name`, `migrate`) and `fuzz/README.md`.
+- **CI:** dependency review (`cargo-deny-action`), benchmark compilation, and a nightly build of the fuzz targets.
+- **Docs:**
+  - the security review (`docs/SECURITY.md` §11–14), with corrected claims;
+  - root `SECURITY.md`;
+  - `deny.toml`;
+  - `docs/RELEASE-NOTES.md` (draft 0.1.0);
+  - CONTRIBUTING (fuzzing, benchmarks, dependency checks, MSRVs per crate).
+
+### Measured benchmark results
+
+One run, i9-11900H, Docker on WSL2, rustc 1.100.1; the full table is in `benchmarks/README.md`.
+
+| Scenario | RustBlade | MiniJinja | rustlavel-view |
+|---|---:|---:|---:|
+| warm `loop` (1,000 rows) | 869 µs | 349 µs | 875 µs |
+| warm `components` (1,000) | 4.33 ms | 2.07 ms | — |
+| warm `interpolation` | 3.79 µs | 3.56 µs | 3.44 µs |
+
+RustBlade is slower than MiniJinja in every warm scenario. Cold parsing is 6% to 38% slower than MiniJinja.
+
+### Fuzzing
+
+nightly 2026-12-01, `-O`, 120 s per target.
+
+| Target | Executions | Result |
+|---|---:|---|
+| `parse` | 1,044,659 | no finding |
+| `expression` | 909,341 | no finding |
+| `render` | 693,048 | no finding |
+| `escape` | 1,391,665 | no finding |
+| `view_name` | 8,217,195 | no finding (run after fixing a malformed first version of the target) |
+| `migrate` | — | **hang found** (below); after the fix, 480,787 executions with a 10 s per-input timeout and no finding |
+
+### Bugs found and fixed (each with a regression test)
+
+1. **`rustblade migrate` looped forever** on a component tag containing a vertical tab. Two separator checks disagreed (`is_ascii_whitespace` against `char::is_whitespace`). Found by the `migrate` fuzz target. Test: `tags_with_unusual_whitespace_terminate`.
+2. **`rustblade migrate` wrote through symbolic links** at a target path: with `--force`, and for a dangling link always. Found in the security review. Test: `migrate_never_writes_through_a_symbolic_link` (Unix).
+3. **Two advisories in the lockfile** (`time`, `ctutils`). Found by cargo-deny, fixed by updating.
+4. **Benchmark data depended on serde_json features.** In a full-workspace build, Laravel Rust turns on `arbitrary_precision`, and MiniJinja then printed serde_json's private number wrapper. Caught by the equivalence test; the benchmark data is now typed structs.
+
+   Not a RustBlade bug, but a pitfall for applications that pass `serde_json::Value` to MiniJinja alongside Laravel Rust. RustBlade's own `to_value` handles `arbitrary_precision` numbers, as since M1.
+5. **Documentation claims corrected:**
+   - `rustblade check` doesn't report `RawOutput::AllowStrings`;
+   - the security test file paths were wrong;
+   - "slower in every scenario" was checked against each run's confidence intervals and re-stated from the final numbers.
+
+### Acceptance (spec M8)
+
+| Required | Result |
+|---|---|
+| Security review | Done: `docs/SECURITY.md` §13, with 3 findings fixed. |
+| Regression tests | Every bug above has one. |
+| Performance benchmarks | Criterion, against MiniJinja and rustlavel-view; reproducible instructions; only measured claims. |
+| Documentation, examples | Updated. Examples unchanged since M6 and still tested. |
+| CI, clippy, formatting | All jobs, plus dependency review, benchmark build and fuzz build. |
+| Dependency review | cargo-deny: advisories, bans, licenses and sources all ok. |
+| Crates.io packaging | `cargo package` packages and verifies all six publishable crates together. |
+| Release notes | Draft in `docs/RELEASE-NOTES.md`. |
+
+### Tests
+
+- 301 Rust tests in total, 0 failing; 5 are new:
+  - 3 benchmark equivalence tests;
+  - 2 regression tests.
+- fmt, clippy (`-D warnings`) and the docs are clean.
+
+### Owner actions before release
+
+1. Supply the private security contact for `SECURITY.md`.
+2. Enable private vulnerability reporting on GitHub, if wanted.
+3. Date the changelog.
+4. Publish in dependency order (`docs/RELEASE-NOTES.md`).
+
+---
+
 ## Milestone 7 — Migration CLI
 
 **Date:** 2026-12-03
-**Status:** Complete, pending the GitHub Actions run after push. All checks pass locally.
+**Status:** Complete. All 10 jobs passed in GitHub Actions [run 46982983139](https://github.com/Arsalan-Khan17/RustBlade/actions/runs/46982983139).
 
 **Decisions taken without the owner.** The owner asked me to continue autonomously with the recommended approach. Each decision is reversible:
 

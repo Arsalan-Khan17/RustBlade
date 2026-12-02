@@ -18,7 +18,7 @@ RustBlade is a planned Rust-native, Blade-inspired template engine. Templates us
 
 ## Status
 
-**Early development: Milestone 7 complete.** RustBlade renders `.blade.rs` templates with:
+**Early development: Milestone 8 complete; not yet released** (see [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md)). RustBlade renders `.blade.rs` templates with:
 
 - escaped and raw echoes, and comments;
 - conditionals, loops with Blade's `loop` metadata, `@class`, `@style`, `@json` and `@js`;
@@ -46,6 +46,8 @@ assert_eq!(html, "<h1>Hello, Taylor</h1>\n");
 | [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) | Blade compatibility matrix |
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model and controls |
 | [docs/MIGRATION.md](docs/MIGRATION.md) | Migrating `.blade.php` views with the `rustblade` command |
+| [benchmarks/README.md](benchmarks/README.md) | Measured comparison with MiniJinja and rustlavel-view |
+| [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md) | Draft 0.1.0 release notes |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | Milestone log |
 
 ## Laravel Rust

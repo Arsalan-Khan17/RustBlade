@@ -6,6 +6,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Added
 
+- Milestone 8, quality:
+  - Criterion benchmarks against MiniJinja 2.24.0 and rustlavel-view 0.9.1, with tests proving the engines render equivalent pages (`benchmarks/`);
+  - six cargo-fuzz targets (`fuzz/`);
+  - dependency review with cargo-deny in CI;
+  - a security review (`docs/SECURITY.md` §13) and a root `SECURITY.md`;
+  - draft release notes (`docs/RELEASE-NOTES.md`).
 - Milestone 7, the migration tool: the `rustblade-cli` crate and its `rustblade` command.
   - `report`: what in a `.blade.php` directory converts automatically, and what needs manual work, with reasons and locations; possible custom directives, raw output, missing views and probable class components.
   - `migrate` (`--dry-run`, `--force`): writes `.blade.rs` beside each original, translating a documented PHP subset and keeping everything else verbatim behind `RUSTBLADE-TODO` comments.
@@ -57,5 +63,15 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Milestone 0 research, architecture, syntax, compatibility and security documents.
 
 ### Fixed
+
+- `rustblade migrate` wrote through a symbolic link at a target path (with `--force`, or always for a dangling link), which could overwrite a file outside the view directory. It now skips anything that isn't a regular file.
+- `rustblade migrate` could loop forever on a component tag containing a vertical tab (found by fuzzing).
+- Updated `time` to 0.3.47 (RUSTSEC-2026-0009) and `ctutils` to 0.4.4 (RUSTSEC-2026-0385) in the lockfile; both come in through actix-web and Laravel Rust.
+
+### Changed
+
+- Rendering `@foreach` no longer allocates the `loop` variable's field names on every iteration: 16% faster on the 1,000-row loop benchmark.
+
+### Fixed (earlier milestones)
 
 - The parser's directive dispatch grew in Milestone 5 enough that nesting at the limit overflowed a 1 MiB stack in some builds. It is now a thin dispatcher, measured at 751 KiB (debug) at the limit.

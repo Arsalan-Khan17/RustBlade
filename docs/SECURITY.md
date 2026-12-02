@@ -1,6 +1,6 @@
 # RustBlade Security Model
 
-**Status:** Milestone 0 design. Each control below names the milestone that implements it and the tests that will prove it. A control counts as in place only when its tests pass.
+**Status:** Reviewed in Milestone 8 (2026-12-03); §13 records the review. Each control below names the milestone that implemented it and the tests that prove it. A control counts as in place only when its tests pass.
 
 ## 1. Threat model
 
@@ -17,7 +17,7 @@
 - Trusted HTML (`Value::Html`) is never escaped twice.
 - Plain-text renders (Laravel Rust `is_plain_text()`) disable escaping. The flag is per render, never global or cached.
 
-**Tests (M1, `tests/security/xss.rs`).** Each payload is checked in element content and in a double-quoted and a single-quoted attribute. The output must contain no executable markup: no `<script`, no `onerror=` outside a quoted value, and no breakout from the quote.
+**Tests (M1, `crates/rustblade/tests/security.rs`).** Each payload is checked in element content and in a double-quoted and a single-quoted attribute. The output must contain no executable markup: no `<script`, no `onerror=` outside a quoted value, and no breakout from the quote.
 
 ```text
 <script>alert(1)</script>
@@ -45,7 +45,7 @@ HTML escaping is **not** sufficient in these contexts, and RustBlade does not cl
 - `{!! x !!}` renders only `Value::Html` (D-1). A plain string is a located render error.
 - `Value::Html` can only be created by `Html::trusted(..)` in Rust, by Laravel Rust `with_html` markup, by slots and attribute bags, or by helpers whose signature returns HTML.
 - **Ordinary strings are never treated as trusted.** Laravel Rust's `Html` placed inside ordinary view data serialises as a string and is escaped. This matches the framework's documented behaviour.
-- The opt-out (`RawOutput::AllowStrings`) is per engine, named as dangerous, and reported by `rustblade check`.
+- The opt-out (`RawOutput::AllowStrings`) is per engine and named as dangerous. It is set in Rust code, so `rustblade check`, which reads templates, can't see it; review `Builder::raw_output` calls in code review. (Corrected in M8: this line used to say `check` reports it.)
 
 ## 5. No code execution, reflection, or ambient access (M2)
 
@@ -56,7 +56,7 @@ HTML escaping is **not** sufficient in these contexts, and RustBlade does not cl
 
 ## 6. Resource limits (M2–M3)
 
-| Limit | Default (proposed; revisited in M8) | Failure |
+| Limit | Default (kept after the M8 review) | Failure |
 |---|---|---|
 | Parser block nesting | **32** (measured, see below) | parse error |
 | Expression nesting | **32** (measured, see below) | parse error |
@@ -95,7 +95,7 @@ The parser limits are 32 and 32, so the worst parse fits in a 1 MiB stack in a d
 - Resolved paths are canonicalised and must remain inside their root (rejects symlink escapes; stricter than Laravel Rust).
 - Only `.blade.rs` files load.
 
-**Tests (M1, `tests/security/paths.rs`):** `../secret`, `..\\secret`, `/etc/passwd`, `C:\\Windows\\win.ini`, `C:secret`, `users..index`, `.hidden`, `users.`, `users//index.blade.rs`, `users/./index.blade.rs`, an unknown namespace, a symlink pointing outside the root (Unix CI only), and NUL bytes.
+**Tests (M1, `crates/rustblade/tests/security.rs`):** `../secret`, `..\\secret`, `/etc/passwd`, `C:\\Windows\\win.ini`, `C:secret`, `users..index`, `.hidden`, `users.`, `users//index.blade.rs`, `users/./index.blade.rs`, an unknown namespace, a symlink pointing outside the root (Unix CI only), and NUL bytes.
 
 ## 8. Recursion (M3)
 
@@ -118,8 +118,34 @@ The parser limits are 32 and 32, so the worst parse fits in a 1 MiB stack in a d
   - The unquoted-attribute limitation (§3) has its own page, which asserts that the injection **does** work, so the documented warning stays true.
   - Result on 2026-12-03, after Milestone 4: 366 of 366 passed (122 checks × 3 browsers).
 - **Property tests (in place since M1):** the lexer and parser never panic on arbitrary input or on random sequences of delimiters, and escaped output of arbitrary strings contains no `<`, `>`, `"` or `'`. They found one real bug, a panic on multi-byte characters, now fixed with a regression test.
-- **Planned (M8):** `cargo-fuzz` targets for `parse`, `render_source` with fixed data, and `ViewName::parse`.
+- **Fuzzing (M8):** six `cargo-fuzz` targets in `fuzz/` (`parse`, `expression`, `render`, `escape`, `view_name`, `migrate`); see `fuzz/README.md`. The runs and their results are recorded in the Milestone 8 entry of `docs/PROGRESS.md`.
 
-## 11. Reporting vulnerabilities
+## 11. Migration tool (M7, M8)
 
-A root `SECURITY.md` with a private disclosure contact will be added before the first public release (M8). The project owner must supply the contact address.
+- `rustblade-cli` never executes PHP: it scans Blade text and translates a fixed expression subset.
+- It never modifies `.blade.php` files. It writes only `<name>.blade.rs` beside each one, and only inside the directory it was given. It doesn't follow symbolic links to directories, and skips symbolically linked source files.
+- It never writes through a symbolic link, or anything else that isn't a regular file, at a target path, even with `--force` (fixed in M8; regression test `migrate_never_writes_through_a_symbolic_link`). New files are created with `create_new`. Overwriting with `--force` checks the path and then writes it, so a link swapped in between could still be followed. The tool is meant for a developer's own checkout, not for directories that other users can write to.
+
+## 12. Dependency review (M8)
+
+`cargo deny check` runs in CI with `deny.toml`. It checks RustSec advisories and yanked crates, and allows only the reviewed licenses and crates.io as a source. Duplicate versions are reported, not denied.
+
+## 13. Milestone 8 review
+
+Each area of this document was checked against the code, not against the earlier text.
+
+| Area | Result |
+|---|---|
+| Escaping (§2) | `escape_html` escapes the five characters as documented. Covered by the browser tests, the property tests and the new `escape` fuzz target. |
+| Raw output (§4) | As documented. One doc claim was wrong (that `check` reports `AllowStrings`), and is corrected. |
+| No code execution (§5) | No change since M5; the expression language and helper namespace were re-read. |
+| Limits (§6) | Unchanged and still enforced by the 1 MiB-stack tests. The `render` fuzz target runs with lowered output and loop limits. |
+| Paths (§7) | As documented. The test file references were wrong and are corrected. The new `view_name` fuzz target checks the invariant. |
+| Error pages | `Error::to_html_page` escapes the message and the source excerpt, and shows details only when the caller asks. |
+| Migration tool (§11) | **Finding:** with `--force`, a symbolic link at the target path was written through, and so was a dangling link even without `--force`. **Fixed**, with a regression test. |
+| Dependencies (§12) | `cargo deny` was added. Its first run found two advisories in the lockfile, both in crates that come in through actix-web and Laravel Rust: `time` 0.3.45 (RUSTSEC-2026-0009, stack exhaustion when parsing RFC 2822) and `ctutils` 0.4.2 (RUSTSEC-2026-0385, non-constant-time comparisons). **Fixed** by updating to `time` 0.3.47 and `ctutils` 0.4.4. `rustblade-actix` still builds on Rust 1.89. |
+| Fuzzing (§10) | 120 s per target. The `migrate` target found a **hang**: a vertical tab in an `<x-…>` tag was a separator to one check and not to the other, so the tag-rewriting loop never advanced. This is a denial of service only for someone running `rustblade migrate` on a hostile file. **Fixed**, with the input as a regression test (`tags_with_unusual_whitespace_terminate`). The other five targets found nothing. |
+
+## 14. Reporting vulnerabilities
+
+See the root `SECURITY.md`. The private reporting channel is **pending**: the project owner must supply it before the first release.

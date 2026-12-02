@@ -29,7 +29,14 @@ cargo doc --workspace --no-deps
 
 Changes to escaping or output contexts must also pass the browser tests; see `tests/browser/README.md`. Snapshot changes are reviewed with `cargo insta review`.
 
-The minimum supported Rust version is 1.85 for `rustblade-core` and `rustblade`.
+Changes to the parser, the renderer or the migration tool should also get a short fuzzing run; see `fuzz/README.md`. Changes that may affect performance can be measured with `cargo bench -p rustblade-benchmarks`; see `benchmarks/README.md`. Never state a performance claim that isn't backed by a measurement recorded there.
+
+Dependency changes must pass `cargo deny check` (advisories, licenses and sources; `deny.toml`).
+
+Minimum supported Rust versions:
+- 1.85 for `rustblade-core`, `rustblade`, `rustblade-axum` and `rustblade-cli`;
+- 1.89 for `rustblade-actix`;
+- 1.99 for `rustblade-laravel`.
 
 ### Building in Docker
 
