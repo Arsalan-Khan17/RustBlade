@@ -102,3 +102,31 @@ jobs:
       # Libraries only: dev-dependencies (proptest) need a newer toolchain.
       - run: cargo check -p rustblade-core -p rustblade -p rustblade-axum --lib
       - run: cargo check -p rustblade-cli --lib --bins
+
+  dependencies:
+    name: Dependency review (cargo-deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories bans licenses sources
+
+  benchmarks:
+    name: Benchmarks compile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo bench -p rustblade-benchmarks --no-run
+
+  fuzz:
+    name: Fuzz targets build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - run: cargo install cargo-fuzz --locked
+      - run: cargo fuzz build -O
+        working-directory: fuzz

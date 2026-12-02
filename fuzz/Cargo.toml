@@ -1,0 +1,61 @@
+[package]
+name = "rustblade-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+rustblade-core = { path = "../crates/rustblade-core" }
+rustblade = { path = "../crates/rustblade" }
+rustblade-cli = { path = "../crates/rustblade-cli" }
+
+# Not part of the main workspace: cargo-fuzz needs a nightly toolchain and sanitizer flags.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "parse"
+path = "fuzz_targets/parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "expression"
+path = "fuzz_targets/expression.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "render"
+path = "fuzz_targets/render.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "escape"
+path = "fuzz_targets/escape.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "migrate"
+path = "fuzz_targets/migrate.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "view_name"
+path = "fuzz_targets/view_name.rs"
+test = false
+doc = false
+bench = false
