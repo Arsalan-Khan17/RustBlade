@@ -1,0 +1,18 @@
+[package]
+name = "rustblade-example-basic"
+description = "A small multi-page site rendered with RustBlade: layouts, partials and stacks"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+rustblade = { path = "../../crates/rustblade" }
+serde = { workspace = true, features = ["derive"] }
+
+[dev-dependencies]
+insta.workspace = true
+
+[lints]
+workspace = true

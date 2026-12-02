@@ -1,0 +1,53 @@
+---
+source: examples/basic/tests/pages.rs
+expression: render(page.view)
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Home · RustBlade Example</title>
+    <link rel="stylesheet" href="/css/card.css">
+
+</head>
+<body>
+    <nav>
+    <a href="/" class="active">Home</a>
+    <a href="/members" class="">Members</a>
+    <a href="/admin" class="">Admin</a>
+    <a href="/login">Sign in</a>
+</nav>
+
+    
+    <main>
+        <h1>Welcome, guest</h1>
+<p>Featured member:</p>
+<article class="card">
+    <h2>Ada &lt;Lovelace&gt;</h2>
+    <p>Wrote the first program.</p>
+    <ul class="thread">
+        
+<li>Welcome!
+<ul>
+
+<li>Thanks!
+<ul>
+
+<li>You&#39;re welcome.
+</li>
+
+</ul>
+</li>
+
+</ul>
+</li>
+
+    </ul>
+</article>
+
+
+    </main>
+    <footer>&copy; 2026 RustBlade Example</footer>
+    
+</body>
+</html>

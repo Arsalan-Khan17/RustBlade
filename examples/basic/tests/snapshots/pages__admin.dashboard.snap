@@ -1,0 +1,43 @@
+---
+source: examples/basic/tests/pages.rs
+expression: render(page.view)
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Admin · Dashboard · RustBlade Example</title>
+    
+</head>
+<body>
+    <nav>
+    <a href="/" class="">Home</a>
+    <a href="/members" class="">Members</a>
+    <a href="/admin" class="active">Admin</a>
+    <span class="who">Signed in as Ada</span>
+</nav>
+
+    
+    <main>
+        <div class="admin">
+    <aside><ul class="menu"><li><a href="/admin">Dashboard</a></li></ul>
+</aside>
+    <section>
+        <h1>Dashboard</h1>
+<ul class="stats">
+    <li class="stat">members: 2</li>
+    <li class="stat">replies: 3</li>
+    <li class="stat stat--zero">reports: 0</li>
+</ul>
+
+    </section>
+</div>
+
+    </main>
+        <footer>&copy; 2026 RustBlade Example</footer>
+
+    <p class="admin-note">You are in the admin area.</p>
+    <script>window.stats = {"members":2,"replies":3,"reports":0};</script>
+
+</body>
+</html>
