@@ -1,0 +1,12 @@
+{
+  "name": "rustblade-browser-tests",
+  "private": true,
+  "type": "module",
+  "description": "Checks in real browsers that RustBlade's escaped output can't execute.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}

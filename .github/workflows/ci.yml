@@ -52,6 +52,28 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo doc --workspace --no-deps
 
+  browser:
+    name: Browser security tests (Playwright)
+    runs-on: ubuntu-latest
+    env:
+      RUSTBLADE_BROWSER_PAGES: ${{ github.workspace }}/target/browser-pages
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p rustblade --test browser_pages
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/browser/package-lock.json
+      - working-directory: tests/browser
+        run: npm ci
+      - working-directory: tests/browser
+        run: npx playwright install --with-deps chromium firefox webkit
+      - working-directory: tests/browser
+        run: npx playwright test
+
   msrv:
     name: MSRV (1.85)
     runs-on: ubuntu-latest
