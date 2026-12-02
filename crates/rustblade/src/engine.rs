@@ -1,5 +1,6 @@
 //! The [`RustBlade`] engine and its [`Builder`].
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -7,6 +8,7 @@ use rustblade_core::{Map, Value};
 use serde::Serialize;
 
 use crate::cache::{Cache, DEFAULT_CACHE_CAPACITY};
+use crate::components::Component;
 use crate::context::to_value;
 use crate::error::{Error, ErrorKind};
 use crate::helpers::{Helpers, is_helper_name};
@@ -79,6 +81,8 @@ pub struct RustBlade {
     pub(crate) options: Options,
     pub(crate) helpers: Helpers,
     cache: Cache,
+    pub(crate) shared: Arc<Map>,
+    pub(crate) components: HashMap<String, Arc<dyn Component>>,
 }
 
 impl RustBlade {
@@ -107,7 +111,7 @@ impl RustBlade {
         })?;
         let template = self.compiled(&view)?;
         let context = context_map(context)?;
-        render(self, template, &context)
+        render(self, template, context)
     }
 
     /// Renders a template given as source text. Errors name the template `<inline>`.
@@ -122,7 +126,7 @@ impl RustBlade {
     ) -> Result<String, Error> {
         let template = Compiled::parse("<inline>".to_owned(), None, source.to_owned())?;
         let context = context_map(context)?;
-        render(self, Arc::new(template), &context)
+        render(self, Arc::new(template), context)
     }
 
     /// Empties the parsed-template cache, so every template is read again on next use.
@@ -147,6 +151,8 @@ impl std::fmt::Debug for RustBlade {
         f.debug_struct("RustBlade")
             .field("options", &self.options)
             .field("helpers", &self.helpers)
+            .field("shared", &self.shared.keys().collect::<Vec<_>>())
+            .field("components", &self.components.keys().collect::<Vec<_>>())
             .finish_non_exhaustive()
     }
 }
@@ -188,6 +194,8 @@ pub struct Builder {
     reload: bool,
     cache_capacity: Option<usize>,
     helpers: Helpers,
+    shared: Map,
+    components: HashMap<String, Arc<dyn Component>>,
 }
 
 impl Builder {
@@ -282,6 +290,32 @@ impl Builder {
         self
     }
 
+    /// Shares a value with every template the engine renders, including components, under
+    /// `name`. A template's own data replaces a shared value with the same name.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the value can't be serialized, such as a map whose keys aren't strings.
+    #[must_use]
+    #[track_caller]
+    pub fn share<T: Serialize + ?Sized>(mut self, name: &str, value: &T) -> Self {
+        match to_value(value) {
+            Ok(value) => {
+                self.shared.insert(Arc::from(name), value);
+            }
+            Err(error) => panic!("the shared value `{name}` can't be serialized: {error}"),
+        }
+        self
+    }
+
+    /// Registers a Rust-backed component, used as `<x-name>`. It takes precedence over an
+    /// anonymous component file with the same name.
+    #[must_use]
+    pub fn component(mut self, name: &str, component: impl Component) -> Self {
+        self.components.insert(name.to_owned(), Arc::new(component));
+        self
+    }
+
     /// Registers a helper that templates call as `name(arguments)`, replacing any helper with
     /// that name, including the built-in `json`, `length`, `lower` and `upper`.
     ///
@@ -341,6 +375,8 @@ impl Builder {
             },
             helpers: self.helpers,
             cache: Cache::new(self.cache_capacity.unwrap_or(DEFAULT_CACHE_CAPACITY)),
+            shared: Arc::new(self.shared),
+            components: self.components,
         }
     }
 }

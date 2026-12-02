@@ -54,6 +54,14 @@ impl Context {
         self.values.get(name)
     }
 
+    /// The values as a map, or the first serialization error.
+    pub(crate) fn into_map(self) -> Result<Map, String> {
+        match self.error {
+            Some(error) => Err(error),
+            None => Ok(self.values),
+        }
+    }
+
     /// Whether the context has no values.
     #[must_use]
     pub fn is_empty(&self) -> bool {

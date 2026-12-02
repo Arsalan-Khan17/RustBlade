@@ -7,7 +7,7 @@
 
 use std::path::PathBuf;
 
-use rustblade::{RustBlade, context};
+use rustblade::{MemoryLoader, RustBlade, context};
 use serde::Serialize;
 
 /// Every payload tries to set `window.__pwned`. Escaping must stop all of them.
@@ -95,6 +95,17 @@ const CONTEXTS: &[(&str, &str, &str)] = &[
         r#"<div id="out" data-value='@json(payload)'></div>"#,
         "json-attribute",
     ),
+    // Component attribute bags: the value printed by `<div id="out" {{ attributes }}>`.
+    (
+        "component-bound-attribute",
+        r#"<x-box :title="payload" />"#,
+        "attribute",
+    ),
+    (
+        "component-literal-attribute",
+        r#"<x-box title="{{ payload }}" />"#,
+        "attribute",
+    ),
 ];
 
 const PAGE: &str = r#"<!DOCTYPE html>
@@ -117,7 +128,11 @@ struct Page {
 
 #[test]
 fn render_browser_pages() {
-    let engine = RustBlade::builder().build();
+    let engine = RustBlade::builder()
+        .loader(
+            MemoryLoader::new().with("components.box", r#"<div id="out" {{ attributes }}></div>"#),
+        )
+        .build();
     let directory = std::env::var_os("RUSTBLADE_BROWSER_PAGES").map(PathBuf::from);
     if let Some(directory) = &directory {
         std::fs::create_dir_all(directory).unwrap();

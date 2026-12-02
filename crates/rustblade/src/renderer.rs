@@ -8,12 +8,15 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use rustblade_core::ast::{AttributeKind, IncludeKind, Node, SectionBody, Test};
+use rustblade_core::ast::{
+    Attr, AttributeKind, ComponentName, IncludeKind, Interp, Node, SectionBody, Test,
+};
+use rustblade_core::component::{AttributeBag, Slot, camel};
 use rustblade_core::diagnostics::{Diagnostic, Span, locate};
 use rustblade_core::evaluator::{Env, Scope, evaluate, evaluate_lenient};
 use rustblade_core::expression::{Expr, ForeachHead};
 use rustblade_core::json::{to_js, to_json};
-use rustblade_core::{Map, Value, escape_html_into};
+use rustblade_core::{Html, Map, Value, escape_html_into};
 
 use crate::engine::{Escape, RawOutput, RustBlade};
 use crate::error::{Error, ErrorKind};
@@ -70,15 +73,19 @@ impl Compiled {
 pub(crate) fn render(
     engine: &RustBlade,
     template: Arc<Compiled>,
-    context: &Map,
+    context: Map,
 ) -> Result<String, Error> {
     let mut renderer = Renderer {
         engine,
         template: Arc::clone(&template),
         scopes: Scopes {
-            globals: context,
+            data: Arc::new(context),
+            shared: Arc::clone(&engine.shared),
             bindings: Vec::new(),
         },
+        slot_collectors: Vec::new(),
+        ancestors: Vec::new(),
+        component: None,
         loops: Vec::new(),
         iterations: 0,
         depth: 0,
@@ -177,20 +184,23 @@ struct StackContent {
     prepends: Vec<Vec<Piece>>,
 }
 
-/// Variables: loop and include bindings, innermost last, over the template's context.
-struct Scopes<'a> {
-    globals: &'a Map,
+/// Variables: loop and include bindings (innermost last), over the view's data (the render's
+/// context, or a component's props, attributes and slots), over data shared engine-wide.
+struct Scopes {
+    data: Arc<Map>,
+    shared: Arc<Map>,
     bindings: Vec<(Arc<str>, Value)>,
 }
 
-impl Scope for Scopes<'_> {
+impl Scope for Scopes {
     fn lookup(&self, name: &str) -> Option<&Value> {
         self.bindings
             .iter()
             .rev()
             .find(|(bound, _)| &**bound == name)
             .map(|(_, value)| value)
-            .or_else(|| self.globals.get(name))
+            .or_else(|| self.data.get(name))
+            .or_else(|| self.shared.get(name))
     }
 }
 
@@ -198,7 +208,13 @@ struct Renderer<'a> {
     engine: &'a RustBlade,
     /// The template whose nodes are rendering, for source text and error locations.
     template: Arc<Compiled>,
-    scopes: Scopes<'a>,
+    scopes: Scopes,
+    /// The named slots of the components whose content is rendering, innermost last.
+    slot_collectors: Vec<Vec<(String, Slot)>>,
+    /// The attributes passed to the components that have started, nearest last, for `@aware`.
+    ancestors: Vec<Arc<Map>>,
+    /// The component whose view is rendering, if any.
+    component: Option<String>,
     /// The `loop` values of the enclosing loops, innermost last.
     loops: Vec<Value>,
     iterations: u64,
@@ -240,6 +256,17 @@ fn loop_value(index: usize, count: usize, depth: usize, parent: Value) -> Value 
     map.insert("depth".into(), int(depth));
     map.insert("parent".into(), parent);
     Value::from(map)
+}
+
+/// The text of `pieces`, without markers: a slot is plain markup.
+fn text_of(pieces: &[Piece]) -> String {
+    pieces
+        .iter()
+        .filter_map(|piece| match piece {
+            Piece::Text(text) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Replaces each `@parent` marker in `child` with `parent`.
@@ -568,6 +595,32 @@ impl Renderer<'_> {
                 let name = self.string(name, "a stack name")?;
                 self.out.piece(Piece::Stack(Arc::from(name)));
             }
+            Node::Component {
+                name,
+                attrs,
+                body,
+                span,
+            } => self.component(name, attrs, body.as_deref(), *span)?,
+            Node::Slot {
+                name, attrs, body, ..
+            } => {
+                let attributes = self.attribute_bag(attrs)?;
+                self.out.begin();
+                let flow = self.nodes(body);
+                let pieces = self.out.end();
+                flow?;
+                let slot = Slot::new(Html::trusted(text_of(&pieces).trim()), attributes);
+                match self.slot_collectors.last_mut() {
+                    Some(slots) => slots.push((name.clone(), slot)),
+                    None => unreachable!("the parser only allows slots inside components"),
+                }
+            }
+            Node::Props {
+                required,
+                defaults,
+                span,
+            } => self.props(required, defaults, *span)?,
+            Node::Aware { entries, span } => self.aware(entries, *span)?,
             Node::Once { body, span } => {
                 let key = format!("at:{}:{}", self.template.name, span.start);
                 if self.once.insert(key) {
@@ -727,6 +780,299 @@ impl Renderer<'_> {
         result.map_err(|error| error.with_note(format!("included from {caller}")))
     }
 
+    /// The text of a literal attribute value: text and `{{ }}` echoes, unescaped here because
+    /// the attribute bag escapes when it prints.
+    fn interpolate(&self, parts: &[Interp]) -> Result<String, Error> {
+        let mut value = String::new();
+        for part in parts {
+            match part {
+                Interp::Text(span) => value.push_str(&self.template.source[span.start..span.end]),
+                Interp::Echo(expr) => match self.eval(expr)? {
+                    Value::Null => {}
+                    Value::Str(text) => value.push_str(&text),
+                    Value::Html(html) => value.push_str(html.as_str()),
+                    Value::Slot(slot) => value.push_str(slot.html().as_str()),
+                    Value::Int(number) => value.push_str(&number.to_string()),
+                    Value::Float(number) => value.push_str(&number.to_string()),
+                    Value::Bool(flag) => value.push_str(if flag { "true" } else { "false" }),
+                    other => {
+                        return Err(self.error(
+                            format!(
+                                "can't print `{expr}` in an attribute, which is {}",
+                                article(other.type_name())
+                            ),
+                            expr.span(),
+                        ));
+                    }
+                },
+            }
+        }
+        Ok(value)
+    }
+
+    /// Evaluates a tag's attributes, in the caller's scope.
+    fn attribute_bag(&self, attrs: &[Attr]) -> Result<AttributeBag, Error> {
+        let mut bag = AttributeBag::new();
+        for attr in attrs {
+            match attr {
+                Attr::Literal { name, value, .. } => {
+                    let value = match value {
+                        None => Value::Bool(true),
+                        Some(parts) => Value::from(self.interpolate(parts)?),
+                    };
+                    bag.insert(name.clone(), value);
+                }
+                Attr::Bound { name, expr, .. } => bag.insert(name.clone(), self.eval(expr)?),
+                Attr::Forward { expr, span } => match self.eval(expr)? {
+                    Value::Attributes(forwarded) => {
+                        for (name, value) in forwarded.iter() {
+                            bag.insert(name, value.clone());
+                        }
+                    }
+                    other => {
+                        return Err(self.error(
+                            format!(
+                                "only an attribute bag can be forwarded into a tag, but `{expr}` is {}",
+                                article(other.type_name())
+                            ),
+                            *span,
+                        ));
+                    }
+                },
+            }
+        }
+        Ok(bag)
+    }
+
+    /// Finds an anonymous component's view: `components/name.blade.rs`, then
+    /// `components/name/index.blade.rs`, then `components/name/name.blade.rs`.
+    fn component_view(&self, name: &str, span: Span) -> Result<Arc<Compiled>, Error> {
+        let (namespace, rest) = match name.split_once("::") {
+            Some((namespace, rest)) => (format!("{namespace}::"), rest),
+            None => (String::new(), name),
+        };
+        let base = format!("{namespace}components.{rest}");
+        let last = rest.rsplit('.').next().unwrap_or(rest);
+        let candidates = [
+            base.clone(),
+            format!("{base}.index"),
+            format!("{base}.{last}"),
+        ];
+        for candidate in &candidates {
+            let view = ViewName::parse(candidate).map_err(|error| {
+                self.error(format!("`<x-{name}>`: {error}"), span)
+                    .with_kind(ErrorKind::InvalidName)
+            })?;
+            match self.load(&view, span) {
+                Ok(template) => return Ok(template),
+                // `load` loads only this view, so `NotFound` means: try the next candidate.
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Err(self
+            .error(
+                format!(
+                    "unknown component `<x-{name}>`: no Rust component has that name, and none of these views exist: {}",
+                    candidates.join(", ")
+                ),
+                span,
+            )
+            .with_kind(ErrorKind::NotFound))
+    }
+
+    fn component(
+        &mut self,
+        name: &ComponentName,
+        attrs: &[Attr],
+        body: Option<&[Node]>,
+        span: Span,
+    ) -> Result<(), Error> {
+        let name = match name {
+            ComponentName::Static(name) => name.clone(),
+            ComponentName::Dynamic(expr) => self.string(expr, "a component name")?,
+        };
+        let bag = self.attribute_bag(attrs)?;
+
+        // Like Blade's component stack: the attributes passed to this component are visible to
+        // `@aware` in components nested in its content and in its view, from the moment the
+        // component starts.
+        let passed: Map = bag
+            .iter()
+            .map(|(attribute, value)| (Arc::from(camel(attribute)), value.clone()))
+            .collect();
+        self.ancestors.push(Arc::new(passed));
+        let result = self.component_body(&name, bag, body, span);
+        self.ancestors.pop();
+        result
+    }
+
+    fn component_body(
+        &mut self,
+        name: &str,
+        mut bag: AttributeBag,
+        body: Option<&[Node]>,
+        span: Span,
+    ) -> Result<(), Error> {
+        // The content renders first, in the caller's scope: the default slot, and named slots
+        // collected from `<x-slot>` nodes. Like Blade, slot content is trimmed.
+        let (default, named) = match body {
+            None => (Slot::default(), Vec::new()),
+            Some(body) => {
+                self.slot_collectors.push(Vec::new());
+                self.out.begin();
+                let flow = self.nodes(body);
+                let pieces = self.out.end();
+                let named = self.slot_collectors.pop().unwrap_or_default();
+                flow?;
+                (
+                    Slot::new(Html::trusted(text_of(&pieces).trim()), AttributeBag::new()),
+                    named,
+                )
+            }
+        };
+
+        let rust = self.engine.components.get(name).cloned();
+        let template = match &rust {
+            Some(component) => {
+                let view = ViewName::parse(component.view()).map_err(|error| {
+                    self.error(format!("`<x-{name}>`: {error}"), span)
+                        .with_kind(ErrorKind::InvalidName)
+                })?;
+                self.load(&view, span)?
+            }
+            None => self.component_view(name, span)?,
+        };
+        if let Some((_, extends)) = template.extends() {
+            return Err(template.error(Diagnostic::render(
+                format!(
+                    "the component view `{}` extends a layout, which components can't",
+                    template.name
+                ),
+                extends,
+            )));
+        }
+
+        // The view's variables: every attribute under its camelCase name, then the
+        // component's own data, the attribute bag and the slots.
+        let mut data = Map::new();
+        for (attribute, value) in bag.iter() {
+            data.insert(Arc::from(camel(attribute)), value.clone());
+        }
+        if let Some(component) = &rust {
+            for prop in component.props() {
+                bag.remove_prop(prop);
+            }
+            let extra = component
+                .data(&data)
+                .and_then(crate::Context::into_map)
+                .map_err(|message| self.error(format!("`<x-{name}>`: {message}"), span))?;
+            data.extend(extra);
+        }
+        data.insert(Arc::from("attributes"), Value::Attributes(Arc::new(bag)));
+        data.insert(Arc::from("slot"), Value::Slot(Arc::new(default)));
+        for (slot_name, slot) in named {
+            data.insert(Arc::from(slot_name.as_str()), Value::Slot(Arc::new(slot)));
+        }
+
+        // Render the view in an isolated scope: it sees its own data and shared data only.
+        let caller = format!("{}:{}", self.template.name, self.template.line(span));
+        let scopes = Scopes {
+            data: Arc::new(data),
+            shared: Arc::clone(&self.scopes.shared),
+            bindings: Vec::new(),
+        };
+        let outer_scopes = std::mem::replace(&mut self.scopes, scopes);
+        let outer_component = self.component.replace(name.to_owned());
+        let outer_loops = std::mem::take(&mut self.loops);
+
+        let result = self.view(template);
+
+        self.loops = outer_loops;
+        self.component = outer_component;
+        self.scopes = outer_scopes;
+        result.map_err(|error| error.with_note(format!("in `<x-{name}>` at {caller}")))
+    }
+
+    fn bag(&self) -> AttributeBag {
+        match self.scopes.data.get("attributes") {
+            Some(Value::Attributes(bag)) => (**bag).clone(),
+            _ => AttributeBag::new(),
+        }
+    }
+
+    fn component_name(&self, directive: &str, span: Span) -> Result<String, Error> {
+        self.component.clone().ok_or_else(|| {
+            self.error(
+                format!("`@{directive}` can only be used in a component's view"),
+                span,
+            )
+        })
+    }
+
+    /// `@props`: declared props leave the attribute bag; missing ones take their defaults.
+    fn props(
+        &mut self,
+        required: &[String],
+        defaults: &[(String, Expr)],
+        span: Span,
+    ) -> Result<(), Error> {
+        let component = self.component_name("props", span)?;
+        let mut bag = self.bag();
+        for prop in required {
+            if bag.remove_prop(prop).is_none() {
+                return Err(self.error(
+                    format!("`<x-{component}>` requires the prop `{prop}`, which wasn't passed"),
+                    span,
+                ));
+            }
+        }
+        let mut set = Vec::new();
+        for (prop, default) in defaults {
+            if bag.remove_prop(prop).is_none() {
+                set.push((prop.clone(), self.eval(default)?));
+            }
+        }
+        let data = Arc::make_mut(&mut self.scopes.data);
+        for (prop, value) in set {
+            data.insert(Arc::from(prop.as_str()), value);
+        }
+        data.insert(Arc::from("attributes"), Value::Attributes(Arc::new(bag)));
+        Ok(())
+    }
+
+    /// `@aware`: a prop passed to this component wins; otherwise the nearest enclosing
+    /// component's value; otherwise the default.
+    fn aware(&mut self, entries: &[(String, Option<Expr>)], span: Span) -> Result<(), Error> {
+        self.component_name("aware", span)?;
+        let mut bag = self.bag();
+        let mut set = Vec::new();
+        for (prop, default) in entries {
+            if bag.remove_prop(prop).is_some() {
+                continue;
+            }
+            // The innermost entry is this component's own; look in its parents.
+            let inherited = self
+                .ancestors
+                .iter()
+                .rev()
+                .skip(1)
+                .find_map(|data| data.get(prop.as_str()).cloned());
+            let value = match (inherited, default) {
+                (Some(value), _) => value,
+                (None, Some(default)) => self.eval(default)?,
+                (None, None) => Value::Null,
+            };
+            set.push((prop.clone(), value));
+        }
+        let data = Arc::make_mut(&mut self.scopes.data);
+        for (prop, value) in set {
+            data.insert(Arc::from(prop.as_str()), value);
+        }
+        data.insert(Arc::from("attributes"), Value::Attributes(Arc::new(bag)));
+        Ok(())
+    }
+
     fn foreach(
         &mut self,
         head: &ForeachHead,
@@ -857,6 +1203,13 @@ impl Renderer<'_> {
             Value::Int(value) => self.out.push_str(&value.to_string()),
             Value::Float(value) => self.out.push_str(&value.to_string()),
             Value::Html(html) => self.out.push_str(html.as_str()),
+            Value::Slot(slot) => self.out.push_str(slot.html().as_str()),
+            Value::Attributes(bag) => {
+                let html = bag.to_html().map_err(|message| {
+                    Diagnostic::render(format!("can't print `{expr}`: {message}"), span)
+                })?;
+                self.out.push_str(html.as_str());
+            }
             Value::Str(text) => {
                 if raw {
                     if self.engine.options.raw_output != RawOutput::AllowStrings {

@@ -24,6 +24,7 @@
 //! `docs/COMPATIBILITY.md`.
 
 mod cache;
+mod components;
 mod context;
 mod engine;
 mod error;
@@ -32,6 +33,7 @@ mod loader;
 mod renderer;
 
 pub use cache::DEFAULT_CACHE_CAPACITY;
+pub use components::Component;
 pub use context::{Context, SerializeError, to_value};
 pub use engine::{
     Builder, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LOOP_ITERATIONS, DEFAULT_MAX_OUTPUT_BYTES, Escape,
@@ -43,4 +45,5 @@ pub use loader::{
     DEFAULT_MAX_TEMPLATE_BYTES, EXTENSION, FileSystemLoader, InvalidName, LoadError, Loader,
     MemoryLoader, Source, Stamp, ViewName,
 };
+pub use rustblade_core::component::{AttributeBag, Slot};
 pub use rustblade_core::{Html, Map, Value, escape_html};
