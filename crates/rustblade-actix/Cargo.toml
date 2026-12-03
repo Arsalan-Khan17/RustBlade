@@ -8,6 +8,7 @@ rust-version = "1.89"
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+readme = "README.md"
 keywords = ["template", "blade", "actix", "html"]
 categories = ["template-engine", "web-programming"]
 

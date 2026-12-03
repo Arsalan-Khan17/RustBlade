@@ -17,11 +17,24 @@
 //! # Ok::<(), rustblade::Error>(())
 //! ```
 //!
-//! This release (Milestone 2) supports echoes, comments, conditionals (`@if`, `@unless`,
-//! `@isset`, `@empty`, `@switch`), loops (`@foreach`, `@forelse`) with Blade's `loop`
-//! metadata, `@class`, `@style`, the boolean attribute directives, `@json`, `@js`, `@method`,
-//! escapes and `@verbatim`, and the full expression language. See `docs/SYNTAX.md` and
-//! `docs/COMPATIBILITY.md`.
+//! Templates have Blade's directives:
+//! - conditionals and loops with `loop`;
+//! - `@class`, `@style`, `@json` and `@js`;
+//! - includes, layouts, stacks and fragments;
+//! - `<x-…>` components with props, slots and attribute bags, and Rust-backed [`Component`]s.
+//!
+//! Expressions are Rust-native, with Rust's std methods on values (`name.to_uppercase()`,
+//! `items.len()`) and `format(..)` as Rust's `format!`.
+//!
+//! The [syntax](https://github.com/Arsalan-Khan17/RustBlade/blob/main/docs/SYNTAX.md) and
+//! [Blade compatibility](https://github.com/Arsalan-Khan17/RustBlade/blob/main/docs/COMPATIBILITY.md)
+//! documents cover every construct.
+
+// The README's Rust examples are compiled (and, unless `no_run`, run) as doctests, so the
+// crates.io page can't drift from the API.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
 
 mod cache;
 mod components;

@@ -22,6 +22,12 @@
 //! With a larger state, implement `FromRef` (or `#[derive(FromRef)]`) so handlers can still take
 //! `State<Views>`.
 
+// The README's Rust examples are compiled (and, unless `no_run`, run) as doctests, so the
+// crates.io page can't drift from the API.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
+
 use std::fmt;
 use std::sync::Arc;
 

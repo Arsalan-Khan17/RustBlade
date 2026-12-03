@@ -27,6 +27,12 @@
 //! `app.url`, `app.env` and `app.debug` only. RustBlade's own `format` and `json`,
 //! and Rust std methods on values, are available too.
 
+// The README's Rust examples are compiled (and, unless `no_run`, run) as doctests, so the
+// crates.io page can't drift from the API.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
+
 mod engine;
 mod helpers;
 mod provider;

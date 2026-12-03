@@ -7,6 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+readme = "README.md"
 keywords = ["template", "blade", "axum", "html"]
 categories = ["template-engine", "web-programming"]
 
@@ -17,7 +18,7 @@ serde.workspace = true
 
 [dev-dependencies]
 axum = { version = "0.8", default-features = false, features = ["tokio", "http1", "macros"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 

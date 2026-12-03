@@ -4,6 +4,14 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- Each crate has its own README for its crates.io page, with full GitHub links. The Rust examples in them are compiled as doctests, and the `rustblade` ones run, so the pages can't drift from the API.
+
+### Fixed
+
+- The `rustblade` crate documentation (docs.rs) still described Milestone 2; it now summarises the current features.
+
 ## [0.2.0] - 2026-12-03
 
 Templates use Rust's own features, and the API is reviewed and checked in CI. See `docs/RELEASE-NOTES.md` for upgrading from 0.1.
