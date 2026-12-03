@@ -138,12 +138,12 @@ mod tests {
 
     fn sample() -> Value {
         let mut map = Map::new();
-        map.insert("name".into(), Value::from("</script><b>\"Tom\" & 'Jerry'"));
+        map.insert("name", Value::from("</script><b>\"Tom\" & 'Jerry'"));
         map.insert(
-            "n".into(),
+            "n",
             Value::from(vec![Value::Int(1), Value::Float(1.5), Value::Null]),
         );
-        map.insert("ok".into(), Value::Bool(true));
+        map.insert("ok", Value::Bool(true));
         Value::from(map)
     }
 

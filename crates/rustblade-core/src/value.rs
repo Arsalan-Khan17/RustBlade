@@ -4,7 +4,169 @@ use crate::Html;
 use crate::component::{AttributeBag, Slot};
 
 /// An insertion-ordered map of names to values.
-pub type Map = indexmap::IndexMap<Arc<str>, Value>;
+///
+/// RustBlade's own type, so the storage behind it can change without breaking callers.
+/// Iteration follows insertion order; inserting an existing key replaces its value in place.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Map(indexmap::IndexMap<Arc<str>, Value>);
+
+impl Map {
+    /// An empty map.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// An empty map with room for `capacity` entries.
+    #[must_use]
+    pub fn with_capacity(capacity: usize) -> Self {
+        Self(indexmap::IndexMap::with_capacity(capacity))
+    }
+
+    /// The number of entries.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Whether the map has no entries.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The value for `key`.
+    #[must_use]
+    pub fn get(&self, key: &str) -> Option<&Value> {
+        self.0.get(key)
+    }
+
+    /// The value for `key`, mutably.
+    pub fn get_mut(&mut self, key: &str) -> Option<&mut Value> {
+        self.0.get_mut(key)
+    }
+
+    /// Whether `key` is present.
+    #[must_use]
+    pub fn contains_key(&self, key: &str) -> bool {
+        self.0.contains_key(key)
+    }
+
+    /// Sets `key` to `value`, returning the previous value. A new key goes last; an existing
+    /// key keeps its position.
+    pub fn insert(&mut self, key: impl Into<Arc<str>>, value: Value) -> Option<Value> {
+        self.0.insert(key.into(), value)
+    }
+
+    /// Removes `key`, keeping the order of the other entries.
+    pub fn remove(&mut self, key: &str) -> Option<Value> {
+        self.0.shift_remove(key)
+    }
+
+    /// The entries, in order.
+    #[must_use]
+    pub fn iter(&self) -> MapIter<'_> {
+        MapIter(self.0.iter())
+    }
+
+    /// The entries, in order, with mutable values.
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (&Arc<str>, &mut Value)> {
+        self.0.iter_mut()
+    }
+
+    /// The keys, in order.
+    pub fn keys(&self) -> impl Iterator<Item = &Arc<str>> {
+        self.0.keys()
+    }
+
+    /// The values, in order.
+    pub fn values(&self) -> impl Iterator<Item = &Value> {
+        self.0.values()
+    }
+}
+
+/// `map["key"]`, as on a `HashMap`.
+///
+/// # Panics
+///
+/// Panics if `key` is missing.
+impl std::ops::Index<&str> for Map {
+    type Output = Value;
+
+    fn index(&self, key: &str) -> &Value {
+        self.get(key)
+            .unwrap_or_else(|| panic!("the map has no key `{key}`"))
+    }
+}
+
+impl<K: Into<Arc<str>>> Extend<(K, Value)> for Map {
+    fn extend<I: IntoIterator<Item = (K, Value)>>(&mut self, entries: I) {
+        self.0
+            .extend(entries.into_iter().map(|(key, value)| (key.into(), value)));
+    }
+}
+
+impl<K: Into<Arc<str>>> FromIterator<(K, Value)> for Map {
+    fn from_iter<I: IntoIterator<Item = (K, Value)>>(entries: I) -> Self {
+        let mut map = Self::new();
+        map.extend(entries);
+        map
+    }
+}
+
+/// The entries of a [`Map`], in order, by value.
+#[derive(Debug)]
+pub struct MapIntoIter(indexmap::map::IntoIter<Arc<str>, Value>);
+
+impl Iterator for MapIntoIter {
+    type Item = (Arc<str>, Value);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.0.next()
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.0.size_hint()
+    }
+}
+
+impl ExactSizeIterator for MapIntoIter {}
+
+/// The entries of a [`Map`], in order, by reference.
+#[derive(Debug, Clone)]
+pub struct MapIter<'a>(indexmap::map::Iter<'a, Arc<str>, Value>);
+
+impl<'a> Iterator for MapIter<'a> {
+    type Item = (&'a Arc<str>, &'a Value);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.0.next()
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.0.size_hint()
+    }
+}
+
+impl ExactSizeIterator for MapIter<'_> {}
+
+impl IntoIterator for Map {
+    type Item = (Arc<str>, Value);
+    type IntoIter = MapIntoIter;
+
+    fn into_iter(self) -> Self::IntoIter {
+        MapIntoIter(self.0.into_iter())
+    }
+}
+
+impl<'a> IntoIterator for &'a Map {
+    type Item = (&'a Arc<str>, &'a Value);
+    type IntoIter = MapIter<'a>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        MapIter(self.0.iter())
+    }
+}
 
 /// A value that templates read. Cloning is cheap: strings, lists and maps are shared.
 #[derive(Clone, Debug, Default, PartialEq)]

@@ -354,7 +354,7 @@ impl Evaluator<'_> {
                     Diagnostic::render(format!("`{object}` has no attribute `{name}`"), span),
                 ),
             },
-            (Value::Map(map), Value::Str(name)) => match map.get(&**name) {
+            (Value::Map(map), Value::Str(name)) => match map.get(name) {
                 Some(found) => Ok(found.clone()),
                 None => Self::missing(
                     lenient,
@@ -471,19 +471,19 @@ mod tests {
 
     fn scope() -> Map {
         let mut user = Map::new();
-        user.insert("name".into(), Value::from("Ada"));
-        user.insert("nickname".into(), Value::Null);
-        user.insert("active".into(), Value::Bool(true));
-        user.insert("role".into(), Value::from("admin"));
+        user.insert("name", Value::from("Ada"));
+        user.insert("nickname", Value::Null);
+        user.insert("active", Value::Bool(true));
+        user.insert("role", Value::from("admin"));
         let users = Value::from(vec![Value::from(user.clone()), Value::from("second")]);
         let mut scope = Map::new();
-        scope.insert("user".into(), Value::from(user));
-        scope.insert("users".into(), users);
-        scope.insert("count".into(), Value::from(3));
-        scope.insert("ratio".into(), Value::from(0.5));
-        scope.insert("title".into(), Value::from("héllo"));
-        scope.insert("zero".into(), Value::from("0"));
-        scope.insert("empty".into(), Value::from(""));
+        scope.insert("user", Value::from(user));
+        scope.insert("users", users);
+        scope.insert("count", Value::from(3));
+        scope.insert("ratio", Value::from(0.5));
+        scope.insert("title", Value::from("héllo"));
+        scope.insert("zero", Value::from("0"));
+        scope.insert("empty", Value::from(""));
         scope
     }
 

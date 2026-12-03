@@ -13,7 +13,7 @@ fn engine(templates: &[(&str, &str)]) -> RustBlade {
 fn map(entries: &[(&str, Value)]) -> Map {
     entries
         .iter()
-        .map(|(name, value)| ((*name).into(), value.clone()))
+        .map(|(name, value)| (*name, value.clone()))
         .collect()
 }
 

@@ -47,4 +47,4 @@ pub use loader::{
     MemoryLoader, Source, Stamp, ViewName,
 };
 pub use rustblade_core::component::{AttributeBag, Slot};
-pub use rustblade_core::{Html, Map, Value, escape_html};
+pub use rustblade_core::{Html, Map, MapIntoIter, MapIter, Value, escape_html};

@@ -245,7 +245,7 @@ enum Target {
 ///     .loader(MemoryLoader::new().with("mail", "Hi {{ name }}, {{ token() }}"))
 ///     .build();
 /// let mut data = Map::new();
-/// data.insert("name".into(), Value::from("Tom & Jerry"));
+/// data.insert("name", Value::from("Tom & Jerry"));
 /// let text = engine.render_with(
 ///     RenderRequest::view("mail")
 ///         .data(data)

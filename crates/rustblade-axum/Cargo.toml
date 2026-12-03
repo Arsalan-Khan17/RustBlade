@@ -11,7 +11,7 @@ keywords = ["template", "blade", "axum", "html"]
 categories = ["template-engine", "web-programming"]
 
 [dependencies]
-rustblade = { path = "../rustblade", version = "0.1.0" }
+rustblade = { path = "../rustblade", version = "0.2.0" }
 axum = { version = "0.8", default-features = false }
 serde.workspace = true
 

@@ -557,8 +557,8 @@ mod tests {
             other => panic!("{other:?}"),
         };
         let mut classes = Map::new();
-        classes.insert("p-4".into(), Value::Bool(true));
-        classes.insert("hidden".into(), Value::Bool(false));
+        classes.insert("p-4", Value::Bool(true));
+        classes.insert("hidden", Value::Bool(false));
         assert_eq!(
             as_html(call("class", &[Value::from(classes)])),
             r#"class="p-4 a" wire:model="name" wire:click="save" user-id="4""#

@@ -127,8 +127,8 @@ fn serde_json_arbitrary_precision_numbers_become_numbers() {
 #[test]
 fn values_round_trip_through_to_value() {
     let mut map = Map::new();
-    map.insert("a".into(), Value::from(vec![Value::Int(1), Value::Null]));
-    map.insert("b".into(), Value::Html(Html::trusted("<i>")));
+    map.insert("a", Value::from(vec![Value::Int(1), Value::Null]));
+    map.insert("b", Value::Html(Html::trusted("<i>")));
     let value = Value::from(map);
     assert_eq!(to_value(&value).unwrap(), value);
 }

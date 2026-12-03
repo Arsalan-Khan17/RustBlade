@@ -1,5 +1,8 @@
 //! The `rustblade` command-line tool, as a library so it can be tested.
 //!
+//! **The stable interface is the command** (its subcommands, flags, exit codes and `--json`
+//! output), not this library, which may change in any release (`docs/API.md`).
+//!
 //! - [`check`]: parses `.blade.rs` templates and reports errors with their locations, plus
 //!   warnings for patterns that are valid but probably wrong.
 //! - [`report`]: reads a Laravel `.blade.php` view directory and says what converts
