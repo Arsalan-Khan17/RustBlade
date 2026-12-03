@@ -38,6 +38,583 @@ let html = engine.render("welcome", &context! { user })?;
 assert_eq!(html, "<h1>Hello, Taylor</h1>\n");
 ```
 
+## Examples
+
+One example for each feature. Each shows the template, the data, and the exact output. The output blocks are not hand-written: `crates/rustblade/tests/readme.rs` renders every example in this section and fails if the README differs from the real output. Unless a file name is given, the template is a single view; files live under `resources/views`, and a view named `users.index` is `resources/views/users/index.blade.rs`. Whitespace in the outputs is exactly what the engine produces: lines holding only directives such as `@if` disappear, while other lines, including `@yield` and `@parent`, keep their indentation and line breaks, as in Blade.
+
+| Feature | Example |
+|---|---|
+| Output | [Escaped output, raw output, comments](#escaped-output-raw-output-comments) |
+| Expressions | [`??`, `?.`, indexing, built-in helpers](#expressions) · [your own helpers](#your-own-helpers) |
+| Control flow | [Conditionals and `@switch`](#conditionals-and-switch) · [Loops](#loops) |
+| Attributes | [`@class`, `@style`, `@checked`, `@disabled`](#conditional-attributes) · [`@method`](#forms) |
+| Data for JavaScript | [`@json`, `@js`](#json-and-js) · [`@@`, `@{{ }}`, `@verbatim`](#escaping-blade-syntax) |
+| Composition | [Includes](#includes) · [Layouts](#layouts) · [Stacks](#stacks) · [Fragments](#fragments) |
+| Components | [Props, attributes, slots](#components) · [`@aware`](#aware) · [Rust-backed components](#rust-backed-components) |
+| Migration | [`rustblade migrate`](#migrating-a-blade-view) |
+
+<!-- example: output -->
+### Escaped output, raw output, comments
+
+```blade
+<h1>{{ title }}</h1>
+<div>{!! body !!}</div>
+{{-- Comments are not rendered. --}}
+<p>{{ count }} items, active: {{ active }}, nothing: "{{ nothing }}"</p>
+```
+
+Data: `title => "Tom & Jerry <3"`, `body => Html::trusted("<em>Trusted</em> markup")`, `count => 3`, `active => true`, `nothing => None::<String>`.
+
+```html
+<h1>Tom &amp; Jerry &lt;3</h1>
+<div><em>Trusted</em> markup</div>
+
+<p>3 items, active: true, nothing: ""</p>
+```
+
+`{{ }}` escapes. `{!! !!}` prints only values marked as trusted in Rust with `rustblade::Html::trusted`; a plain string there is a render error, not unescaped output.
+
+<!-- example: expressions -->
+### Expressions
+
+```blade
+<p>{{ user.nickname ?? 'Guest' }}</p>
+<p>{{ user.address?.city ?? 'No city' }}</p>
+<p>{{ upper(user.name) }} wrote {{ length(user.posts) }} posts; the latest is {{ user.posts[-1] }}.</p>
+<p>{{ user.posts.length > 2 && !user.banned }}</p>
+```
+
+Data: `user => { name: "Ada", address: null, posts: ["One", "Two", "Three"], banned: false }` (no `nickname` key).
+
+```html
+<p>Guest</p>
+<p>No city</p>
+<p>ADA wrote 3 posts; the latest is Three.</p>
+<p>true</p>
+```
+
+A missing key is an error unless `??` or `?.` handles it. There is no arithmetic or string concatenation; compute such values in Rust.
+
+<!-- example: conditionals -->
+### Conditionals and `@switch`
+
+```blade
+@if(user.role == 'admin')
+    <p>Administrator</p>
+@elseif(user.active && !user.banned)
+    <p>Member</p>
+@else
+    <p>Inactive</p>
+@endif
+@unless(user.verified)
+    <p>Please verify your email.</p>
+@endunless
+@isset(user.nickname)
+    <p>Hi {{ user.nickname }}</p>
+@endisset
+@switch(user.role)
+    @case('admin')
+        <p>Can do anything</p>
+        @break
+    @case('editor')
+    @case('author')
+        <p>Can write</p>
+        @break
+    @default
+        <p>Can read</p>
+@endswitch
+```
+
+Data: `user => { role: "editor", active: true, banned: false, verified: false }`.
+
+```html
+    <p>Member</p>
+    <p>Please verify your email.</p>
+        <p>Can write</p>
+
+```
+
+Lines that hold only directives leave no blank lines behind. Adjacent `@case`s share a body; a case never falls through into the next one.
+
+<!-- example: loops -->
+### Loops
+
+```blade
+<ul>
+@foreach(users as user)
+    @continue(user.hidden)
+    <li>{{ loop.iteration }} of {{ loop.count }}: {{ user.name }}@if(loop.last) (last)@endif</li>
+@endforeach
+</ul>
+@foreach(settings as key => value)
+<p>{{ key }} = {{ value }}</p>
+@endforeach
+@forelse(posts as post)
+<p>{{ post }}</p>
+@empty
+<p>No posts yet.</p>
+@endforelse
+```
+
+Data: `users => [{ name: "Ada", hidden: false }, { name: "Bob", hidden: true }, { name: "Cy", hidden: false }]`, `settings => { theme: "dark", lang: "en" }`, `posts => []`.
+
+```html
+<ul>
+    <li>1 of 3: Ada</li>
+    <li>3 of 3: Cy (last)</li>
+</ul>
+<p>theme = dark</p>
+<p>lang = en</p>
+<p>No posts yet.</p>
+
+```
+
+`loop` has Blade's fields: `index`, `iteration`, `remaining`, `count`, `first`, `last`, `even`, `odd`, `depth` and `parent`. `@break(condition)` works like `@continue(condition)`. There is no `@for` or `@while`.
+
+<!-- example: attributes -->
+### Conditional attributes
+
+```blade
+<div @class({ 'card': true, 'active': user.active, 'disabled': !user.enabled })></div>
+<p @style({ 'color: red': has_error, 'font-weight: bold': true })></p>
+<input type="checkbox" @checked(user.subscribed)>
+<button @disabled(!user.enabled)>Save</button>
+```
+
+Data: `user => { active: true, enabled: false, subscribed: true }`, `has_error => false`.
+
+```html
+<div class="card active disabled"></div>
+<p style="font-weight: bold;"></p>
+<input type="checkbox" checked>
+<button disabled>Save</button>
+```
+
+<!-- example: forms -->
+### Forms
+
+```blade
+<form method="POST" action="/users/7">
+    @method('PUT')
+    <button>Save</button>
+</form>
+```
+
+```html
+<form method="POST" action="/users/7">
+    <input type="hidden" name="_method" value="PUT">
+    <button>Save</button>
+</form>
+```
+
+`@csrf`, `@error`, `@session` and `old(..)` need a session, so they come from the host: `rustblade-laravel` provides them (see `examples/laravel-rust`).
+
+<!-- example: json -->
+### `@json` and `@js`
+
+```blade
+<script>
+    const user = @json(user);
+</script>
+<div x-data="{ settings: @js(settings) }"></div>
+```
+
+Data: `user => { name: "Ada </script>", admin: false }`, `settings => { theme: "dark" }`.
+
+```html
+<script>
+    const user = {"name":"Ada \u003C/script\u003E","admin":false};
+</script>
+<div x-data="{ settings: JSON.parse(`{\u0022theme\u0022:\u0022dark\u0022}`) }"></div>
+```
+
+`@json` is safe inside `<script>`; `@js` is also safe inside attributes with either quote style.
+
+<!-- example: escaping -->
+### Escaping Blade syntax
+
+```blade
+<p>@@if is printed as text, and @{{ name }} is left for JavaScript.</p>
+@verbatim
+<div id="app">{{ message }}</div>
+@endverbatim
+```
+
+```html
+<p>@if is printed as text, and {{ name }} is left for JavaScript.</p>
+
+<div id="app">{{ message }}</div>
+
+```
+
+<!-- example: includes -->
+### Includes
+
+`resources/views/team.blade.rs`
+
+```blade
+<h2>{{ team }}</h2>
+@foreach(members as member)
+@include('partials.member', { highlight: loop.first })
+@endforeach
+@includeWhen(is_admin, 'partials.admin-bar')
+@includeIf('partials.does-not-exist')
+```
+
+`resources/views/partials/member.blade.rs`
+
+```blade
+<p @class({ 'highlight': highlight })>{{ member }} ({{ team }})</p>
+```
+
+`resources/views/partials/admin-bar.blade.rs`
+
+```blade
+<nav>Admin tools</nav>
+```
+
+Data: `team => "Core"`, `members => ["Ada", "Bob"]`, `is_admin => true`.
+
+```html
+<h2>Core</h2>
+<p class="highlight">Ada (Core)</p>
+<p class="">Bob (Core)</p>
+<nav>Admin tools</nav>
+
+```
+
+An included view sees the caller's variables, including loop variables, plus the data passed to it. `@includeIf` renders nothing for a missing view; `@includeUnless` and `@includeFirst` are also available.
+
+<!-- example: layouts -->
+### Layouts
+
+`resources/views/dashboard.blade.rs`
+
+```blade
+@extends('layouts.app')
+
+@section('title', 'Dashboard')
+
+@section('sidebar')
+    @parent
+    <a href="/reports">Reports</a>
+@endsection
+
+@section('content')
+    <h1>Welcome back, {{ name }}</h1>
+@endsection
+```
+
+`resources/views/layouts/app.blade.rs`
+
+```blade
+<title>@yield('title', 'My App')</title>
+<nav>
+@section('sidebar')
+    <a href="/">Home</a>
+@show
+</nav>
+<main>
+@yield('content')
+</main>
+@sectionMissing('footer')
+<footer>Default footer</footer>
+@endif
+```
+
+Data: `name => "Ada"`. Rendering `dashboard`:
+
+```html
+<title>Dashboard</title>
+<nav>
+        <a href="/">Home</a>
+
+    <a href="/reports">Reports</a>
+</nav>
+<main>
+    <h1>Welcome back, Ada</h1>
+
+</main>
+<footer>Default footer</footer>
+
+```
+
+Layouts can extend layouts. `@hasSection('name')` is the opposite of `@sectionMissing`.
+
+<!-- example: stacks -->
+### Stacks
+
+```blade
+<head>
+@stack('scripts')
+</head>
+@push('scripts')
+<script src="/app.js"></script>
+@endpush
+@prepend('scripts')
+<script src="/vendor.js"></script>
+@endprepend
+@foreach(charts as chart)
+@pushOnce('scripts')
+<script src="/chart.js"></script>
+@endPushOnce
+<canvas id="chart-{{ chart }}"></canvas>
+@endforeach
+```
+
+Data: `charts => [1, 2, 3]`.
+
+```html
+<head>
+<script src="/vendor.js"></script>
+<script src="/app.js"></script>
+<script src="/chart.js"></script>
+
+</head>
+<canvas id="chart-1"></canvas>
+<canvas id="chart-2"></canvas>
+<canvas id="chart-3"></canvas>
+
+```
+
+Stacks are assembled after the whole page renders, so a `@push` below the `@stack`, or in a partial or component, still arrives. `@once … @endonce` works the same way for plain output.
+
+<!-- example: fragments -->
+### Fragments
+
+`resources/views/users.blade.rs`
+
+```blade
+<h1>Users</h1>
+@fragment('results')
+<ul>
+@foreach(users as user)
+    <li>{{ user }}</li>
+@endforeach
+</ul>
+@endfragment
+```
+
+```rust
+let html = engine.render_fragment("users", "results", &context! { users => ["Ada", "Bob"] })?;
+```
+
+```html
+<ul>
+    <li>Ada</li>
+    <li>Bob</li>
+</ul>
+
+```
+
+Useful for htmx-style partial updates. In Laravel Rust it is `view(..).fragment("results")`.
+
+<!-- example: components -->
+### Components
+
+`resources/views/profile.blade.rs`
+
+```blade
+<x-alert type="success" class="mb-4" data-id="7">
+    Profile saved for {{ name }}.
+</x-alert>
+<x-card>
+    <x-slot:title class="text-lg">Settings</x-slot>
+    <p>Card body</p>
+    <x-slot:footer>Updated today</x-slot>
+</x-card>
+```
+
+`resources/views/components/alert.blade.rs`
+
+```blade
+@props({ type: 'info' })
+<div {{ attributes.class({ 'alert': true, 'alert-success': type == 'success' }).merge({ role: 'alert' }) }}>
+    {{ slot }}
+</div>
+```
+
+`resources/views/components/card.blade.rs`
+
+```blade
+<section class="card">
+    <h2 {{ title.attributes }}>{{ title }}</h2>
+    {{ slot }}
+@isset(footer)
+    <footer>{{ footer }}</footer>
+@endisset
+</section>
+```
+
+Data: `name => "Ada"`. Rendering `profile`:
+
+```html
+<div role="alert" class="alert alert-success mb-4" data-id="7">
+    Profile saved for Ada.
+</div>
+<section class="card">
+    <h2 class="text-lg">Settings</h2>
+    <p>Card body</p>
+    <footer>Updated today</footer>
+</section>
+```
+
+Attributes that are not `@props` stay in `attributes`; `class` and `style` merge with defaults as in Blade. `:name="expr"` passes any value instead of a string. Slot content renders in the caller's scope, which is why `{{ name }}` works inside `<x-alert>`. A component's view sees only its own attributes, props and slots.
+
+<!-- example: aware -->
+### `@aware`
+
+`resources/views/nav.blade.rs`
+
+```blade
+<x-menu color="purple">
+    <x-menu-item>Home</x-menu-item>
+</x-menu>
+```
+
+`resources/views/components/menu.blade.rs`
+
+```blade
+@props({ color: 'gray' })
+<ul class="menu-{{ color }}">
+    {{ slot }}
+</ul>
+```
+
+`resources/views/components/menu-item.blade.rs`
+
+```blade
+@aware({ color: 'gray' })
+<li class="text-{{ color }}">{{ slot }}</li>
+```
+
+```html
+<ul class="menu-purple">
+    <li class="text-purple">Home</li>
+</ul>
+```
+
+<!-- example: rust-component -->
+### Rust-backed components
+
+```rust
+use rustblade::{Component, Context, Map, RustBlade, Value, context};
+
+struct Avatar;
+
+impl Component for Avatar {
+    fn view(&self) -> &str {
+        "components.avatar"
+    }
+
+    fn props(&self) -> &[&str] {
+        &["name"]
+    }
+
+    fn data(&self, attributes: &Map) -> Result<Context, String> {
+        let Some(Value::Str(name)) = attributes.get("name") else {
+            return Err("`name` must be a string".to_owned());
+        };
+        let initials: String = name.split_whitespace().filter_map(|word| word.chars().next()).collect();
+        Ok(context! { initials })
+    }
+}
+
+let engine = RustBlade::builder()
+    .root("resources/views")
+    .component("avatar", Avatar)
+    .build();
+```
+
+`resources/views/team.blade.rs`
+
+```blade
+<x-avatar :name="user.name" class="small" />
+```
+
+`resources/views/components/avatar.blade.rs`
+
+```blade
+<span {{ attributes.merge({ class: 'avatar' }) }}>{{ initials }}</span>
+```
+
+Data: `user => { name: "Ada Lovelace" }`.
+
+```html
+<span class="avatar small">AL</span>
+```
+
+The Rust side computes data; the template still does the markup. There is no reflection and no method calls on Rust values.
+
+<!-- example: helpers -->
+### Your own helpers
+
+```rust
+use rustblade::{RustBlade, Value};
+
+let engine = RustBlade::builder()
+    .root("resources/views")
+    .helper("money", |args: &[Value]| match args {
+        [Value::Int(cents)] => Ok(Value::from(format!("${}.{:02}", cents / 100, cents % 100))),
+        _ => Err("money(cents) expects an integer".to_owned()),
+    })
+    .build();
+```
+
+```blade
+<p>Total: {{ money(total) }}</p>
+```
+
+Data: `total => 123456`.
+
+```html
+<p>Total: $1234.56</p>
+```
+
+Helpers are the only functions templates can call. The engine ships `upper`, `lower`, `length` and `json`; adapters add framework helpers such as `url(..)` and `vite(..)`.
+
+<!-- example: migrate -->
+### Migrating a Blade view
+
+`resources/views/welcome.blade.php`
+
+```blade
+<h1>{{ $title ?? 'Home' }}</h1>
+@if($user->active && $user->role === 'admin')
+    <p>{{ count($items) }} items for {{ $user->name }}</p>
+@endif
+@foreach($items as $item)
+    <x-item :item="$item" class="row" />
+@endforeach
+<p>{{ $total + 1 }}</p>
+```
+
+`rustblade migrate resources/views` writes `resources/views/welcome.blade.rs` beside it:
+
+```blade
+<h1>{{ title ?? 'Home' }}</h1>
+@if(user.active && user.role == 'admin')
+    <p>{{ length(items) }} items for {{ user.name }}</p>
+@endif
+@foreach(items as item)
+    <x-item :item="item" class="row" />
+@endforeach
+<p>{{-- RUSTBLADE-TODO: arithmetic (`+`) has no RustBlade equivalent (decision D-2) --}}{{ $total + 1 }}</p>
+```
+
+and prints:
+
+```text
+wrote welcome.blade.php -> welcome.blade.rs: 8 converted, 1 TODO, needs work before it parses
+1 file(s); 1 RUSTBLADE-TODO item(s). Run `rustblade report` for the reasons and `rustblade check` after finishing them.
+```
+
+Eight constructs had exact equivalents. `$total + 1` did not, so it is kept as written behind a TODO, and `rustblade check` fails until it is replaced, for example with a value computed in Rust. The `.blade.php` file is not changed.
+
+<!-- /examples -->
+
+## Documentation
+
 | Document | Contents |
 |---|---|
 | [docs/RESEARCH.md](docs/RESEARCH.md) | Source-level review of Laravel Rust, Blade, rustlavel-view, zeno-rs, blade-parser.rs |
