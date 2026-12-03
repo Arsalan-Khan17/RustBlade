@@ -397,7 +397,7 @@ fn custom_helpers() {
         error
             .help()
             .unwrap()
-            .contains("bold, json, length, lower, money, upper"),
+            .contains("bold, json, length, lower, money, number_format, upper"),
         "{error}"
     );
 }

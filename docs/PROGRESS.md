@@ -46,9 +46,30 @@
 | class components | 111 on laravel.io | Need a Rust `Component` each. |
 | `@can`/`@auth` | 85 | Use booleans from Rust. |
 | `@component`/`@slot` directives, including mail markdown | 66 | Not supported; use `<x-…>` components. |
-| `asset()`, `number_format()`, `config()` | 21, 18, 11 | Could become helpers. |
+| `asset()`, `number_format()`, `config()` | 21, 18, 11 | Added as helpers afterwards (below). |
 
 **Recommendation before publishing:** none of these is a correctness problem. The two decisions that most affect real projects are `route()`, which belongs upstream in Laravel Rust, and helpers for `asset`/`number_format`/`config`, which could ship in `rustblade-laravel`. Both are additions and can follow 0.1.
+
+### Follow-up: `asset`, `number_format` and `config`
+
+The owner asked for these three helpers. Laravel Rust's own template engine has none of them, so each is defined from its source:
+
+- **`number_format`** is built into `rustblade`, because it needs no framework. It is ported from PHP 8.5's `ext/standard/math.c`: the integer path, `_php_math_round` with its correction for values such as `0.285`, and `printf`'s 318-digit precision cap.
+  - `tests/fixtures/number_format/generate.php` ran real PHP 8.5.13 over 4,440 cases: edge cases, separators, numeric strings, and seeded random values.
+  - The first run of the port differed on 19 cases, all negative zero, which PHP prints as `0`. After the fix, all 4,440 match.
+  - Deliberate differences: `null` is an error rather than PHP's deprecated `0`, and more than 1,000 decimals is an error rather than a huge allocation.
+- **`asset(path)`** is `laravel::url::to(path)`. Laravel Rust serves `public/` at the root and has no `ASSET_URL`, so this is PHP Laravel's `asset()` without `ASSET_URL`.
+- **`config(key, default)`** reads only `app.name`, `app.url`, `app.env` and `app.debug`. Laravel Rust's configuration is a typed struct that also holds `APP_KEY`. Any other key returns the default, or an error listing the readable keys. The integration test checks that `config('app.key')` fails.
+
+**Effect on the same views:**
+
+| Views | Convert | Manual |
+|---|---|---|
+| laravel.io | 1,103 → 1,132 | 823 → 794 |
+| owner's project A | 46 → 61 | 46 → 31 |
+| owner's project B | unchanged | unchanged |
+
+The Laravel conformance run gained a `numbers` page, which is byte-identical to Laravel's output.
 
 ---
 

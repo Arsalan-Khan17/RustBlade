@@ -47,7 +47,7 @@ fn string<'v>(name: &str, value: &'v Value) -> Result<&'v str, String> {
 }
 
 impl Default for Helpers {
-    /// The built-in helpers: `json`, `length`, `lower` and `upper`.
+    /// The built-in helpers: `json`, `length`, `lower`, `number_format` and `upper`.
     fn default() -> Self {
         let mut helpers = Self(HashMap::new());
         helpers.insert("json", |args: &[Value]| {
@@ -69,6 +69,7 @@ impl Default for Helpers {
             };
             Ok(Value::Int(i64::try_from(len).unwrap_or(i64::MAX)))
         });
+        helpers.insert("number_format", crate::number_format::helper);
         helpers.insert("lower", |args: &[Value]| {
             arity("lower", args, 1)?;
             Ok(Value::from(string("lower", &args[0])?.to_lowercase()))

@@ -7,6 +7,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ### Added
 
 - `@extends('layout', { … })`: Blade's data argument for the layout.
+- The built-in helper `number_format`, ported from PHP 8.5 and checked against 4,440 results from PHP.
+- `rustblade-laravel` helpers `asset(path)` and `config(key, default)`; `config` reads `app.name`, `app.url`, `app.env` and `app.debug` only. `rustblade migrate` converts all three.
 - `rustblade migrate` converts `isset(…)` and `empty(…)` inside expressions, chained attribute-bag methods (`$attributes->class([…])->merge([…])`) and `@extends` with data.
 - `tests/laravel-conformance`: renders the same views with Laravel 13 and RustBlade and compares the HTML.
 - A tested example for each feature in `README.md`.

@@ -482,7 +482,7 @@ impl Builder {
     }
 
     /// Registers a helper that templates call as `name(arguments)`, replacing any helper with
-    /// that name, including the built-in `json`, `length`, `lower` and `upper`.
+    /// that name, including the built-in `json`, `length`, `lower`, `number_format` and `upper`.
     ///
     /// Helpers receive values, not engine internals, and should not have side effects: a
     /// template may call them any number of times.

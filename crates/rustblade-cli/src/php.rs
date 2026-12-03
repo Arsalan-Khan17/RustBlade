@@ -165,6 +165,9 @@ fn helper(name: &str) -> Option<&'static str> {
         "session" => "session",
         "vite" => "vite",
         "csp_nonce" => "csp_nonce",
+        "number_format" => "number_format",
+        "asset" => "asset",
+        "config" => "config",
         _ => return None,
     })
 }
@@ -660,6 +663,12 @@ mod tests {
             ("\"plain \\\"text\\\"\"", "'plain \"text\"'"),
             ("'it\\'s'", "'it\\'s'"),
             ("old('email', $user->email)", "old('email', user.email)"),
+            ("number_format($total, 2)", "number_format(total, 2)"),
+            ("asset('images/logo.svg')", "asset('images/logo.svg')"),
+            (
+                "config('app.name', 'Laravel')",
+                "config('app.name', 'Laravel')",
+            ),
             ("($a ?? $b) && $c", "(a ?? b) && c"),
             ("isset($x)", "((x ?? null) != null)"),
             ("!isset($x->y)", "!((x.y ?? null) != null)"),

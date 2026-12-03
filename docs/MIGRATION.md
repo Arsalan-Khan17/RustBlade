@@ -47,7 +47,8 @@ Every converted expression is re-parsed with RustBlade's own expression parser b
 | integers, decimals, negative literals, `true`/`false`/`null` in any case | the same, lowercase |
 | `['a', 'b']`, with or without a trailing comma | `['a', 'b']` |
 | `['key' => $value]` | `{ 'key': value }` |
-| `count($x)`, `strtoupper`, `strtolower`, `json_encode` | `length(x)`, `upper`, `lower`, `json` |
+| `count($x)`, `strtoupper`, `strtolower`, `json_encode`, `number_format` | `length(x)`, `upper`, `lower`, `json`, `number_format` |
+| `asset()`, `config()` | the same helpers (`rustblade-laravel` registers them; `config` reads `app.name`, `app.url`, `app.env` and `app.debug`, or returns the default) |
 | `url()`, `old()`, `csrf_token()`, `csrf_field()`, `session()`, `vite()`, `csp_nonce()` | the same helpers (the host registers them; Laravel Rust's adapter does) |
 | `$attributes->merge([…])`, `->class([…])`, `->only(…)`, `$slot->isEmpty()` … | the same methods on `attributes` and `slot`, including chains such as `$attributes->class([…])->merge([…])` |
 | `isset($a)`, `isset($a, $b)` inside an expression | `((a ?? null) != null)`, one test per argument |

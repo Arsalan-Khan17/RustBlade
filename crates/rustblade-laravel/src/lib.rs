@@ -22,8 +22,10 @@
 //! Templates get Laravel's helpers in Blade form: `@csrf`, `@vite([...])`,
 //! `@error('field') … @enderror`, `@session('key') … @endsession`, and the helpers
 //! `csrf_token()`, `csrf_field()`, `old(name, default)`, `session(key)`, `url(path)`,
-//! `vendor_asset(namespace, path)`, `vite_react_refresh()`, `csp_nonce()`, `head()`,
-//! `app_name()` and `app_url()`.
+//! `asset(path)`, `vendor_asset(namespace, path)`, `vite_react_refresh()`, `csp_nonce()`,
+//! `head()`, `app_name()`, `app_url()` and `config(key, default)`, which reads `app.name`,
+//! `app.url`, `app.env` and `app.debug` only. RustBlade's own helpers, such as
+//! `number_format`, are available too.
 
 mod engine;
 mod helpers;

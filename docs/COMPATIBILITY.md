@@ -87,7 +87,7 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 
 `tests/laravel-conformance/run.sh` renders the same views with Laravel (`laravel/framework` 13.45.0, PHP 8.5) and with RustBlade, after converting them with `rustblade migrate`, and compares the HTML. The views are 17 components from [laravel.io](https://github.com/laravelio/laravel.io) at a fixed commit and pages covering the constructs above. It fails if a difference appears that isn't one of 7–9.
 
-Latest run (2026-12-03): 14 pages; 3 byte-identical, 5 equal apart from whitespace (D-8), 3 equal as parsed HTML (the same attribute values, with entities spelled differently), and 3 with the documented differences 7–9. The run isn't in CI: it needs PHP, Composer and network access.
+Latest run (2026-12-03): 15 pages; 4 byte-identical, 5 equal apart from whitespace (D-8), 3 equal as parsed HTML (the same attribute values, with entities spelled differently), and 3 with the documented differences 7–9. The run isn't in CI: it needs PHP, Composer and network access.
 
 ## 5. Framework compatibility
 

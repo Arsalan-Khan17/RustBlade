@@ -245,3 +245,11 @@
 <x-t.echo title="Tom &amp; Jerry" sub="{{ $v }} x" :bound="$v" data-z="{{ $v }}" />
 === data/prop-escaping.json
 {"v": "A&B <i>"}
+=== views/cases/numbers.blade.php
+<p>{{ number_format($total, 2) }}</p>
+<p>{{ number_format($big) }}</p>
+<p>{{ number_format($price, 2, ',', '.') }}</p>
+<p>{{ number_format($decimal, 1) }}</p>
+<p>{{ number_format($tricky, 2) }} {{ number_format($negative, 2) }} {{ number_format($count, -2) }}</p>
+=== data/numbers.json
+{"total": 1234.5, "big": 9876543210, "price": 1234567.891, "decimal": "12.45", "tricky": 1.005, "negative": -0.004, "count": 1250}

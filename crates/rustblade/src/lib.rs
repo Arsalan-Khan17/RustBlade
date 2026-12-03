@@ -30,6 +30,7 @@ mod engine;
 mod error;
 mod helpers;
 mod loader;
+mod number_format;
 mod renderer;
 
 pub use cache::DEFAULT_CACHE_CAPACITY;

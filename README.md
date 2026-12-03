@@ -571,7 +571,7 @@ Data: `total => 123456`.
 <p>Total: $1234.56</p>
 ```
 
-Helpers are the only functions templates can call. The engine ships `upper`, `lower`, `length` and `json`; adapters add framework helpers such as `url(..)` and `vite(..)`.
+Helpers are the only functions templates can call. The engine ships `upper`, `lower`, `length`, `json` and `number_format` (PHP's, checked against PHP 8.5: `{{ number_format(total, 2) }}` prints `1,234.50`). `rustblade-laravel` adds framework helpers such as `url(..)`, `asset(..)`, `config('app.name')` and `vite(..)`.
 
 <!-- example: migrate -->
 ### Migrating a Blade view

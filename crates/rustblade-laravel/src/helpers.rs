@@ -51,6 +51,23 @@ fn first_message(bag: Option<&serde_json::Value>, field: &str) -> Value {
         .map_or(Value::Null, from_json)
 }
 
+/// The configuration keys `config(key)` reads. Only these: Laravel Rust's configuration also
+/// holds secrets such as `APP_KEY`, and templates shouldn't reach them by accident.
+const CONFIG_KEYS: [&str; 4] = ["app.name", "app.url", "app.env", "app.debug"];
+
+/// The values of [`CONFIG_KEYS`] for this render.
+fn config_values(template: &Template<'_>) -> Vec<(&'static str, Value)> {
+    let app = &template.config().app;
+    let values = vec![
+        ("app.name", Value::from(app.name.as_str())),
+        ("app.url", Value::from(app.url.as_str())),
+        ("app.env", Value::from(app.env.as_str())),
+        ("app.debug", Value::Bool(app.debug)),
+    ];
+    debug_assert!(values.iter().map(|(key, _)| *key).eq(CONFIG_KEYS));
+    values
+}
+
 /// Adds the helpers that depend on this render's template to `request`.
 pub(crate) fn register(mut request: RenderRequest, template: &Template<'_>) -> RenderRequest {
     let session: Option<Session> = template.session().cloned();
@@ -62,6 +79,7 @@ pub(crate) fn register(mut request: RenderRequest, template: &Template<'_>) -> R
     let form_errors = layered(&layers, "form_errors").cloned();
     let app_name = template.config().app.name.clone();
     let app_url = template.config().app.url.clone();
+    let config = config_values(template);
 
     let token_session = session.clone();
     request = request.helper("csrf_token", move |_: &[Value]| {
@@ -126,6 +144,28 @@ pub(crate) fn register(mut request: RenderRequest, template: &Template<'_>) -> R
 
     request = request.helper("url", |args: &[Value]| {
         Ok(Value::from(laravel::url::to(string_arg("url", args, 0)?)))
+    });
+    // Laravel's `asset(path)`. Laravel Rust serves `public/` at the site's root and has no
+    // `ASSET_URL`, so an asset's URL is the path's URL, as Laravel's is without `ASSET_URL`.
+    request = request.helper("asset", |args: &[Value]| {
+        Ok(Value::from(laravel::url::to(string_arg("asset", args, 0)?)))
+    });
+    request = request.helper("config", move |args: &[Value]| {
+        let key = string_arg("config", args, 0)?;
+        if args.len() > 2 {
+            return Err(format!(
+                "`config` takes 1 or 2 arguments, not {}",
+                args.len()
+            ));
+        }
+        match (config.iter().find(|(name, _)| *name == key), args.get(1)) {
+            (Some((_, value)), _) => Ok(value.clone()),
+            (None, Some(default)) => Ok(default.clone()),
+            (None, None) => Err(format!(
+                "`config('{key}')` isn't available to templates; they can read {}. Pass other values from Rust, or give a default: `config('{key}', …)`",
+                CONFIG_KEYS.join(", ")
+            )),
+        }
     });
     request = request.helper("vendor_asset", |args: &[Value]| {
         Ok(Value::from(laravel::url::vendor_asset(

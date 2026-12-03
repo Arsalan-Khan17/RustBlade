@@ -182,7 +182,7 @@ Errors name the template, line and column, and the full path that failed, e.g. `
   - slot: `isEmpty()`, `isNotEmpty()`, `hasActualContent()`, `toHtml()`, and the property `attributes`.
 
   Not available, because they need PHP closures, mutate state, or rely on PHP's appendable-value objects: `filter(callback)`, `hasActualContent(callable)`, `setAttributes`, `withAttributes`, `prepends`, array-style writes. Blade allows arbitrary PHP method calls on application objects. RustBlade cannot, because the spec forbids executing application methods. `.method()` on application data is therefore a render error that names the value, and there is no reflection.
-- Core helpers that ship with the engine (M2): `json(v)` (returns string), `length(v)`, `lower(s)`, `upper(s)`. Framework helpers (`url`, `route`, `old`, `csrf_token`, `vite`, …) are registered by the adapter (§5.10).
+- Core helpers that ship with the engine (M2): `json(v)` (returns string), `length(v)`, `lower(s)`, `upper(s)`, and `number_format(number, decimals = 0, decimal_separator = '.', thousands_separator = ',')`. `number_format` is ported from PHP 8.5 and gives PHP's digits, including its rounding (`number_format(1.005, 2)` is `1.01`); `tests/number_format.rs` checks 4,440 cases against PHP's output. It accepts integers, floats and numeric strings such as `"12.50"`; `null` is an error (PHP prints `0` with a deprecation notice), and so are more than 1,000 decimals. Framework helpers (`url`, `route`, `old`, `csrf_token`, `vite`, …) are registered by the adapter (§5.10).
 
 ---
 
@@ -397,6 +397,8 @@ The directives call helpers by name. `rustblade-laravel` registers the helpers f
 | `csp_nonce()` | the request's nonce, or null | `laravel::view::csp_nonce` |
 | `head()` | head metadata tags | `laravel::head::render` |
 | `app_name()`, `app_url()` | strings | `Template::config()` |
+| `asset(path)` | the path's URL | `laravel::url::to`: Laravel Rust serves `public/` at the root and has no `ASSET_URL`, so this is Laravel's `asset()` without `ASSET_URL` |
+| `config(key, default?)` | `app.name`, `app.url`, `app.env` (string) or `app.debug` (bool); for any other key, the default, or an error without one | `Template::config()`. Only these keys: the configuration also holds secrets such as `APP_KEY` |
 
 **Not available in the adapter:**
 

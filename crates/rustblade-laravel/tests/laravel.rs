@@ -453,6 +453,33 @@ async fn vite_and_url_helpers() {
     assert!(html.ends_with("|https://acme.test/docs|Acme|"), "{html}");
 }
 
+#[tokio::test]
+async fn asset_config_and_number_format_helpers() {
+    let root = Root::new(
+        "asset-config",
+        &[(
+            "resources/views/footer.blade.rs",
+            "{{ asset('images/logo.svg') }}|{{ asset('/css/app.css') }}|{{ asset('https://cdn.test/x.js') }}|{{ config('app.name') }}|{{ config('app.url') }}|{{ config('app.env') }}|{{ config('app.debug') }}|{{ config('lio.ads', 'none') }}|{{ number_format(total, 2) }}",
+        )],
+    );
+    let app = configure(&root, false).create();
+    let html = render(&app, view("footer", data! { total => "1234.5" }))
+        .await
+        .unwrap();
+    assert_eq!(
+        html,
+        "https://acme.test/images/logo.svg|https://acme.test/css/app.css|https://cdn.test/x.js|Acme|https://acme.test|production|false|none|1,234.50"
+    );
+
+    // Anything else, and secrets in particular, isn't readable.
+    root.write("resources/views/secret.blade.rs", "{{ config('app.key') }}");
+    let error = render(&app, view("secret", ())).await.unwrap_err();
+    assert!(
+        error.to_string().contains("isn't available to templates"),
+        "{error}"
+    );
+}
+
 // --- Debug reload, caching and isolation ----------------------------------------------------
 
 #[tokio::test]
