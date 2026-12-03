@@ -1,5 +1,25 @@
 # RustBlade Progress Log
 
+## Release 0.1.0
+
+**Date:** 2026-12-03
+**Status:** Published. All six crates are on crates.io at 0.1.0: `rustblade-core`, `rustblade`, `rustblade-axum`, `rustblade-actix`, `rustblade-laravel` and `rustblade-cli`. The git tag `v0.1.0` points at the release commit `e046f69`.
+
+**Checks:**
+- Before uploading, `cargo package` built every crate from its packaged files.
+- After publishing, a new project outside this repository depended on `rustblade = "0.1.0"` from crates.io and rendered a template with a loop, `@class`, escaping and `number_format` as expected.
+
+**Problems on the way, for the next release** (`docs/ROADMAP.md` 0.2 turns these into `RELEASING.md`):
+
+1. **Stale package build.** Verifying `rustblade` failed against an old build of `rustblade-core` 0.1.0 left in the cached target directory by the Milestone 8 packaging run. Cargo treats registry crates as immutable, so it never rebuilt it. Fix: package and publish with a fresh `CARGO_TARGET_DIR`.
+2. **crates.io needs a verified email** on the publishing account. The owner verified one.
+3. **TLS failures on upload** (`unexpected eof while reading`) from cargo inside Docker, while `curl` from the same container worked. Fix: `CARGO_HTTP_MULTIPLEXING=false` and retrying. `rustblade-laravel` still needed one retry.
+4. **The rate limit on new crates.** The sixth new crate in a short period got `429`; `rustblade-cli` was published when the limit lifted, about ten minutes later.
+
+The token was read inside the container from the owner's credentials file and never printed or written to the repository.
+
+---
+
 ## Trial on real Laravel views
 
 **Date:** 2026-12-03

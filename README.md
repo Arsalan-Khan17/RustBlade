@@ -18,7 +18,14 @@ RustBlade is a planned Rust-native, Blade-inspired template engine. Templates us
 
 ## Status
 
-**Early development: Milestone 8 complete; not yet released** (see [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md)). RustBlade renders `.blade.rs` templates with:
+**0.1.0, released 2026-12-03** on crates.io ([release notes](docs/RELEASE-NOTES.md)). This is an early 0.x release, and the API may still change before 1.0 ([roadmap](docs/ROADMAP.md)).
+
+```toml
+[dependencies]
+rustblade = "0.1"
+```
+
+RustBlade renders `.blade.rs` templates with:
 
 - escaped and raw echoes, and comments;
 - conditionals, loops with Blade's `loop` metadata, `@class`, `@style`, `@json` and `@js`;
@@ -624,7 +631,8 @@ Eight constructs had exact equivalents. `$total + 1` did not, so it is kept as w
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model and controls |
 | [docs/MIGRATION.md](docs/MIGRATION.md) | Migrating `.blade.php` views with the `rustblade` command |
 | [benchmarks/README.md](benchmarks/README.md) | Measured comparison with MiniJinja and rustlavel-view |
-| [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md) | Draft 0.1.0 release notes |
+| [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md) | 0.1.0 release notes |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | The plan from 0.1.0 to 1.0, with the decisions it needs |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | Milestone log |
 
 ## Laravel Rust
