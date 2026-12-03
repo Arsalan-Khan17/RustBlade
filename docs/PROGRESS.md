@@ -1,5 +1,20 @@
 # RustBlade Progress Log
 
+## Release 0.2.0
+
+**Date:** 2026-12-03
+**Status:** Published. All six crates are on crates.io at 0.2.0. The tag `v0.2.0` points at the release commit `aa71abd`, and the GitHub release was created by the `Release` workflow on its first run.
+
+**Steps (`RELEASING.md`):**
+1. CI on the release commit: 16 of 16 jobs passed.
+2. Published in dependency order with a fresh target directory and `CARGO_HTTP_MULTIPLEXING=false`. No upload failed and nothing was rate-limited: these were updates, not new crates.
+3. `--allow-dirty` was passed only because of an untracked, empty file in the repository root, `New Text Document.txt`. It is outside every crate, so it isn't in any package.
+4. Checked from outside the repository: a new project with `rustblade = "=0.2.0"` from crates.io rendered Rust methods, `format("{:>8.2}")`, `join` and escaping as expected. It also built a `Map`, and calling the 0.1 helper `upper` failed with the replacement named.
+
+**Corrected before publishing:** the first draft of the upgrade notes said `rustblade check` finds the old helper names. It can't, because `check` only parses and an unknown helper is a render-time error. The notes give a `grep` command instead, tested on sample views.
+
+---
+
 ## 0.2 work (unreleased)
 
 **Date:** 2026-12-03
