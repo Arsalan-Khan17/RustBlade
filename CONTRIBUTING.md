@@ -12,7 +12,7 @@ Thank you for helping. RustBlade values correctness, security, diagnostics and t
 
 1. Every feature ships with tests. A feature is not "supported" in `docs/COMPATIBILITY.md` until a test covers it.
 2. Every bug fix starts with a regression test that reproduces the bug.
-3. No regular expressions in the template parser, no PHP execution, and no reflection or method calls on application data.
+3. No regular expressions in the template parser, no PHP execution, and no reflection. Values have only Rust's std methods (D-10, `docs/SYNTAX.md` §3.8), each calling the std method it is named after; application code is never called from a template.
 4. Keep framework-specific code out of `rustblade-core` and `rustblade`.
 5. Report limitations honestly in the docs.
 
@@ -32,6 +32,10 @@ Changes to escaping or output contexts must also pass the browser tests; see `te
 Changes to the parser, the renderer or the migration tool should also get a short fuzzing run; see `fuzz/README.md`. Changes that may affect performance can be measured with `cargo bench -p rustblade-benchmarks`; see `benchmarks/README.md`. Never state a performance claim that isn't backed by a measurement recorded there.
 
 Dependency changes must pass `cargo deny check` (advisories, licenses and sources; `deny.toml`).
+
+A change to a public item must update its listing in `docs/api/` (CI checks it; `docs/API.md` shows how to regenerate). Breaking changes, including template-language changes that `cargo semver-checks` can't see, go under "Changed (breaking)" in `CHANGELOG.md`.
+
+Changes to Blade compatibility should add a page to `tests/laravel-conformance/corpus.txt`, and run `tests/laravel-conformance/run.sh`, which compares with real Laravel.
 
 Minimum supported Rust versions:
 - 1.85 for `rustblade-core`, `rustblade`, `rustblade-axum` and `rustblade-cli`;

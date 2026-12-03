@@ -1,0 +1,109 @@
+pub mod rustblade_cli
+pub mod rustblade_cli::check
+pub struct rustblade_cli::check::Finding
+pub rustblade_cli::check::Finding::column: usize
+pub rustblade_cli::check::Finding::file: alloc::string::String
+pub rustblade_cli::check::Finding::help: core::option::Option<alloc::string::String>
+pub rustblade_cli::check::Finding::line: usize
+pub rustblade_cli::check::Finding::message: alloc::string::String
+pub rustblade_cli::check::Finding::severity: &'static str
+pub fn rustblade_cli::check::check_dir(&std::path::Path) -> core::io::error::Result<(usize, alloc::vec::Vec<rustblade_cli::check::Finding>)>
+pub fn rustblade_cli::check::check_source(&str) -> alloc::vec::Vec<rustblade_cli::check::Finding>
+pub mod rustblade_cli::migrate
+pub enum rustblade_cli::migrate::Severity
+pub rustblade_cli::migrate::Severity::Manual
+pub rustblade_cli::migrate::Severity::Warning
+pub struct rustblade_cli::migrate::Issue
+pub rustblade_cli::migrate::Issue::column: usize
+pub rustblade_cli::migrate::Issue::construct: alloc::string::String
+pub rustblade_cli::migrate::Issue::line: usize
+pub rustblade_cli::migrate::Issue::message: alloc::string::String
+pub rustblade_cli::migrate::Issue::severity: rustblade_cli::migrate::Severity
+pub struct rustblade_cli::migrate::Migration
+pub rustblade_cli::migrate::Migration::converted: usize
+pub rustblade_cli::migrate::Migration::issues: alloc::vec::Vec<rustblade_cli::migrate::Issue>
+pub rustblade_cli::migrate::Migration::output: alloc::string::String
+pub rustblade_cli::migrate::Migration::references: alloc::vec::Vec<rustblade_cli::migrate::Reference>
+pub struct rustblade_cli::migrate::Reference
+pub rustblade_cli::migrate::Reference::column: usize
+pub rustblade_cli::migrate::Reference::kind: &'static str
+pub rustblade_cli::migrate::Reference::line: usize
+pub rustblade_cli::migrate::Reference::name: alloc::string::String
+pub fn rustblade_cli::migrate::migrate(&str) -> rustblade_cli::migrate::Migration
+pub mod rustblade_cli::project
+pub enum rustblade_cli::project::Outcome
+pub rustblade_cli::project::Outcome::SkippedExisting
+pub rustblade_cli::project::Outcome::SkippedNotAFile
+pub rustblade_cli::project::Outcome::WouldWrite
+pub rustblade_cli::project::Outcome::Written
+pub struct rustblade_cli::project::WriteResult
+pub rustblade_cli::project::WriteResult::converted: usize
+pub rustblade_cli::project::WriteResult::outcome: rustblade_cli::project::Outcome
+pub rustblade_cli::project::WriteResult::parses: bool
+pub rustblade_cli::project::WriteResult::source: alloc::string::String
+pub rustblade_cli::project::WriteResult::target: alloc::string::String
+pub rustblade_cli::project::WriteResult::todo: usize
+pub fn rustblade_cli::project::component_exists(&std::path::Path, &str) -> bool
+pub fn rustblade_cli::project::display(&std::path::Path, &std::path::Path) -> alloc::string::String
+pub fn rustblade_cli::project::find(&std::path::Path, &str) -> core::io::error::Result<alloc::vec::Vec<std::path::PathBuf>>
+pub fn rustblade_cli::project::migrate_dir(&std::path::Path, bool, bool) -> core::io::error::Result<alloc::vec::Vec<rustblade_cli::project::WriteResult>>
+pub fn rustblade_cli::project::target(&std::path::Path) -> std::path::PathBuf
+pub fn rustblade_cli::project::view_exists(&std::path::Path, &str) -> bool
+pub mod rustblade_cli::report
+pub struct rustblade_cli::report::FileReport
+pub rustblade_cli::report::FileReport::converted: usize
+pub rustblade_cli::report::FileReport::file: alloc::string::String
+pub rustblade_cli::report::FileReport::issues: alloc::vec::Vec<rustblade_cli::migrate::Issue>
+pub struct rustblade_cli::report::Report
+pub rustblade_cli::report::Report::converted: usize
+pub rustblade_cli::report::Report::files: alloc::vec::Vec<rustblade_cli::report::FileReport>
+pub rustblade_cli::report::Report::manual: usize
+pub rustblade_cli::report::Report::warnings: usize
+pub fn rustblade_cli::report::report_dir(&std::path::Path) -> core::io::error::Result<rustblade_cli::report::Report>
+pub enum rustblade_cli::Outcome
+pub rustblade_cli::Outcome::SkippedExisting
+pub rustblade_cli::Outcome::SkippedNotAFile
+pub rustblade_cli::Outcome::WouldWrite
+pub rustblade_cli::Outcome::Written
+pub enum rustblade_cli::Severity
+pub rustblade_cli::Severity::Manual
+pub rustblade_cli::Severity::Warning
+pub struct rustblade_cli::FileReport
+pub rustblade_cli::FileReport::converted: usize
+pub rustblade_cli::FileReport::file: alloc::string::String
+pub rustblade_cli::FileReport::issues: alloc::vec::Vec<rustblade_cli::migrate::Issue>
+pub struct rustblade_cli::Finding
+pub rustblade_cli::Finding::column: usize
+pub rustblade_cli::Finding::file: alloc::string::String
+pub rustblade_cli::Finding::help: core::option::Option<alloc::string::String>
+pub rustblade_cli::Finding::line: usize
+pub rustblade_cli::Finding::message: alloc::string::String
+pub rustblade_cli::Finding::severity: &'static str
+pub struct rustblade_cli::Issue
+pub rustblade_cli::Issue::column: usize
+pub rustblade_cli::Issue::construct: alloc::string::String
+pub rustblade_cli::Issue::line: usize
+pub rustblade_cli::Issue::message: alloc::string::String
+pub rustblade_cli::Issue::severity: rustblade_cli::migrate::Severity
+pub struct rustblade_cli::Migration
+pub rustblade_cli::Migration::converted: usize
+pub rustblade_cli::Migration::issues: alloc::vec::Vec<rustblade_cli::migrate::Issue>
+pub rustblade_cli::Migration::output: alloc::string::String
+pub rustblade_cli::Migration::references: alloc::vec::Vec<rustblade_cli::migrate::Reference>
+pub struct rustblade_cli::Report
+pub rustblade_cli::Report::converted: usize
+pub rustblade_cli::Report::files: alloc::vec::Vec<rustblade_cli::report::FileReport>
+pub rustblade_cli::Report::manual: usize
+pub rustblade_cli::Report::warnings: usize
+pub struct rustblade_cli::WriteResult
+pub rustblade_cli::WriteResult::converted: usize
+pub rustblade_cli::WriteResult::outcome: rustblade_cli::project::Outcome
+pub rustblade_cli::WriteResult::parses: bool
+pub rustblade_cli::WriteResult::source: alloc::string::String
+pub rustblade_cli::WriteResult::target: alloc::string::String
+pub rustblade_cli::WriteResult::todo: usize
+pub fn rustblade_cli::check_dir(&std::path::Path) -> core::io::error::Result<(usize, alloc::vec::Vec<rustblade_cli::check::Finding>)>
+pub fn rustblade_cli::check_source(&str) -> alloc::vec::Vec<rustblade_cli::check::Finding>
+pub fn rustblade_cli::migrate(&str) -> rustblade_cli::migrate::Migration
+pub fn rustblade_cli::migrate_dir(&std::path::Path, bool, bool) -> core::io::error::Result<alloc::vec::Vec<rustblade_cli::project::WriteResult>>
+pub fn rustblade_cli::report_dir(&std::path::Path) -> core::io::error::Result<rustblade_cli::report::Report>

@@ -1,0 +1,30 @@
+name: Bug report
+description: RustBlade renders, parses or migrates something wrongly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please don't report security problems here: use the Security tab ("Report a vulnerability"), as `SECURITY.md` says.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The crate and version, such as `rustblade 0.2.0`, or a commit.
+    validations:
+      required: true
+  - type: textarea
+    id: template
+    attributes:
+      label: Template and data
+      description: The smallest `.blade.rs` template and data that show the problem.
+      render: blade
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened
+      description: The expected output, and the actual output or error message.
+    validations:
+      required: true

@@ -41,7 +41,7 @@ rustblade/
 | rustblade-laravel | 2024 | **1.99** | forced by `laravel-rust` 0.1.4 (`rust-version = "1.99"`) |
 | rustblade-cli (M7) | 2024 | 1.85 | clap 4.6 needs 1.85 |
 
-CI runs an MSRV job for 1.85 with `-p rustblade-core -p rustblade`, and the full workspace on stable. Dev-dependencies (proptest 1.88, criterion 1.86) are excluded from the MSRV job's test step.
+CI runs an MSRV job for 1.85 with `-p rustblade-core -p rustblade`, and the full workspace on stable. The policy for raising them is A11 (§6). Dev-dependencies (proptest 1.88, criterion 1.86) are excluded from the MSRV job's test step.
 
 ## 3. Pipeline
 
@@ -259,6 +259,11 @@ It runs through the real router, `View::into_response`, `Views::find` and the `V
 | A6 | Sealed built-in objects; helpers in a separate call namespace | no reflection; data can't shadow helpers |
 | A7 | Deferred `@stack` placeholders | pushes from anywhere in the render are honoured |
 | A8 | Split MSRV (1.85 core / 1.99 adapter) | the core stays usable on older toolchains |
+| A9 (R-3, 2026-12-03) | `rustblade-core` is internal; `rustblade` re-exports what applications use | stabilising the AST would freeze every parser change; versioned in lock-step with `rustblade` |
+| A10 (R-4, 2026-12-03) | Adapters are versioned with their framework; `rustblade` and `rustblade-cli` go to 1.0 alone | axum, actix-web and laravel-rust types are in the adapters' APIs (`docs/API.md`), so their major releases would otherwise force a RustBlade major release |
+| A11 (R-5, 2026-12-03) | MSRV policy: never newer than the stable Rust of six months before a release; raised only in a minor release and listed in the changelog. Adapters follow their framework's MSRV | users on slightly older toolchains keep working; raises stay deliberate |
+| A12 (D-10, 2026-12-03) | Functions on values are Rust std methods and `format!`; no PHP-named helpers | templates behave as the same Rust code would (SYNTAX §3.8) |
+| A13 (0.2, 2026-12-03) | `Map` is RustBlade's own struct, not an `indexmap` alias | the storage can change without breaking callers; `docs/API.md` lists the public API, generated and checked in CI |
 
 ## 7. Risks
 

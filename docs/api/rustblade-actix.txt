@@ -1,0 +1,24 @@
+pub mod rustblade_actix
+pub struct rustblade_actix::ViewError
+impl rustblade_actix::ViewError
+pub const fn rustblade_actix::ViewError::error(&self) -> &rustblade::error::Error
+impl actix_web::error::response_error::ResponseError for rustblade_actix::ViewError
+pub fn rustblade_actix::ViewError::error_response(&self) -> actix_web::response::response::HttpResponse
+pub fn rustblade_actix::ViewError::status_code(&self) -> http::status::StatusCode
+impl core::error::Error for rustblade_actix::ViewError
+pub fn rustblade_actix::ViewError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for rustblade_actix::ViewError
+pub fn rustblade_actix::ViewError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for rustblade_actix::ViewError
+pub fn rustblade_actix::ViewError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct rustblade_actix::Views
+impl rustblade_actix::Views
+pub fn rustblade_actix::Views::engine(&self) -> &rustblade::engine::RustBlade
+pub const fn rustblade_actix::Views::from_arc(alloc::rcs::arc::Arc<rustblade::engine::RustBlade>) -> Self
+pub fn rustblade_actix::Views::new(rustblade::engine::RustBlade) -> Self
+pub fn rustblade_actix::Views::render<C: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, &C) -> core::result::Result<actix_web::response::response::HttpResponse, rustblade_actix::ViewError>
+pub fn rustblade_actix::Views::render_fragment<C: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, &str, &C) -> core::result::Result<actix_web::response::response::HttpResponse, rustblade_actix::ViewError>
+pub fn rustblade_actix::Views::render_with(&self, rustblade::engine::RenderRequest) -> core::result::Result<actix_web::response::response::HttpResponse, rustblade_actix::ViewError>
+pub const fn rustblade_actix::Views::show_error_details(self, bool) -> Self
+impl core::fmt::Debug for rustblade_actix::Views
+pub fn rustblade_actix::Views::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result

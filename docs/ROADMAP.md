@@ -54,7 +54,23 @@ Performance is **not** a 1.0 criterion. It is a goal with measured targets (0.4)
 
 The goal is for later releases to add features without breaking anything.
 
-**Already done for 0.2: decision D-10** (owner, 2026-12-03). Functions on values are Rust's:
+**Status (2026-12-03): done, unreleased.** Each item below, with where it lives:
+
+| Item | Done as |
+|---|---|
+| Public API review | `docs/API.md` and the generated listings in `docs/api/`; CI job `public-api` fails if they are out of date. |
+| Variant fields | Reviewed: public enums are `#[non_exhaustive]`; `LoadError`'s variant fields stay constructible on purpose, because custom loaders build them (`docs/API.md`). |
+| R-3 | `rustblade-core` is documented as internal (crate docs, `docs/API.md`, ARCHITECTURE A9). |
+| `cargo semver-checks` | CI job `semver`. Run locally against 0.1.0, it reports no Rust API break for `rustblade`. A probe confirmed it detects a renamed method. |
+| `Map` | Now RustBlade's own struct (ARCHITECTURE A13); this break is listed by hand in the changelog. |
+| Release process | `RELEASING.md`, the CI job `publish-dry-run`, and the `Release` workflow that creates GitHub releases from the changelog. |
+| Scheduled CI | `.github/workflows/scheduled.yml`: conformance weekly, fuzzing nightly for 10 minutes per target, opening an issue on a crash. |
+| R-4, R-5 | ARCHITECTURE A10 and A11. |
+| Contributor setup | issue templates for bugs and Blade compatibility gaps. |
+
+The first scheduled runs and the first `Release` run happen on GitHub after this is pushed; their results go in `docs/PROGRESS.md`.
+
+**Decision D-10** (owner, 2026-12-03). Functions on values are Rust's:
 - Rust std methods on strings, numbers, lists and maps;
 - `format` as Rust's `format!`;
 - `rustblade migrate` converts PHP functions to their Rust form, warns where Rust differs, and marks a TODO where Rust std has none.

@@ -130,3 +130,46 @@ jobs:
       - run: cargo install cargo-fuzz --locked
       - run: cargo fuzz build -O
         working-directory: fuzz
+
+  semver:
+    name: Semver check against the latest release
+    runs-on: ubuntu-latest
+    env:
+      RUSTFLAGS: ""
+    steps:
+      - uses: actions/checkout@v4
+      # Compares each publishable crate with its latest version on crates.io. Template-language
+      # changes are invisible to it; docs/API.md says how those are tracked.
+      - uses: obi1kenobi/cargo-semver-checks-action@v2
+
+  public-api:
+    name: Public API listings are current (docs/api)
+    runs-on: ubuntu-latest
+    env:
+      RUSTFLAGS: ""
+    steps:
+      - uses: actions/checkout@v4
+      # Pinned: rustdoc's JSON output changes between nightlies. Update the date together with
+      # cargo-public-api, and regenerate docs/api (see docs/API.md).
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-12-02
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install --locked cargo-public-api@0.53.0
+      - name: Regenerate the listings
+        run: |
+          for c in rustblade rustblade-axum rustblade-actix rustblade-laravel rustblade-cli rustblade-core; do
+            cargo +nightly-2026-12-02 public-api -p "$c" -sss > "docs/api/$c.txt"
+          done
+      - name: Fail if they changed
+        run: git diff --exit-code -- docs/api
+
+  publish-dry-run:
+    name: Publish dry run (all crates)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # A fresh target directory every run, so no stale build of a crate's previous version can
+      # hide a packaging error (see RELEASING.md).
+      - run: cargo publish --workspace --dry-run

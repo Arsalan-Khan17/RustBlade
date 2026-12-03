@@ -1,0 +1,23 @@
+pub mod rustblade_axum
+pub struct rustblade_axum::ViewError
+impl rustblade_axum::ViewError
+pub const fn rustblade_axum::ViewError::error(&self) -> &rustblade::error::Error
+impl axum_core::response::into_response::IntoResponse for rustblade_axum::ViewError
+pub fn rustblade_axum::ViewError::into_response(self) -> axum_core::response::Response
+impl core::error::Error for rustblade_axum::ViewError
+pub fn rustblade_axum::ViewError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for rustblade_axum::ViewError
+pub fn rustblade_axum::ViewError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for rustblade_axum::ViewError
+pub fn rustblade_axum::ViewError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct rustblade_axum::Views
+impl rustblade_axum::Views
+pub fn rustblade_axum::Views::engine(&self) -> &rustblade::engine::RustBlade
+pub const fn rustblade_axum::Views::from_arc(alloc::rcs::arc::Arc<rustblade::engine::RustBlade>) -> Self
+pub fn rustblade_axum::Views::new(rustblade::engine::RustBlade) -> Self
+pub fn rustblade_axum::Views::render<C: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, &C) -> core::result::Result<axum::response::Html<alloc::string::String>, rustblade_axum::ViewError>
+pub fn rustblade_axum::Views::render_fragment<C: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, &str, &C) -> core::result::Result<axum::response::Html<alloc::string::String>, rustblade_axum::ViewError>
+pub fn rustblade_axum::Views::render_with(&self, rustblade::engine::RenderRequest) -> core::result::Result<axum::response::Html<alloc::string::String>, rustblade_axum::ViewError>
+pub const fn rustblade_axum::Views::show_error_details(self, bool) -> Self
+impl core::fmt::Debug for rustblade_axum::Views
+pub fn rustblade_axum::Views::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result

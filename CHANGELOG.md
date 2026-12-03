@@ -15,6 +15,21 @@ Functions on values are now Rust's (decision D-10):
   - the `.length` pseudo-property.
 
   Each now fails with an error naming its replacement.
+- **`Map` is RustBlade's own type**, no longer an alias of `indexmap::IndexMap`.
+  - It has `new`, `with_capacity`, `len`, `is_empty`, `get`, `get_mut`, `contains_key`, `insert`, `remove` (keeps the order), `iter`, `iter_mut`, `keys`, `values`, `map["key"]`, `Extend`, `FromIterator` and `IntoIterator`.
+  - `IndexMap`-only methods such as `entry`, `shift_remove` and `get_index` are gone.
+  - `insert` takes any `Into<Arc<str>>` key: write `map.insert("name", value)`; `"name".into()` is now ambiguous.
+- `rustblade-core` and the `rustblade-cli` library are documented as internal (`docs/API.md`).
+
+### Added (0.2)
+
+- `docs/API.md` and generated listings of every crate's public items (`docs/api/`), checked in CI.
+- CI:
+  - `cargo semver-checks` against the latest release;
+  - a publish dry run of all crates;
+  - a `Release` workflow that creates the GitHub release from this changelog;
+  - scheduled runs of the Laravel conformance suite (weekly) and fuzzing (nightly, opening an issue on a crash).
+- `RELEASING.md`, and issue templates for bugs and Blade compatibility gaps.
 - `rustblade migrate` converts PHP functions to their Rust form, such as `strtoupper` → `to_ascii_uppercase()` and `count` → `len()`. It warns where Rust differs, as with `number_format(x, 2, '.', '')` → `format('{:.2}', x)`, which rounds halves to even. It marks `number_format` with thousands separators for manual work.
 
 ## [0.1.0] - 2026-12-03

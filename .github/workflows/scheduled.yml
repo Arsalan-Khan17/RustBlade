@@ -1,0 +1,67 @@
+name: Scheduled
+
+# Long checks that don't run on every push: the comparison with real Laravel (weekly) and
+# fuzzing (nightly). Both can also be started by hand from the Actions tab.
+on:
+  schedule:
+    - cron: "17 3 * * *" # nightly, 03:17 UTC: fuzzing
+    - cron: "41 4 * * 1" # Mondays, 04:41 UTC: Laravel conformance
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "fuzz, conformance or both"
+        default: both
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  conformance:
+    name: Laravel conformance (tests/laravel-conformance)
+    if: >-
+      github.event.schedule == '41 4 * * 1' ||
+      (github.event_name == 'workflow_dispatch' && inputs.job != 'fuzz')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Renders the same views with Laravel (in Docker) and RustBlade, and fails on a
+      # difference that isn't documented in docs/COMPATIBILITY.md §4.
+      - run: tests/laravel-conformance/run.sh
+
+  fuzz:
+    name: Fuzz ${{ matrix.target }} (10 minutes)
+    if: >-
+      github.event.schedule == '17 3 * * *' ||
+      (github.event_name == 'workflow_dispatch' && inputs.job != 'conformance')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [parse, expression, render, escape, view_name, migrate]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - run: cargo install cargo-fuzz --locked
+      - name: Fuzz
+        id: fuzz
+        working-directory: fuzz
+        run: cargo fuzz run ${{ matrix.target }} -O -- -max_total_time=600 -timeout=10
+      - name: Keep the crashing input
+        if: failure() && steps.fuzz.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-${{ matrix.target }}-${{ github.run_id }}
+          path: fuzz/artifacts/${{ matrix.target }}
+      - name: Open an issue
+        if: failure() && steps.fuzz.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create \
+            --title "Fuzzing found a failure in \`${{ matrix.target }}\`" \
+            --body "The nightly fuzz run of \`${{ matrix.target }}\` failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+          The crashing input is the workflow artifact \`fuzz-${{ matrix.target }}-${{ github.run_id }}\`. Reproduce with \`cargo fuzz run ${{ matrix.target }} <input>\` in \`fuzz/\`, add the input as a regression test, then fix (fuzz/README.md)."

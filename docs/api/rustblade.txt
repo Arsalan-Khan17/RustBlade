@@ -1,0 +1,171 @@
+pub mod rustblade
+pub use rustblade::AttributeBag
+pub use rustblade::Html
+pub use rustblade::Map
+pub use rustblade::MapIntoIter
+pub use rustblade::MapIter
+pub use rustblade::Slot
+pub use rustblade::Value
+pub use rustblade::escape_html
+pub macro rustblade::context!
+#[non_exhaustive] pub enum rustblade::ErrorKind
+pub rustblade::ErrorKind::Context
+pub rustblade::ErrorKind::InvalidName
+pub rustblade::ErrorKind::Load
+pub rustblade::ErrorKind::NotFound
+pub rustblade::ErrorKind::Render
+pub rustblade::ErrorKind::Syntax
+#[non_exhaustive] pub enum rustblade::Escape
+pub rustblade::Escape::Html
+pub rustblade::Escape::None
+#[non_exhaustive] pub enum rustblade::LoadError
+pub rustblade::LoadError::Io
+pub rustblade::LoadError::Io::path: std::path::PathBuf
+pub rustblade::LoadError::Io::source: core::io::error::Error
+pub rustblade::LoadError::NotFound
+pub rustblade::LoadError::NotFound::name: alloc::string::String
+pub rustblade::LoadError::NotFound::tried: alloc::vec::Vec<std::path::PathBuf>
+pub rustblade::LoadError::Other
+pub rustblade::LoadError::Other::message: alloc::string::String
+pub rustblade::LoadError::Other::name: alloc::string::String
+pub rustblade::LoadError::OutsideRoot
+pub rustblade::LoadError::OutsideRoot::path: std::path::PathBuf
+pub rustblade::LoadError::TooLarge
+pub rustblade::LoadError::TooLarge::limit: u64
+pub rustblade::LoadError::TooLarge::path: std::path::PathBuf
+pub rustblade::LoadError::TooLarge::size: u64
+pub rustblade::LoadError::UnknownNamespace
+pub rustblade::LoadError::UnknownNamespace::name: alloc::string::String
+pub rustblade::LoadError::UnknownNamespace::namespace: alloc::string::String
+#[non_exhaustive] pub enum rustblade::RawOutput
+pub rustblade::RawOutput::AllowStrings
+pub rustblade::RawOutput::TrustedOnly
+pub struct rustblade::Builder
+impl rustblade::Builder
+pub fn rustblade::Builder::build(self) -> rustblade::RustBlade
+pub const fn rustblade::Builder::cache_capacity(self, usize) -> Self
+pub fn rustblade::Builder::component(self, &str, impl rustblade::Component) -> Self
+pub const fn rustblade::Builder::escape(self, rustblade::Escape) -> Self
+pub fn rustblade::Builder::helper(self, &str, impl core::ops::function::Fn(&[rustblade_core::value::Value]) -> core::result::Result<rustblade_core::value::Value, alloc::string::String> + core::marker::Send + core::marker::Sync + 'static) -> Self
+pub fn rustblade::Builder::loader(self, impl rustblade::Loader) -> Self
+pub const fn rustblade::Builder::max_depth(self, usize) -> Self
+pub const fn rustblade::Builder::max_loop_iterations(self, u64) -> Self
+pub const fn rustblade::Builder::max_output_bytes(self, usize) -> Self
+pub const fn rustblade::Builder::max_template_bytes(self, u64) -> Self
+pub fn rustblade::Builder::namespace(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<std::path::PathBuf>) -> Self
+pub const fn rustblade::Builder::raw_output(self, rustblade::RawOutput) -> Self
+pub const fn rustblade::Builder::reload(self, bool) -> Self
+pub fn rustblade::Builder::root(self, impl core::convert::Into<std::path::PathBuf>) -> Self
+pub fn rustblade::Builder::share<T: serde_core::ser::Serialize + ?core::marker::Sized>(self, &str, &T) -> Self
+pub struct rustblade::Context
+impl rustblade::Context
+pub fn rustblade::Context::get(&self, &str) -> core::option::Option<&rustblade_core::value::Value>
+pub fn rustblade::Context::insert<T: serde_core::ser::Serialize + ?core::marker::Sized>(&mut self, &str, &T)
+pub fn rustblade::Context::is_empty(&self) -> bool
+pub fn rustblade::Context::new() -> Self
+impl serde_core::ser::Serialize for rustblade::Context
+pub fn rustblade::Context::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct rustblade::Error(_)
+impl rustblade::Error
+pub fn rustblade::Error::column(&self) -> core::option::Option<usize>
+pub fn rustblade::Error::help(&self) -> core::option::Option<&str>
+pub const fn rustblade::Error::kind(&self) -> rustblade::ErrorKind
+pub fn rustblade::Error::line(&self) -> core::option::Option<usize>
+pub fn rustblade::Error::message(&self) -> &str
+pub fn rustblade::Error::notes(&self) -> &[alloc::string::String]
+pub fn rustblade::Error::path(&self) -> core::option::Option<&std::path::Path>
+pub fn rustblade::Error::source_text(&self) -> core::option::Option<&str>
+pub fn rustblade::Error::template(&self) -> core::option::Option<&str>
+pub fn rustblade::Error::to_html_page(&self, bool) -> alloc::string::String
+impl core::error::Error for rustblade::Error
+pub fn rustblade::Error::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for rustblade::Error
+pub fn rustblade::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for rustblade::Error
+pub fn rustblade::Error::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct rustblade::FileSystemLoader
+impl rustblade::FileSystemLoader
+pub fn rustblade::FileSystemLoader::new(impl core::convert::Into<std::path::PathBuf>) -> Self
+pub const fn rustblade::FileSystemLoader::with_max_bytes(self, u64) -> Self
+pub fn rustblade::FileSystemLoader::with_namespace(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<std::path::PathBuf>) -> Self
+pub fn rustblade::FileSystemLoader::with_root(self, impl core::convert::Into<std::path::PathBuf>) -> Self
+impl rustblade::Loader for rustblade::FileSystemLoader
+pub fn rustblade::FileSystemLoader::load(&self, &rustblade::ViewName) -> core::result::Result<rustblade::Source, rustblade::LoadError>
+pub fn rustblade::FileSystemLoader::stamp(&self, &rustblade::ViewName) -> core::option::Option<rustblade::Stamp>
+pub struct rustblade::InvalidName
+pub rustblade::InvalidName::name: alloc::string::String
+pub struct rustblade::MemoryLoader
+impl rustblade::MemoryLoader
+pub fn rustblade::MemoryLoader::insert(&mut self, &str, impl core::convert::Into<alloc::string::String>) -> core::result::Result<(), rustblade::InvalidName>
+pub fn rustblade::MemoryLoader::new() -> Self
+pub fn rustblade::MemoryLoader::with(self, &str, impl core::convert::Into<alloc::string::String>) -> Self
+impl rustblade::Loader for rustblade::MemoryLoader
+pub fn rustblade::MemoryLoader::load(&self, &rustblade::ViewName) -> core::result::Result<rustblade::Source, rustblade::LoadError>
+pub fn rustblade::MemoryLoader::stamp(&self, &rustblade::ViewName) -> core::option::Option<rustblade::Stamp>
+pub struct rustblade::RenderRequest
+impl rustblade::RenderRequest
+pub fn rustblade::RenderRequest::data(self, rustblade_core::value::Map) -> Self
+pub const fn rustblade::RenderRequest::escape(self, rustblade::Escape) -> Self
+pub fn rustblade::RenderRequest::fragment(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rustblade::RenderRequest::helper(self, &str, impl core::ops::function::Fn(&[rustblade_core::value::Value]) -> core::result::Result<rustblade_core::value::Value, alloc::string::String> + core::marker::Send + core::marker::Sync + 'static) -> Self
+pub fn rustblade::RenderRequest::shared(self, rustblade_core::value::Map) -> Self
+pub fn rustblade::RenderRequest::source(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rustblade::RenderRequest::view(impl core::convert::Into<alloc::string::String>) -> Self
+impl core::fmt::Debug for rustblade::RenderRequest
+pub fn rustblade::RenderRequest::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct rustblade::RustBlade
+impl rustblade::RustBlade
+pub fn rustblade::RustBlade::builder() -> rustblade::Builder
+pub fn rustblade::RustBlade::cached_templates(&self) -> usize
+pub fn rustblade::RustBlade::clear_cache(&self)
+pub fn rustblade::RustBlade::new(impl core::convert::Into<std::path::PathBuf>) -> Self
+pub fn rustblade::RustBlade::render<C: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, &C) -> core::result::Result<alloc::string::String, rustblade::Error>
+pub fn rustblade::RustBlade::render_fragment<C: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, &str, &C) -> core::result::Result<alloc::string::String, rustblade::Error>
+pub fn rustblade::RustBlade::render_source<C: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, &C) -> core::result::Result<alloc::string::String, rustblade::Error>
+pub fn rustblade::RustBlade::render_with(&self, rustblade::RenderRequest) -> core::result::Result<alloc::string::String, rustblade::Error>
+impl core::fmt::Debug for rustblade::RustBlade
+pub fn rustblade::RustBlade::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct rustblade::SerializeError(_)
+impl core::error::Error for rustblade::SerializeError
+impl core::fmt::Display for rustblade::SerializeError
+pub fn rustblade::SerializeError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl serde_core::ser::Error for rustblade::SerializeError
+pub fn rustblade::SerializeError::custom<T: core::fmt::Display>(T) -> Self
+#[non_exhaustive] pub struct rustblade::Source
+pub rustblade::Source::path: core::option::Option<std::path::PathBuf>
+pub rustblade::Source::text: alloc::string::String
+impl rustblade::Source
+pub fn rustblade::Source::new(impl core::convert::Into<alloc::string::String>, core::option::Option<std::path::PathBuf>) -> Self
+pub struct rustblade::Stamp(_)
+impl rustblade::Stamp
+pub fn rustblade::Stamp::of(&impl core::hash::Hash) -> Self
+pub struct rustblade::ViewName
+impl rustblade::ViewName
+pub fn rustblade::ViewName::namespace(&self) -> core::option::Option<&str>
+pub fn rustblade::ViewName::parse(&str) -> core::result::Result<Self, rustblade::InvalidName>
+pub fn rustblade::ViewName::relative_path(&self) -> alloc::string::String
+impl core::fmt::Debug for rustblade::ViewName
+pub fn rustblade::ViewName::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for rustblade::ViewName
+pub fn rustblade::ViewName::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub const rustblade::DEFAULT_CACHE_CAPACITY: usize
+pub const rustblade::DEFAULT_MAX_DEPTH: usize
+pub const rustblade::DEFAULT_MAX_LOOP_ITERATIONS: u64
+pub const rustblade::DEFAULT_MAX_OUTPUT_BYTES: usize
+pub const rustblade::DEFAULT_MAX_TEMPLATE_BYTES: u64
+pub const rustblade::EXTENSION: &str
+pub trait rustblade::Component: core::marker::Send + core::marker::Sync + 'static
+pub fn rustblade::Component::data(&self, &rustblade_core::value::Map) -> core::result::Result<rustblade::Context, alloc::string::String>
+pub fn rustblade::Component::props(&self) -> &[&str]
+pub fn rustblade::Component::view(&self) -> &str
+pub trait rustblade::Loader: core::marker::Send + core::marker::Sync + 'static
+pub fn rustblade::Loader::load(&self, &rustblade::ViewName) -> core::result::Result<rustblade::Source, rustblade::LoadError>
+pub fn rustblade::Loader::stamp(&self, &rustblade::ViewName) -> core::option::Option<rustblade::Stamp>
+impl rustblade::Loader for rustblade::FileSystemLoader
+pub fn rustblade::FileSystemLoader::load(&self, &rustblade::ViewName) -> core::result::Result<rustblade::Source, rustblade::LoadError>
+pub fn rustblade::FileSystemLoader::stamp(&self, &rustblade::ViewName) -> core::option::Option<rustblade::Stamp>
+impl rustblade::Loader for rustblade::MemoryLoader
+pub fn rustblade::MemoryLoader::load(&self, &rustblade::ViewName) -> core::result::Result<rustblade::Source, rustblade::LoadError>
+pub fn rustblade::MemoryLoader::stamp(&self, &rustblade::ViewName) -> core::option::Option<rustblade::Stamp>
+pub fn rustblade::to_value<T: serde_core::ser::Serialize + ?core::marker::Sized>(&T) -> core::result::Result<rustblade_core::value::Value, rustblade::SerializeError>
+pub type rustblade::HelperFn = (dyn core::ops::function::Fn(&[rustblade_core::value::Value]) -> core::result::Result<rustblade_core::value::Value, alloc::string::String> + core::marker::Send + core::marker::Sync)

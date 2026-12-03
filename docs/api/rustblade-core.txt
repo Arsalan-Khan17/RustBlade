@@ -1,0 +1,468 @@
+pub mod rustblade_core
+pub mod rustblade_core::ast
+pub enum rustblade_core::ast::Attr
+pub rustblade_core::ast::Attr::Bound
+pub rustblade_core::ast::Attr::Bound::expr: rustblade_core::expression::Expr
+pub rustblade_core::ast::Attr::Bound::name: alloc::string::String
+pub rustblade_core::ast::Attr::Bound::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Attr::Forward
+pub rustblade_core::ast::Attr::Forward::expr: rustblade_core::expression::Expr
+pub rustblade_core::ast::Attr::Forward::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Attr::Literal
+pub rustblade_core::ast::Attr::Literal::name: alloc::string::String
+pub rustblade_core::ast::Attr::Literal::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Attr::Literal::value: core::option::Option<alloc::vec::Vec<rustblade_core::ast::Interp>>
+pub enum rustblade_core::ast::AttributeKind
+pub rustblade_core::ast::AttributeKind::Checked
+pub rustblade_core::ast::AttributeKind::Class
+pub rustblade_core::ast::AttributeKind::Disabled
+pub rustblade_core::ast::AttributeKind::Readonly
+pub rustblade_core::ast::AttributeKind::Required
+pub rustblade_core::ast::AttributeKind::Selected
+pub rustblade_core::ast::AttributeKind::Style
+impl rustblade_core::ast::AttributeKind
+pub const fn rustblade_core::ast::AttributeKind::name(self) -> &'static str
+pub enum rustblade_core::ast::ComponentName
+pub rustblade_core::ast::ComponentName::Dynamic(rustblade_core::expression::Expr)
+pub rustblade_core::ast::ComponentName::Static(alloc::string::String)
+pub enum rustblade_core::ast::IncludeKind
+pub rustblade_core::ast::IncludeKind::Include
+pub rustblade_core::ast::IncludeKind::IncludeFirst
+pub rustblade_core::ast::IncludeKind::IncludeIf
+pub rustblade_core::ast::IncludeKind::IncludeUnless
+pub rustblade_core::ast::IncludeKind::IncludeWhen
+pub enum rustblade_core::ast::Interp
+pub rustblade_core::ast::Interp::Echo(rustblade_core::expression::Expr)
+pub rustblade_core::ast::Interp::Text(rustblade_core::diagnostics::Span)
+#[non_exhaustive] pub enum rustblade_core::ast::Node
+pub rustblade_core::ast::Node::Attribute
+pub rustblade_core::ast::Node::Attribute::expr: rustblade_core::expression::Expr
+pub rustblade_core::ast::Node::Attribute::kind: rustblade_core::ast::AttributeKind
+pub rustblade_core::ast::Node::Attribute::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Aware
+pub rustblade_core::ast::Node::Aware::entries: alloc::vec::Vec<(alloc::string::String, core::option::Option<rustblade_core::expression::Expr>)>
+pub rustblade_core::ast::Node::Aware::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Bind
+pub rustblade_core::ast::Node::Bind::args: alloc::vec::Vec<rustblade_core::expression::Expr>
+pub rustblade_core::ast::Node::Bind::body: alloc::vec::Vec<rustblade_core::ast::Node>
+pub rustblade_core::ast::Node::Bind::helper: alloc::string::String
+pub rustblade_core::ast::Node::Bind::otherwise: core::option::Option<alloc::vec::Vec<rustblade_core::ast::Node>>
+pub rustblade_core::ast::Node::Bind::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Bind::var: alloc::string::String
+pub rustblade_core::ast::Node::Break
+pub rustblade_core::ast::Node::Break::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Break::when: core::option::Option<rustblade_core::expression::Expr>
+pub rustblade_core::ast::Node::Component
+pub rustblade_core::ast::Node::Component::attrs: alloc::vec::Vec<rustblade_core::ast::Attr>
+pub rustblade_core::ast::Node::Component::body: core::option::Option<alloc::vec::Vec<rustblade_core::ast::Node>>
+pub rustblade_core::ast::Node::Component::name: rustblade_core::ast::ComponentName
+pub rustblade_core::ast::Node::Component::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Continue
+pub rustblade_core::ast::Node::Continue::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Continue::when: core::option::Option<rustblade_core::expression::Expr>
+pub rustblade_core::ast::Node::Echo
+pub rustblade_core::ast::Node::Echo::expr: rustblade_core::expression::Expr
+pub rustblade_core::ast::Node::Echo::raw: bool
+pub rustblade_core::ast::Node::Echo::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Extends
+pub rustblade_core::ast::Node::Extends::data: core::option::Option<rustblade_core::expression::Expr>
+pub rustblade_core::ast::Node::Extends::name: rustblade_core::expression::Expr
+pub rustblade_core::ast::Node::Extends::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Foreach
+pub rustblade_core::ast::Node::Foreach::body: alloc::vec::Vec<rustblade_core::ast::Node>
+pub rustblade_core::ast::Node::Foreach::empty: core::option::Option<alloc::vec::Vec<rustblade_core::ast::Node>>
+pub rustblade_core::ast::Node::Foreach::head: rustblade_core::expression::ForeachHead
+pub rustblade_core::ast::Node::Foreach::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Fragment
+pub rustblade_core::ast::Node::Fragment::body: alloc::vec::Vec<rustblade_core::ast::Node>
+pub rustblade_core::ast::Node::Fragment::name: rustblade_core::expression::Expr
+pub rustblade_core::ast::Node::Fragment::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::If
+pub rustblade_core::ast::Node::If::branches: alloc::vec::Vec<rustblade_core::ast::Branch>
+pub rustblade_core::ast::Node::If::otherwise: core::option::Option<alloc::vec::Vec<rustblade_core::ast::Node>>
+pub rustblade_core::ast::Node::If::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Include
+pub rustblade_core::ast::Node::Include::args: alloc::vec::Vec<rustblade_core::expression::Expr>
+pub rustblade_core::ast::Node::Include::kind: rustblade_core::ast::IncludeKind
+pub rustblade_core::ast::Node::Include::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Js
+pub rustblade_core::ast::Node::Js::expr: rustblade_core::expression::Expr
+pub rustblade_core::ast::Node::Js::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Json
+pub rustblade_core::ast::Node::Json::expr: rustblade_core::expression::Expr
+pub rustblade_core::ast::Node::Json::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Method
+pub rustblade_core::ast::Node::Method::expr: rustblade_core::expression::Expr
+pub rustblade_core::ast::Node::Method::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Once
+pub rustblade_core::ast::Node::Once::body: alloc::vec::Vec<rustblade_core::ast::Node>
+pub rustblade_core::ast::Node::Once::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Parent
+pub rustblade_core::ast::Node::Parent::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Props
+pub rustblade_core::ast::Node::Props::defaults: alloc::vec::Vec<(alloc::string::String, rustblade_core::expression::Expr)>
+pub rustblade_core::ast::Node::Props::required: alloc::vec::Vec<alloc::string::String>
+pub rustblade_core::ast::Node::Props::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Push
+pub rustblade_core::ast::Node::Push::body: alloc::vec::Vec<rustblade_core::ast::Node>
+pub rustblade_core::ast::Node::Push::once: core::option::Option<core::option::Option<rustblade_core::expression::Expr>>
+pub rustblade_core::ast::Node::Push::prepend: bool
+pub rustblade_core::ast::Node::Push::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Push::stack: rustblade_core::expression::Expr
+pub rustblade_core::ast::Node::Push::when: core::option::Option<rustblade_core::expression::Expr>
+pub rustblade_core::ast::Node::Section
+pub rustblade_core::ast::Node::Section::body: rustblade_core::ast::SectionBody
+pub rustblade_core::ast::Node::Section::name: rustblade_core::expression::Expr
+pub rustblade_core::ast::Node::Section::show: bool
+pub rustblade_core::ast::Node::Section::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Slot
+pub rustblade_core::ast::Node::Slot::attrs: alloc::vec::Vec<rustblade_core::ast::Attr>
+pub rustblade_core::ast::Node::Slot::body: alloc::vec::Vec<rustblade_core::ast::Node>
+pub rustblade_core::ast::Node::Slot::name: alloc::string::String
+pub rustblade_core::ast::Node::Slot::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Stack
+pub rustblade_core::ast::Node::Stack::name: rustblade_core::expression::Expr
+pub rustblade_core::ast::Node::Stack::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Switch
+pub rustblade_core::ast::Node::Switch::cases: alloc::vec::Vec<rustblade_core::ast::Case>
+pub rustblade_core::ast::Node::Switch::default: core::option::Option<alloc::vec::Vec<rustblade_core::ast::Node>>
+pub rustblade_core::ast::Node::Switch::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Switch::subject: rustblade_core::expression::Expr
+pub rustblade_core::ast::Node::Text(rustblade_core::diagnostics::Span)
+pub rustblade_core::ast::Node::Yield
+pub rustblade_core::ast::Node::Yield::default: core::option::Option<rustblade_core::expression::Expr>
+pub rustblade_core::ast::Node::Yield::name: rustblade_core::expression::Expr
+pub rustblade_core::ast::Node::Yield::span: rustblade_core::diagnostics::Span
+pub enum rustblade_core::ast::SectionBody
+pub rustblade_core::ast::SectionBody::Block(alloc::vec::Vec<rustblade_core::ast::Node>)
+pub rustblade_core::ast::SectionBody::Inline(rustblade_core::expression::Expr)
+pub enum rustblade_core::ast::Test
+pub rustblade_core::ast::Test::Empty(rustblade_core::expression::Expr)
+pub rustblade_core::ast::Test::Falsy(rustblade_core::expression::Expr)
+pub rustblade_core::ast::Test::HasSection(rustblade_core::expression::Expr)
+pub rustblade_core::ast::Test::Isset(rustblade_core::expression::Expr)
+pub rustblade_core::ast::Test::SectionMissing(rustblade_core::expression::Expr)
+pub rustblade_core::ast::Test::Truthy(rustblade_core::expression::Expr)
+pub struct rustblade_core::ast::Branch
+pub rustblade_core::ast::Branch::body: alloc::vec::Vec<rustblade_core::ast::Node>
+pub rustblade_core::ast::Branch::test: rustblade_core::ast::Test
+pub struct rustblade_core::ast::Case
+pub rustblade_core::ast::Case::body: alloc::vec::Vec<rustblade_core::ast::Node>
+pub rustblade_core::ast::Case::values: alloc::vec::Vec<rustblade_core::expression::Expr>
+pub mod rustblade_core::component
+pub struct rustblade_core::component::AttributeBag(_)
+impl rustblade_core::component::AttributeBag
+pub fn rustblade_core::component::AttributeBag::call(&self, &str, &[rustblade_core::Value]) -> core::result::Result<rustblade_core::Value, alloc::string::String>
+pub fn rustblade_core::component::AttributeBag::get(&self, &str) -> core::option::Option<&rustblade_core::Value>
+pub fn rustblade_core::component::AttributeBag::insert(&mut self, impl core::convert::Into<alloc::string::String>, rustblade_core::Value)
+pub fn rustblade_core::component::AttributeBag::is_empty(&self) -> bool
+pub fn rustblade_core::component::AttributeBag::iter(&self) -> impl core::iter::traits::iterator::Iterator<Item = (&str, &rustblade_core::Value)>
+pub fn rustblade_core::component::AttributeBag::merge(&self, &rustblade_core::Map) -> Self
+pub fn rustblade_core::component::AttributeBag::new() -> Self
+pub fn rustblade_core::component::AttributeBag::remove_prop(&mut self, &str) -> core::option::Option<rustblade_core::Value>
+pub fn rustblade_core::component::AttributeBag::to_html(&self) -> core::result::Result<rustblade_core::Html, alloc::string::String>
+pub struct rustblade_core::component::Slot
+impl rustblade_core::component::Slot
+pub const fn rustblade_core::component::Slot::attributes(&self) -> &rustblade_core::component::AttributeBag
+pub fn rustblade_core::component::Slot::call(&self, &str, &[rustblade_core::Value]) -> core::result::Result<rustblade_core::Value, alloc::string::String>
+pub fn rustblade_core::component::Slot::has_actual_content(&self) -> bool
+pub const fn rustblade_core::component::Slot::html(&self) -> &rustblade_core::Html
+pub fn rustblade_core::component::Slot::is_empty(&self) -> bool
+pub const fn rustblade_core::component::Slot::new(rustblade_core::Html, rustblade_core::component::AttributeBag) -> Self
+pub fn rustblade_core::component::camel(&str) -> alloc::string::String
+pub mod rustblade_core::diagnostics
+#[non_exhaustive] pub enum rustblade_core::diagnostics::DiagnosticKind
+pub rustblade_core::diagnostics::DiagnosticKind::Render
+pub rustblade_core::diagnostics::DiagnosticKind::Syntax
+pub struct rustblade_core::diagnostics::Diagnostic
+pub rustblade_core::diagnostics::Diagnostic::help: core::option::Option<alloc::string::String>
+pub rustblade_core::diagnostics::Diagnostic::kind: rustblade_core::diagnostics::DiagnosticKind
+pub rustblade_core::diagnostics::Diagnostic::message: alloc::string::String
+pub rustblade_core::diagnostics::Diagnostic::span: rustblade_core::diagnostics::Span
+impl rustblade_core::diagnostics::Diagnostic
+pub fn rustblade_core::diagnostics::Diagnostic::render(impl core::convert::Into<alloc::string::String>, rustblade_core::diagnostics::Span) -> Self
+pub fn rustblade_core::diagnostics::Diagnostic::syntax(impl core::convert::Into<alloc::string::String>, rustblade_core::diagnostics::Span) -> Self
+pub fn rustblade_core::diagnostics::Diagnostic::with_help(self, impl core::convert::Into<alloc::string::String>) -> Self
+impl core::error::Error for rustblade_core::diagnostics::Diagnostic
+impl core::fmt::Display for rustblade_core::diagnostics::Diagnostic
+pub fn rustblade_core::diagnostics::Diagnostic::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct rustblade_core::diagnostics::Location
+pub rustblade_core::diagnostics::Location::column: usize
+pub rustblade_core::diagnostics::Location::line: usize
+impl core::fmt::Display for rustblade_core::diagnostics::Location
+pub fn rustblade_core::diagnostics::Location::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct rustblade_core::diagnostics::Span
+pub rustblade_core::diagnostics::Span::end: usize
+pub rustblade_core::diagnostics::Span::start: usize
+impl rustblade_core::diagnostics::Span
+pub const fn rustblade_core::diagnostics::Span::is_empty(&self) -> bool
+pub fn rustblade_core::diagnostics::Span::join(self, Self) -> Self
+pub const fn rustblade_core::diagnostics::Span::len(&self) -> usize
+pub const fn rustblade_core::diagnostics::Span::new(usize, usize) -> Self
+pub fn rustblade_core::diagnostics::line_text(&str, usize) -> &str
+pub fn rustblade_core::diagnostics::locate(&str, usize) -> rustblade_core::diagnostics::Location
+pub mod rustblade_core::directives
+pub enum rustblade_core::directives::Args
+pub rustblade_core::directives::Args::None
+pub rustblade_core::directives::Args::Optional
+pub rustblade_core::directives::Args::Required
+pub enum rustblade_core::directives::Support
+pub rustblade_core::directives::Support::Later
+pub rustblade_core::directives::Support::Never
+pub rustblade_core::directives::Support::Yes
+pub struct rustblade_core::directives::Spec
+pub rustblade_core::directives::Spec::args: rustblade_core::directives::Args
+pub rustblade_core::directives::Spec::name: &'static str
+pub rustblade_core::directives::Spec::structural: bool
+pub rustblade_core::directives::Spec::support: rustblade_core::directives::Support
+pub const rustblade_core::directives::DIRECTIVES: &[rustblade_core::directives::Spec]
+pub fn rustblade_core::directives::lookup(&str) -> core::option::Option<&'static rustblade_core::directives::Spec>
+pub mod rustblade_core::evaluator
+pub struct rustblade_core::evaluator::Env<'a>
+pub rustblade_core::evaluator::Env::functions: &'a dyn rustblade_core::evaluator::Functions
+pub rustblade_core::evaluator::Env::scope: &'a dyn rustblade_core::evaluator::Scope
+pub struct rustblade_core::evaluator::NoFunctions
+impl rustblade_core::evaluator::Functions for rustblade_core::evaluator::NoFunctions
+pub fn rustblade_core::evaluator::NoFunctions::call(&self, &str, &[rustblade_core::Value]) -> core::option::Option<core::result::Result<rustblade_core::Value, alloc::string::String>>
+pub fn rustblade_core::evaluator::NoFunctions::names(&self) -> alloc::vec::Vec<alloc::string::String>
+pub trait rustblade_core::evaluator::Functions
+pub fn rustblade_core::evaluator::Functions::call(&self, &str, &[rustblade_core::Value]) -> core::option::Option<core::result::Result<rustblade_core::Value, alloc::string::String>>
+pub fn rustblade_core::evaluator::Functions::names(&self) -> alloc::vec::Vec<alloc::string::String>
+impl rustblade_core::evaluator::Functions for rustblade_core::evaluator::NoFunctions
+pub fn rustblade_core::evaluator::NoFunctions::call(&self, &str, &[rustblade_core::Value]) -> core::option::Option<core::result::Result<rustblade_core::Value, alloc::string::String>>
+pub fn rustblade_core::evaluator::NoFunctions::names(&self) -> alloc::vec::Vec<alloc::string::String>
+pub trait rustblade_core::evaluator::Scope
+pub fn rustblade_core::evaluator::Scope::lookup(&self, &str) -> core::option::Option<&rustblade_core::Value>
+impl rustblade_core::evaluator::Scope for rustblade_core::Map
+pub fn rustblade_core::Map::lookup(&self, &str) -> core::option::Option<&rustblade_core::Value>
+pub fn rustblade_core::evaluator::compare(&rustblade_core::Value, &rustblade_core::Value) -> core::result::Result<core::option::Option<core::cmp::Ordering>, (&'static str, &'static str)>
+pub fn rustblade_core::evaluator::evaluate(&rustblade_core::expression::Expr, rustblade_core::evaluator::Env<'_>) -> core::result::Result<rustblade_core::Value, rustblade_core::diagnostics::Diagnostic>
+pub fn rustblade_core::evaluator::evaluate_lenient(&rustblade_core::expression::Expr, rustblade_core::evaluator::Env<'_>) -> core::result::Result<rustblade_core::Value, rustblade_core::diagnostics::Diagnostic>
+pub mod rustblade_core::expression
+pub enum rustblade_core::expression::BinaryOp
+pub rustblade_core::expression::BinaryOp::And
+pub rustblade_core::expression::BinaryOp::Coalesce
+pub rustblade_core::expression::BinaryOp::Eq
+pub rustblade_core::expression::BinaryOp::Ge
+pub rustblade_core::expression::BinaryOp::Gt
+pub rustblade_core::expression::BinaryOp::Le
+pub rustblade_core::expression::BinaryOp::Lt
+pub rustblade_core::expression::BinaryOp::Ne
+pub rustblade_core::expression::BinaryOp::Or
+impl rustblade_core::expression::BinaryOp
+pub const fn rustblade_core::expression::BinaryOp::symbol(self) -> &'static str
+#[non_exhaustive] pub enum rustblade_core::expression::Expr
+pub rustblade_core::expression::Expr::Binary
+pub rustblade_core::expression::Expr::Binary::lhs: alloc::boxed::Box<rustblade_core::expression::Expr>
+pub rustblade_core::expression::Expr::Binary::op: rustblade_core::expression::BinaryOp
+pub rustblade_core::expression::Expr::Binary::rhs: alloc::boxed::Box<rustblade_core::expression::Expr>
+pub rustblade_core::expression::Expr::Binary::span: rustblade_core::diagnostics::Span
+pub rustblade_core::expression::Expr::Call
+pub rustblade_core::expression::Expr::Call::args: alloc::vec::Vec<rustblade_core::expression::Expr>
+pub rustblade_core::expression::Expr::Call::name: alloc::string::String
+pub rustblade_core::expression::Expr::Call::span: rustblade_core::diagnostics::Span
+pub rustblade_core::expression::Expr::Get
+pub rustblade_core::expression::Expr::Get::key: alloc::string::String
+pub rustblade_core::expression::Expr::Get::object: alloc::boxed::Box<rustblade_core::expression::Expr>
+pub rustblade_core::expression::Expr::Get::optional: bool
+pub rustblade_core::expression::Expr::Get::span: rustblade_core::diagnostics::Span
+pub rustblade_core::expression::Expr::Index
+pub rustblade_core::expression::Expr::Index::index: alloc::boxed::Box<rustblade_core::expression::Expr>
+pub rustblade_core::expression::Expr::Index::object: alloc::boxed::Box<rustblade_core::expression::Expr>
+pub rustblade_core::expression::Expr::Index::span: rustblade_core::diagnostics::Span
+pub rustblade_core::expression::Expr::List
+pub rustblade_core::expression::Expr::List::items: alloc::vec::Vec<rustblade_core::expression::Expr>
+pub rustblade_core::expression::Expr::List::span: rustblade_core::diagnostics::Span
+pub rustblade_core::expression::Expr::Literal
+pub rustblade_core::expression::Expr::Literal::span: rustblade_core::diagnostics::Span
+pub rustblade_core::expression::Expr::Literal::value: rustblade_core::expression::Literal
+pub rustblade_core::expression::Expr::Map
+pub rustblade_core::expression::Expr::Map::entries: alloc::vec::Vec<(alloc::string::String, rustblade_core::expression::Expr)>
+pub rustblade_core::expression::Expr::Map::span: rustblade_core::diagnostics::Span
+pub rustblade_core::expression::Expr::Method
+pub rustblade_core::expression::Expr::Method::args: alloc::vec::Vec<rustblade_core::expression::Expr>
+pub rustblade_core::expression::Expr::Method::name: alloc::string::String
+pub rustblade_core::expression::Expr::Method::object: alloc::boxed::Box<rustblade_core::expression::Expr>
+pub rustblade_core::expression::Expr::Method::span: rustblade_core::diagnostics::Span
+pub rustblade_core::expression::Expr::Unary
+pub rustblade_core::expression::Expr::Unary::expr: alloc::boxed::Box<rustblade_core::expression::Expr>
+pub rustblade_core::expression::Expr::Unary::op: rustblade_core::expression::UnaryOp
+pub rustblade_core::expression::Expr::Unary::span: rustblade_core::diagnostics::Span
+pub rustblade_core::expression::Expr::Var
+pub rustblade_core::expression::Expr::Var::name: alloc::string::String
+pub rustblade_core::expression::Expr::Var::span: rustblade_core::diagnostics::Span
+impl rustblade_core::expression::Expr
+pub const fn rustblade_core::expression::Expr::span(&self) -> rustblade_core::diagnostics::Span
+impl core::fmt::Display for rustblade_core::expression::Expr
+pub fn rustblade_core::expression::Expr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum rustblade_core::expression::Literal
+pub rustblade_core::expression::Literal::Bool(bool)
+pub rustblade_core::expression::Literal::Float(f64)
+pub rustblade_core::expression::Literal::Int(i64)
+pub rustblade_core::expression::Literal::Null
+pub rustblade_core::expression::Literal::Str(alloc::string::String)
+pub enum rustblade_core::expression::UnaryOp
+pub rustblade_core::expression::UnaryOp::Neg
+pub rustblade_core::expression::UnaryOp::Not
+pub struct rustblade_core::expression::ForeachHead
+pub rustblade_core::expression::ForeachHead::key: core::option::Option<alloc::string::String>
+pub rustblade_core::expression::ForeachHead::subject: rustblade_core::expression::Expr
+pub rustblade_core::expression::ForeachHead::value: alloc::string::String
+pub const rustblade_core::expression::MAX_NESTING: usize
+pub fn rustblade_core::expression::parse_arguments(&str, rustblade_core::diagnostics::Span) -> core::result::Result<alloc::vec::Vec<rustblade_core::expression::Expr>, rustblade_core::diagnostics::Diagnostic>
+pub fn rustblade_core::expression::parse_expression(&str, rustblade_core::diagnostics::Span) -> core::result::Result<rustblade_core::expression::Expr, rustblade_core::diagnostics::Diagnostic>
+pub fn rustblade_core::expression::parse_foreach(&str, rustblade_core::diagnostics::Span) -> core::result::Result<rustblade_core::expression::ForeachHead, rustblade_core::diagnostics::Diagnostic>
+pub mod rustblade_core::json
+pub fn rustblade_core::json::to_js(&rustblade_core::Value) -> alloc::string::String
+pub fn rustblade_core::json::to_json(&rustblade_core::Value, bool) -> alloc::string::String
+pub mod rustblade_core::lexer
+pub enum rustblade_core::lexer::TokenKind
+pub rustblade_core::lexer::TokenKind::Comment
+pub rustblade_core::lexer::TokenKind::Directive
+pub rustblade_core::lexer::TokenKind::Echo
+pub rustblade_core::lexer::TokenKind::RawEcho
+pub rustblade_core::lexer::TokenKind::Tag
+pub rustblade_core::lexer::TokenKind::Text
+pub struct rustblade_core::lexer::Token
+pub rustblade_core::lexer::Token::args: core::option::Option<rustblade_core::diagnostics::Span>
+pub rustblade_core::lexer::Token::inner: rustblade_core::diagnostics::Span
+pub rustblade_core::lexer::Token::kind: rustblade_core::lexer::TokenKind
+pub rustblade_core::lexer::Token::span: rustblade_core::diagnostics::Span
+pub fn rustblade_core::lexer::tokenize(&str) -> core::result::Result<alloc::vec::Vec<rustblade_core::lexer::Token>, rustblade_core::diagnostics::Diagnostic>
+pub mod rustblade_core::parser
+pub const rustblade_core::parser::MAX_NESTING: usize
+pub fn rustblade_core::parser::parse(&str) -> core::result::Result<alloc::vec::Vec<rustblade_core::ast::Node>, rustblade_core::diagnostics::Diagnostic>
+pub fn rustblade_core::parser::text(&str, rustblade_core::diagnostics::Span) -> &str
+#[non_exhaustive] pub enum rustblade_core::DiagnosticKind
+pub rustblade_core::DiagnosticKind::Render
+pub rustblade_core::DiagnosticKind::Syntax
+#[non_exhaustive] pub enum rustblade_core::Value
+pub rustblade_core::Value::Attributes(alloc::rcs::arc::Arc<rustblade_core::component::AttributeBag>)
+pub rustblade_core::Value::Bool(bool)
+pub rustblade_core::Value::Float(f64)
+pub rustblade_core::Value::Html(rustblade_core::Html)
+pub rustblade_core::Value::Int(i64)
+pub rustblade_core::Value::List(alloc::rcs::arc::Arc<alloc::vec::Vec<rustblade_core::Value>>)
+pub rustblade_core::Value::Map(alloc::rcs::arc::Arc<rustblade_core::Map>)
+pub rustblade_core::Value::Null
+pub rustblade_core::Value::Slot(alloc::rcs::arc::Arc<rustblade_core::component::Slot>)
+pub rustblade_core::Value::Str(alloc::rcs::arc::Arc<str>)
+impl rustblade_core::Value
+pub fn rustblade_core::Value::equals(&self, &Self) -> bool
+pub const fn rustblade_core::Value::is_null(&self) -> bool
+pub fn rustblade_core::Value::is_truthy(&self) -> bool
+pub const fn rustblade_core::Value::type_name(&self) -> &'static str
+impl core::convert::From<&str> for rustblade_core::Value
+pub fn rustblade_core::Value::from(&str) -> Self
+impl core::convert::From<alloc::string::String> for rustblade_core::Value
+pub fn rustblade_core::Value::from(alloc::string::String) -> Self
+impl core::convert::From<alloc::vec::Vec<rustblade_core::Value>> for rustblade_core::Value
+pub fn rustblade_core::Value::from(alloc::vec::Vec<rustblade_core::Value>) -> Self
+impl core::convert::From<bool> for rustblade_core::Value
+pub fn rustblade_core::Value::from(bool) -> Self
+impl core::convert::From<f64> for rustblade_core::Value
+pub fn rustblade_core::Value::from(f64) -> Self
+impl core::convert::From<i16> for rustblade_core::Value
+pub fn rustblade_core::Value::from(i16) -> Self
+impl core::convert::From<i32> for rustblade_core::Value
+pub fn rustblade_core::Value::from(i32) -> Self
+impl core::convert::From<i64> for rustblade_core::Value
+pub fn rustblade_core::Value::from(i64) -> Self
+impl core::convert::From<i8> for rustblade_core::Value
+pub fn rustblade_core::Value::from(i8) -> Self
+impl core::convert::From<rustblade_core::Html> for rustblade_core::Value
+pub fn rustblade_core::Value::from(rustblade_core::Html) -> Self
+impl core::convert::From<rustblade_core::Map> for rustblade_core::Value
+pub fn rustblade_core::Value::from(rustblade_core::Map) -> Self
+impl core::convert::From<u16> for rustblade_core::Value
+pub fn rustblade_core::Value::from(u16) -> Self
+impl core::convert::From<u32> for rustblade_core::Value
+pub fn rustblade_core::Value::from(u32) -> Self
+impl core::convert::From<u8> for rustblade_core::Value
+pub fn rustblade_core::Value::from(u8) -> Self
+impl<T: core::convert::Into<rustblade_core::Value>> core::convert::From<core::option::Option<T>> for rustblade_core::Value
+pub fn rustblade_core::Value::from(core::option::Option<T>) -> Self
+pub struct rustblade_core::Diagnostic
+pub rustblade_core::Diagnostic::help: core::option::Option<alloc::string::String>
+pub rustblade_core::Diagnostic::kind: rustblade_core::diagnostics::DiagnosticKind
+pub rustblade_core::Diagnostic::message: alloc::string::String
+pub rustblade_core::Diagnostic::span: rustblade_core::diagnostics::Span
+impl rustblade_core::diagnostics::Diagnostic
+pub fn rustblade_core::diagnostics::Diagnostic::render(impl core::convert::Into<alloc::string::String>, rustblade_core::diagnostics::Span) -> Self
+pub fn rustblade_core::diagnostics::Diagnostic::syntax(impl core::convert::Into<alloc::string::String>, rustblade_core::diagnostics::Span) -> Self
+pub fn rustblade_core::diagnostics::Diagnostic::with_help(self, impl core::convert::Into<alloc::string::String>) -> Self
+impl core::error::Error for rustblade_core::diagnostics::Diagnostic
+impl core::fmt::Display for rustblade_core::diagnostics::Diagnostic
+pub fn rustblade_core::diagnostics::Diagnostic::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct rustblade_core::Html(_)
+impl rustblade_core::Html
+pub fn rustblade_core::Html::as_str(&self) -> &str
+pub fn rustblade_core::Html::is_empty(&self) -> bool
+pub fn rustblade_core::Html::trusted(impl core::convert::Into<alloc::string::String>) -> Self
+impl core::convert::From<rustblade_core::Html> for rustblade_core::Value
+pub fn rustblade_core::Value::from(rustblade_core::Html) -> Self
+impl core::fmt::Debug for rustblade_core::Html
+pub fn rustblade_core::Html::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for rustblade_core::Html
+pub fn rustblade_core::Html::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct rustblade_core::Location
+pub rustblade_core::Location::column: usize
+pub rustblade_core::Location::line: usize
+impl core::fmt::Display for rustblade_core::diagnostics::Location
+pub fn rustblade_core::diagnostics::Location::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct rustblade_core::Map(_)
+impl rustblade_core::Map
+pub fn rustblade_core::Map::contains_key(&self, &str) -> bool
+pub fn rustblade_core::Map::get(&self, &str) -> core::option::Option<&rustblade_core::Value>
+pub fn rustblade_core::Map::get_mut(&mut self, &str) -> core::option::Option<&mut rustblade_core::Value>
+pub fn rustblade_core::Map::insert(&mut self, impl core::convert::Into<alloc::rcs::arc::Arc<str>>, rustblade_core::Value) -> core::option::Option<rustblade_core::Value>
+pub fn rustblade_core::Map::is_empty(&self) -> bool
+pub fn rustblade_core::Map::iter(&self) -> rustblade_core::MapIter<'_>
+pub fn rustblade_core::Map::iter_mut(&mut self) -> impl core::iter::traits::iterator::Iterator<Item = (&alloc::rcs::arc::Arc<str>, &mut rustblade_core::Value)>
+pub fn rustblade_core::Map::keys(&self) -> impl core::iter::traits::iterator::Iterator<Item = &alloc::rcs::arc::Arc<str>>
+pub fn rustblade_core::Map::len(&self) -> usize
+pub fn rustblade_core::Map::new() -> Self
+pub fn rustblade_core::Map::remove(&mut self, &str) -> core::option::Option<rustblade_core::Value>
+pub fn rustblade_core::Map::values(&self) -> impl core::iter::traits::iterator::Iterator<Item = &rustblade_core::Value>
+pub fn rustblade_core::Map::with_capacity(usize) -> Self
+impl core::convert::From<rustblade_core::Map> for rustblade_core::Value
+pub fn rustblade_core::Value::from(rustblade_core::Map) -> Self
+impl core::iter::traits::collect::IntoIterator for rustblade_core::Map
+pub type rustblade_core::Map::IntoIter = rustblade_core::MapIntoIter
+pub type rustblade_core::Map::Item = (alloc::rcs::arc::Arc<str>, rustblade_core::Value)
+pub fn rustblade_core::Map::into_iter(self) -> Self::IntoIter
+impl core::ops::index::Index<&str> for rustblade_core::Map
+pub type rustblade_core::Map::Output = rustblade_core::Value
+pub fn rustblade_core::Map::index(&self, &str) -> &rustblade_core::Value
+impl rustblade_core::evaluator::Scope for rustblade_core::Map
+pub fn rustblade_core::Map::lookup(&self, &str) -> core::option::Option<&rustblade_core::Value>
+impl<'a> core::iter::traits::collect::IntoIterator for &'a rustblade_core::Map
+pub type &'a rustblade_core::Map::IntoIter = rustblade_core::MapIter<'a>
+pub type &'a rustblade_core::Map::Item = (&'a alloc::rcs::arc::Arc<str>, &'a rustblade_core::Value)
+pub fn &'a rustblade_core::Map::into_iter(self) -> Self::IntoIter
+impl<K: core::convert::Into<alloc::rcs::arc::Arc<str>>> core::iter::traits::collect::Extend<(K, rustblade_core::Value)> for rustblade_core::Map
+pub fn rustblade_core::Map::extend<I: core::iter::traits::collect::IntoIterator<Item = (K, rustblade_core::Value)>>(&mut self, I)
+impl<K: core::convert::Into<alloc::rcs::arc::Arc<str>>> core::iter::traits::collect::FromIterator<(K, rustblade_core::Value)> for rustblade_core::Map
+pub fn rustblade_core::Map::from_iter<I: core::iter::traits::collect::IntoIterator<Item = (K, rustblade_core::Value)>>(I) -> Self
+pub struct rustblade_core::MapIntoIter(_)
+impl core::iter::traits::exact_size::ExactSizeIterator for rustblade_core::MapIntoIter
+impl core::iter::traits::iterator::Iterator for rustblade_core::MapIntoIter
+pub type rustblade_core::MapIntoIter::Item = (alloc::rcs::arc::Arc<str>, rustblade_core::Value)
+pub fn rustblade_core::MapIntoIter::next(&mut self) -> core::option::Option<Self::Item>
+pub fn rustblade_core::MapIntoIter::size_hint(&self) -> (usize, core::option::Option<usize>)
+pub struct rustblade_core::MapIter<'a>(_)
+impl core::iter::traits::exact_size::ExactSizeIterator for rustblade_core::MapIter<'_>
+impl<'a> core::iter::traits::iterator::Iterator for rustblade_core::MapIter<'a>
+pub type rustblade_core::MapIter<'a>::Item = (&'a alloc::rcs::arc::Arc<str>, &'a rustblade_core::Value)
+pub fn rustblade_core::MapIter<'a>::next(&mut self) -> core::option::Option<Self::Item>
+pub fn rustblade_core::MapIter<'a>::size_hint(&self) -> (usize, core::option::Option<usize>)
+pub struct rustblade_core::Span
+pub rustblade_core::Span::end: usize
+pub rustblade_core::Span::start: usize
+impl rustblade_core::diagnostics::Span
+pub const fn rustblade_core::diagnostics::Span::is_empty(&self) -> bool
+pub fn rustblade_core::diagnostics::Span::join(self, Self) -> Self
+pub const fn rustblade_core::diagnostics::Span::len(&self) -> usize
+pub const fn rustblade_core::diagnostics::Span::new(usize, usize) -> Self
+pub fn rustblade_core::escape_html(&str) -> alloc::string::String
+pub fn rustblade_core::escape_html_into(&mut alloc::string::String, &str)

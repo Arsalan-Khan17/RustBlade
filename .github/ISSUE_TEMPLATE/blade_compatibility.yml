@@ -1,0 +1,34 @@
+name: Blade compatibility gap
+description: A Blade construct that RustBlade, or `rustblade migrate`, handles differently from Laravel
+labels: [compatibility]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        `docs/COMPATIBILITY.md` lists what is supported, what differs on purpose and what isn't supported, with the reason for each. Please check it first: a difference listed there is a decision, not a bug.
+  - type: textarea
+    id: blade
+    attributes:
+      label: The Blade (`.blade.php`) code
+      render: blade
+    validations:
+      required: true
+  - type: textarea
+    id: laravel
+    attributes:
+      label: What Laravel renders
+      description: The output from Laravel, with its version.
+    validations:
+      required: true
+  - type: textarea
+    id: rustblade
+    attributes:
+      label: What RustBlade does
+      description: The output, the error, or what `rustblade report` and `migrate` say about it.
+    validations:
+      required: true
+  - type: textarea
+    id: usage
+    attributes:
+      label: How common is it?
+      description: Where you met it. Real-world counts help decide priority (the roadmap measures progress on laravel.io's views).

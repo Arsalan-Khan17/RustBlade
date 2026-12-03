@@ -1,0 +1,15 @@
+pub mod rustblade_laravel
+pub struct rustblade_laravel::BladeEngine
+impl rustblade_laravel::BladeEngine
+pub fn rustblade_laravel::BladeEngine::configure(self, impl core::ops::function::Fn(rustblade::engine::Builder) -> rustblade::engine::Builder + core::marker::Send + core::marker::Sync + 'static) -> Self
+pub fn rustblade_laravel::BladeEngine::new() -> Self
+impl core::default::Default for rustblade_laravel::BladeEngine
+pub fn rustblade_laravel::BladeEngine::default() -> Self
+impl core::fmt::Debug for rustblade_laravel::BladeEngine
+pub fn rustblade_laravel::BladeEngine::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl laravel::view::engine::Engine for rustblade_laravel::BladeEngine
+pub fn rustblade_laravel::BladeEngine::render(&self, &laravel::view::engine::Template<'_>) -> laravel::error::Result<laravel::http::html::Html>
+pub struct rustblade_laravel::RustBladeServiceProvider
+impl laravel::foundation::provider::ServiceProvider for rustblade_laravel::RustBladeServiceProvider
+pub fn rustblade_laravel::RustBladeServiceProvider::register(&self, &mut laravel::container::registrar::Registrar)
+pub fn rustblade_laravel::from_json(&serde_json::value::Value) -> rustblade_core::value::Value
