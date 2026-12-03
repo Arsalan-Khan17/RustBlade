@@ -7,7 +7,7 @@ How to publish a RustBlade release. Each step comes from something that happened
 1. **CI is green on `main`.** The `semver`, `public-api` and `publish-dry-run` jobs matter most here.
 2. **The weekly scheduled run is green, or run it now** (Actions → Scheduled → Run workflow). This covers the Laravel conformance comparison and fuzzing.
 3. **Version.** Set `version` in the root `Cargo.toml` (`[workspace.package]`), and update the `version = "…"` of the internal dependencies:
-   - `rustblade-core` in `[workspace.dependencies]`;
+   - `rustblade-core` and `rustblade-macros` in `[workspace.dependencies]`;
    - `rustblade` in `crates/rustblade-axum`, `-actix` and `-laravel`.
 
    0.x: breaking changes need a new minor version (0.2 → 0.3); anything else is a patch.
@@ -34,7 +34,7 @@ How to publish a RustBlade release. Each step comes from something that happened
    export CARGO_TARGET_DIR=$(mktemp -d)   # a cached build of an older X.Y.Z broke 0.1.0's verification
    export CARGO_HTTP_MULTIPLEXING=false   # uploads from Docker dropped with "unexpected eof" without it
    export CARGO_NET_RETRY=5
-   for c in rustblade-core rustblade rustblade-axum rustblade-actix rustblade-laravel rustblade-cli; do
+   for c in rustblade-core rustblade-macros rustblade rustblade-axum rustblade-actix rustblade-laravel rustblade-cli; do
        cargo publish -p "$c" || break
    done
    ```

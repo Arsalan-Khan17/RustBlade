@@ -1,0 +1,2 @@
+pub mod rustblade_macros
+pub proc macro rustblade_macros::#[derive(Template)]

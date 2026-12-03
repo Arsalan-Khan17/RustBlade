@@ -263,6 +263,7 @@ It runs through the real router, `View::into_response`, `Views::find` and the `V
 | A10 (R-4, 2026-12-03) | Adapters are versioned with their framework; `rustblade` and `rustblade-cli` go to 1.0 alone | axum, actix-web and laravel-rust types are in the adapters' APIs (`docs/API.md`), so their major releases would otherwise force a RustBlade major release |
 | A11 (R-5, 2026-12-03) | MSRV policy: never newer than the stable Rust of six months before a release; raised only in a minor release and listed in the changelog. Adapters follow their framework's MSRV | users on slightly older toolchains keep working; raises stay deliberate |
 | A12 (D-10, 2026-12-03) | Functions on values are Rust std methods and `format!`; no PHP-named helpers | templates behave as the same Rust code would (SYNTAX §3.8) |
+| A14 (R-8, 2026-12-04) | Opt-in compiled templates: `#[derive(Template)]` (crate `rustblade-macros`) turns `.blade.rs` into Rust at build time, reusing `rustblade-core`'s lexer; includes and layouts are inlined | arbitrary Rust in `{{ }}` needs compilation (an interpreter or LSP can't run Rust); the runtime engine stays the default for hot reload and framework view loading (`docs/COMPILED.md`) |
 | A13 (0.2, 2026-12-03) | `Map` is RustBlade's own struct, not an `indexmap` alias | the storage can change without breaking callers; `docs/API.md` lists the public API, generated and checked in CI |
 
 ## 7. Risks

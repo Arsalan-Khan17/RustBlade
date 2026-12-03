@@ -37,6 +37,7 @@
 struct ReadmeDoctests;
 
 mod cache;
+pub mod compiled;
 mod components;
 mod context;
 mod engine;
@@ -61,3 +62,9 @@ pub use loader::{
 };
 pub use rustblade_core::component::{AttributeBag, Slot};
 pub use rustblade_core::{Html, Map, MapIntoIter, MapIter, Value, escape_html};
+
+/// The trait compiled templates implement; see [`compiled`].
+pub use compiled::Template;
+/// `#[derive(Template)]`: compiles a `.blade.rs` template into Rust (feature `derive`).
+#[cfg(feature = "derive")]
+pub use rustblade_macros::Template;

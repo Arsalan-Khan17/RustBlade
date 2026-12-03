@@ -1,0 +1,185 @@
+//! Compiled templates (`#[derive(Template)]`, decision R-8): `{{ }}` and directive arguments are
+//! Rust. The equivalence tests render the same template text with the runtime engine and check
+//! that both give the same HTML.
+
+use std::collections::BTreeMap;
+
+use rustblade::{Html, RustBlade, Template, context};
+
+// --- Any Rust expression ---------------------------------------------------------------------
+
+struct User {
+    name: String,
+    age: u32,
+    nickname: Option<String>,
+    tags: Vec<&'static str>,
+}
+
+impl User {
+    fn greeting(&self, punctuation: char) -> String {
+        format!("Hi, {}{punctuation}", self.name)
+    }
+}
+
+#[derive(Template)]
+#[template(
+    source = "{{ user.greeting('!') }}|{{ user.name.to_uppercase() }}|{{ user.tags.iter().filter(|t| t.len() > 3).count() }}|{{ user.nickname.as_deref().unwrap_or(\"none\") }}|{{ format!(\"{:>5}\", user.age * 2) }}|{{ markup }}|{!! markup !!}|{{ text }}"
+)]
+struct Expressions<'a> {
+    user: &'a User,
+    markup: Html,
+    text: &'a str,
+}
+
+#[test]
+fn echoes_take_any_rust_expression_and_escape_it() {
+    let user = User {
+        name: "Ada <3".into(),
+        age: 36,
+        nickname: None,
+        tags: vec!["math", "poet", "engine"],
+    };
+    let page = Expressions {
+        user: &user,
+        markup: Html::trusted("<b>trusted</b>"),
+        text: "<i>&</i>",
+    };
+    assert_eq!(
+        page.render().unwrap(),
+        "Hi, Ada &lt;3!|ADA &lt;3|3|none|   72|<b>trusted</b>|<b>trusted</b>|&lt;i&gt;&amp;&lt;/i&gt;"
+    );
+}
+
+// --- Control flow --------------------------------------------------------------------------
+
+#[derive(Template)]
+#[template(
+    source = "@if(count > 3)many @elseif(count == 0)none @else{{ count }}@endif|@unless(admin)guest @endunless|@isset(nickname){{ nickname.as_ref().unwrap() }}@endisset|@if(let Some(n) = nickname)[{{ n }}]@endif|<input @checked(admin) @disabled(!admin)>"
+)]
+struct Flow {
+    count: usize,
+    admin: bool,
+    nickname: Option<String>,
+}
+
+#[test]
+fn conditions_are_rust_conditions() {
+    let render = |count, admin, nickname: Option<&str>| {
+        Flow {
+            count,
+            admin,
+            nickname: nickname.map(str::to_owned),
+        }
+        .render()
+        .unwrap()
+    };
+    assert_eq!(render(5, false, None), "many |guest |||<input  disabled>");
+    assert_eq!(
+        render(0, true, Some("Ace")),
+        "none ||Ace|[Ace]|<input checked >"
+    );
+    assert_eq!(render(2, true, None), "2||||<input checked >");
+}
+
+#[derive(Template)]
+#[template(
+    source = "@foreach(rows as row)[{{ loop.iteration }}/{{ loop.count }}@if(loop.first) first @endif @if(loop.last) last @endif:@foreach(row as cell)@continue(*cell == 0){{ cell }}<{{ loop.depth }}.{{ loop.parent.unwrap().iteration }}>@break(*cell > 5)@endforeach]@endforeach|@foreach(scores as (name, score)){{ name }}={{ score }};@endforeach|@foreach(0..3 as i){{ i }}@endforeach|@foreach(rows.iter().rev() as row){{ row.len() }}@endforeach|@forelse(empty as x){{ x }}@empty nothing @endforelse"
+)]
+struct Loops {
+    rows: Vec<Vec<u32>>,
+    scores: BTreeMap<&'static str, u32>,
+    empty: Vec<u32>,
+}
+
+#[test]
+fn loops_borrow_places_consume_values_and_have_blades_loop() {
+    let page = Loops {
+        rows: vec![vec![1, 0, 7, 9], vec![2]],
+        scores: BTreeMap::from([("ada", 3), ("bob", 5)]),
+        empty: vec![],
+    };
+    assert_eq!(
+        page.render().unwrap(),
+        "[1/2 first  :1<2.1>7<2.1>][2/2  last :2<2.2>]|ada=3;bob=5;|012|14| nothing "
+    );
+}
+
+#[derive(Template)]
+#[template(source = "<form>@method(verb)</form>")]
+struct Form {
+    verb: &'static str,
+}
+
+#[test]
+fn method_spoofing_escapes_its_value() {
+    assert_eq!(
+        Form { verb: "PUT\"x" }.render().unwrap(),
+        "<form><input type=\"hidden\" name=\"_method\" value=\"PUT&quot;x\"></form>"
+    );
+}
+
+// --- Layouts and includes, and equivalence with the runtime engine ---------------------------
+
+#[derive(serde::Serialize)]
+struct Member {
+    name: String,
+}
+
+#[derive(Template)]
+#[template(path = "dashboard.blade.rs", root = "tests/compiled")]
+struct Dashboard {
+    title: String,
+    users: Vec<Member>,
+}
+
+fn dashboard(names: &[&str]) -> Dashboard {
+    Dashboard {
+        title: "Team <A>".into(),
+        users: names
+            .iter()
+            .map(|name| Member {
+                name: (*name).to_owned(),
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn layouts_includes_and_sections_compile() {
+    let html = dashboard(&["Ada", "Bob"]).render().unwrap();
+    assert!(html.contains("<title>Team &lt;A&gt;</title>"), "{html:?}");
+    assert!(
+        // `@parent` on its own line keeps its line break, as in Blade (SYNTAX §5.7).
+        html.contains(
+            "<a href=\"/\">Home</a>\n\n<a href=\"/admin\">Admin</a>\n\n<a href=\"/users\">Users</a>"
+        ),
+        "{html:?}"
+    );
+    assert!(html.contains("<aside>Admin tools\n</aside>"), "{html:?}");
+    assert!(html.contains("<footer>default footer</footer>"), "{html:?}");
+    assert!(
+        // An included view keeps its final line break, as in Blade (SYNTAX §5.6).
+        html.contains(
+            "<li class=\"hl\">1/2 Ada (Team &lt;A&gt;)</li>\n\n<li >2/2 Bob (Team &lt;A&gt;)</li>"
+        ),
+        "{html:?}"
+    );
+    assert!(dashboard(&[]).render().unwrap().contains("<p>No users</p>"));
+}
+
+#[test]
+fn compiled_and_runtime_templates_render_the_same_page() {
+    let engine = RustBlade::builder()
+        .root(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/compiled"))
+        .build();
+    for names in [&["Ada", "Bob", "Cy"][..], &["Solo"][..], &[][..]] {
+        let page = dashboard(names);
+        let runtime = engine
+            .render(
+                "dashboard",
+                &context! { title => page.title, users => page.users },
+            )
+            .unwrap();
+        assert_eq!(page.render().unwrap(), runtime, "users: {names:?}");
+    }
+}

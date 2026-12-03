@@ -1,5 +1,44 @@
 # RustBlade Progress Log
 
+## R-8: compiled templates, phase 1
+
+**Date:** 2026-12-04
+**Status:** Done, unreleased.
+
+**The owner's question:** Blade allows any PHP in `{{ }}`; how does RustBlade do that? Answer: only by compiling. PHP runs because Blade compiles to PHP; Rust can't run code at render time, and an LSP helps write code but can't run it. The owner chose opt-in compiled templates beside the runtime engine (R-8; SYNTAX D-11; ARCHITECTURE A14).
+
+**What was built:**
+- **A new crate, `rustblade-macros`,** with `#[derive(Template)]`, re-exported by `rustblade` behind the `derive` feature.
+- **The `rustblade::compiled` support module.**
+- **Reuse of the runtime engine's front end:** the macro reads templates with `rustblade-core`'s lexer, so the syntax and the whitespace rule are the same as at runtime.
+- **Code generation:**
+  - bare field names become `self.field`, and `loop.x` becomes `r#loop.x`;
+  - loops and `if let` borrow places and consume computed values;
+  - includes and `@extends` chains are inlined, with section definitions resolved most-derived first and `@parent` expanded at build time.
+- **Safety moved to compile time:** `{!! !!}` only compiles for `Html` (an `IsHtml` bound with a custom message), and `{{ }}` escapes any `Display` value while printing `Html` as is.
+
+**Checks:**
+- **Tests:** 334 Rust tests and the doctests pass.
+- **`crates/rustblade/tests/compiled.rs`:** expressions, conditions, loops, layouts, and an **equivalence test** in which the same three-level layout chain, with an include and `@forelse`, is rendered by both engines with several users, one and none. The HTML is byte-identical.
+- **`compile_fail` doctests:** `{!! &str !!}` fails with E0277 ("`str` isn't trusted HTML"), and an echo of a non-`Display` value with E0599.
+- **Template errors** name the file, line and column; an unclosed `@if` and a component are both rejected.
+- **Toolchain and dependencies:** Rust 1.85 builds with `derive`, and `cargo deny` passes with `syn`, `quote` and `proc-macro2`.
+
+**Mistakes caught by the tests:**
+- **Test templates:** some had directives glued to words (`guest@endunless`), which are text by Blade's rule, and several expected outputs were miscounted. The engine was right each time.
+- **`@if(let Some(n) = field)` moved out of `self`.** It now borrows places, as Rust match ergonomics would.
+- **`@empty(x)` ended a `@forelse`.** It's Blade's conditional, so it's now rejected, as at runtime.
+- **A layout's `@show` default printed empty** when the child didn't define the section. It's now the lowest definition, and what `@parent` refers to.
+
+**Phase 2 (not started):**
+- components;
+- stacks;
+- `@class`, `@style`, `@json` and `@js`;
+- `@switch`;
+- fragments.
+
+---
+
 ## Release 0.2.1
 
 **Date:** 2026-12-03

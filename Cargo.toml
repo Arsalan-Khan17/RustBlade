@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/rustblade-core",
+    "crates/rustblade-macros",
     "crates/rustblade",
     "crates/rustblade-laravel",
     "crates/rustblade-axum",
@@ -24,6 +25,7 @@ authors = ["The RustBlade Contributors"]
 
 [workspace.dependencies]
 rustblade-core = { path = "crates/rustblade-core", version = "0.2.1" }
+rustblade-macros = { path = "crates/rustblade-macros", version = "0.2.1" }
 indexmap = "2.7"
 serde = "1.0.200"
 thiserror = "2"

@@ -141,6 +141,9 @@ jobs:
       # Compares each publishable crate with its latest version on crates.io. Template-language
       # changes are invisible to it; docs/API.md says how those are tracked.
       - uses: obi1kenobi/cargo-semver-checks-action@v2
+        with:
+          # Not on crates.io yet, so there is no baseline; remove after its first release.
+          exclude: rustblade-macros
 
   public-api:
     name: Public API listings are current (docs/api)
@@ -158,7 +161,7 @@ jobs:
       - run: cargo install --locked cargo-public-api@0.53.0
       - name: Regenerate the listings
         run: |
-          for c in rustblade rustblade-axum rustblade-actix rustblade-laravel rustblade-cli rustblade-core; do
+          for c in rustblade rustblade-axum rustblade-actix rustblade-laravel rustblade-cli rustblade-core rustblade-macros; do
             cargo +nightly-2026-12-02 public-api -p "$c" -sss > "docs/api/$c.txt"
           done
       - name: Fail if they changed

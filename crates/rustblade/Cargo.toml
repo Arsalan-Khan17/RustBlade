@@ -11,12 +11,19 @@ readme = "README.md"
 keywords = ["template", "blade", "html", "laravel"]
 categories = ["template-engine", "web-programming"]
 
+[features]
+# `#[derive(Template)]` for compiled templates (decision R-8, docs/COMPILED.md).
+derive = ["dep:rustblade-macros"]
+
 [dependencies]
 rustblade-core = { workspace = true, features = ["serde"] }
+rustblade-macros = { workspace = true, optional = true }
 serde.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+# The tests and doctests use compiled templates too.
+rustblade = { path = ".", features = ["derive"] }
 serde = { workspace = true, features = ["derive"] }
 proptest.workspace = true
 insta.workspace = true

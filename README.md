@@ -664,6 +664,22 @@ async fn index(views: web::Data<rustblade_actix::Views>) -> Result<HttpResponse,
 
 Both are thin wrappers over the same engine: a failed render becomes a `500` page, with details only when you turn them on for development. `examples/axum` and `examples/actix` serve the `examples/basic` site; their tests check that every page is byte-identical to a direct render.
 
+## Compiled templates: any Rust in `{{ }}`
+
+Blade allows any PHP inside `{{ }}` because PHP runs the compiled template. Rust can't run code at render time without compiling it, so RustBlade offers an opt-in **compiled mode**. With the `derive` feature, `#[derive(Template)]` turns a `.blade.rs` template into Rust when your crate builds. Then `{{ user.full_name() }}`, closures and iterator chains work, and the compiler checks them:
+
+```rust
+#[derive(rustblade::Template)]
+#[template(path = "users/index.blade.rs")]
+struct UsersIndex<'a> {
+    users: &'a [User],
+}
+// users/index.blade.rs:  @foreach(users as user)<li>{{ user.full_name() }}</li>@endforeach
+let html = UsersIndex { users: &users }.render()?;
+```
+
+Runtime templates stay the default, for hot reload and framework view loading. [docs/COMPILED.md](docs/COMPILED.md) covers what compiled templates support and how they differ.
+
 ## Migrating Blade views
 
 ```sh
@@ -683,6 +699,7 @@ The tool never runs PHP and never changes `.blade.php` files. It converts only c
 - `rustblade-laravel`: the `laravel::view::Engine` for the official Laravel Rust framework (`.blade.rs` beside MiniJinja's `.html`).
 - `rustblade-axum`, `rustblade-actix`: web framework integrations.
 - `rustblade-cli`: the `rustblade` command (`check`, `report`, `migrate`).
+- `rustblade-macros`: `#[derive(Template)]` for compiled templates; use it through `rustblade`'s `derive` feature.
 
 ## License
 

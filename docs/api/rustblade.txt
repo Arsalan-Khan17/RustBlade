@@ -7,6 +7,28 @@ pub use rustblade::MapIter
 pub use rustblade::Slot
 pub use rustblade::Value
 pub use rustblade::escape_html
+pub mod rustblade::compiled
+#[non_exhaustive] pub struct rustblade::compiled::Loop<'a>
+pub rustblade::compiled::Loop::count: usize
+pub rustblade::compiled::Loop::depth: usize
+pub rustblade::compiled::Loop::even: bool
+pub rustblade::compiled::Loop::first: bool
+pub rustblade::compiled::Loop::index: usize
+pub rustblade::compiled::Loop::iteration: usize
+pub rustblade::compiled::Loop::last: bool
+pub rustblade::compiled::Loop::odd: bool
+pub rustblade::compiled::Loop::parent: core::option::Option<&'a rustblade::compiled::Loop<'a>>
+pub rustblade::compiled::Loop::remaining: usize
+pub trait rustblade::compiled::IsHtml
+pub fn rustblade::compiled::IsHtml::html(&self) -> &rustblade_core::html::Html
+impl rustblade::compiled::IsHtml for rustblade_core::html::Html
+pub fn rustblade_core::html::Html::html(&self) -> &rustblade_core::html::Html
+impl<T: rustblade::compiled::IsHtml + ?core::marker::Sized> rustblade::compiled::IsHtml for &T
+pub fn &T::html(&self) -> &rustblade_core::html::Html
+pub trait rustblade::compiled::Template
+pub fn rustblade::compiled::Template::render(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
+pub fn rustblade::compiled::Template::render_into(&self, &mut alloc::string::String) -> core::fmt::Result
+pub fn rustblade::compiled::render_to_string<T: rustblade::compiled::Template + ?core::marker::Sized>(&T) -> core::result::Result<alloc::string::String, core::fmt::Error>
 pub macro rustblade::context!
 #[non_exhaustive] pub enum rustblade::ErrorKind
 pub rustblade::ErrorKind::Context
@@ -167,5 +189,8 @@ pub fn rustblade::FileSystemLoader::stamp(&self, &rustblade::ViewName) -> core::
 impl rustblade::Loader for rustblade::MemoryLoader
 pub fn rustblade::MemoryLoader::load(&self, &rustblade::ViewName) -> core::result::Result<rustblade::Source, rustblade::LoadError>
 pub fn rustblade::MemoryLoader::stamp(&self, &rustblade::ViewName) -> core::option::Option<rustblade::Stamp>
+pub trait rustblade::Template
+pub fn rustblade::Template::render(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
+pub fn rustblade::Template::render_into(&self, &mut alloc::string::String) -> core::fmt::Result
 pub fn rustblade::to_value<T: serde_core::ser::Serialize + ?core::marker::Sized>(&T) -> core::result::Result<rustblade_core::value::Value, rustblade::SerializeError>
 pub type rustblade::HelperFn = (dyn core::ops::function::Fn(&[rustblade_core::value::Value]) -> core::result::Result<rustblade_core::value::Value, alloc::string::String> + core::marker::Send + core::marker::Sync)

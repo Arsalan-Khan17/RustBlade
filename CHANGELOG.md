@@ -4,6 +4,15 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- **Compiled templates (R-8, opt-in):** `#[derive(Template)]` with the `derive` feature (new crate `rustblade-macros`).
+  - It turns a `.blade.rs` template into Rust at build time, so `{{ }}` and directive arguments take any Rust expression, including methods on your own types.
+  - `{!! !!}` only compiles for `Html`.
+  - Phase 1 covers expressions, `@if`/`@unless`/`@isset` (including `if let`), `@foreach`/`@forelse` with `loop`, `@break`/`@continue`, `@include` and layouts.
+  - A test renders the same layout chain with both engines and gets identical HTML.
+  - Documented in `docs/COMPILED.md`.
+
 ## [0.2.1] - 2026-12-03
 
 Documentation only: no change to the API or to templates.

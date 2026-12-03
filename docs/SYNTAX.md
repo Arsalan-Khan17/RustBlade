@@ -575,4 +575,5 @@ Every parse and render error carries the template name, file path (or embedded p
 | D-7 | `@switch` fall-through | **None**; adjacent empty cases share a body |
 | D-8 | Whitespace | Remove lines that hold only structural directives |
 | D-9 | Prop naming | **As in Blade**: kebab-case attributes → camelCase props (`user-id` → `userId`) |
+| D-11 (R-8) | Arbitrary Rust in templates (2026-12-04) | **Opt-in compiled templates** (`#[derive(Template)]`, feature `derive`): `{{ }}` and directive arguments are Rust, checked by the compiler. D-6 (no methods on application data) now applies to runtime templates only. See `docs/COMPILED.md` |
 | D-10 | Functions on values (2026-12-03) | **Rust's**: Rust std methods on strings, numbers, lists and maps, and `format` as Rust's `format!`; no PHP-named helpers in the engine. Migration converts PHP functions to the Rust form, warning where Rust's behaviour differs and marking a TODO where Rust std has no equivalent |

@@ -99,6 +99,42 @@ fn main() -> Result<(), rustblade::Error> {
 - **Escaping.** Escaping is verified in Chromium, Firefox and WebKit.
 - **Not covered by escaping:** unquoted attributes, `<script>` bodies and `javascript:` URLs. See [SECURITY.md](https://github.com/Arsalan-Khan17/RustBlade/blob/main/docs/SECURITY.md).
 
+## Compiled templates: any Rust in `{{ }}`
+
+With the `derive` feature, `#[derive(Template)]` turns a template into Rust code when your crate builds. Then `{{ }}` takes **any Rust expression**, including your own types' methods, and the compiler checks it:
+
+```toml
+rustblade = { version = "0.2", features = ["derive"] }
+```
+
+```rust
+use rustblade::Template;
+
+struct Order {
+    items: Vec<(String, u32)>,
+}
+
+impl Order {
+    fn total(&self) -> u32 {
+        self.items.iter().map(|(_, cents)| cents).sum()
+    }
+}
+
+#[derive(Template)]
+#[template(source = "@foreach(order.items as (name, cents))<li>{{ name }}: {{ format!(\"{:.2}\", *cents as f64 / 100.0) }}</li>@endforeach<p>{{ order.total() }} cents</p>")]
+struct Receipt<'a> {
+    order: &'a Order,
+}
+
+fn main() {
+    let order = Order { items: vec![("Tea <green>".into(), 450), ("Cup".into(), 1200)] };
+    let html = Receipt { order: &order }.render().unwrap();
+    assert_eq!(html, "<li>Tea &lt;green&gt;: 4.50</li><li>Cup: 12.00</li><p>1650 cents</p>");
+}
+```
+
+Compiled templates are opt-in. They need a rebuild when a template changes, and `{!! !!}` only compiles for `Html`. See [COMPILED.md](https://github.com/Arsalan-Khan17/RustBlade/blob/main/docs/COMPILED.md) for what's supported.
+
 ## Frameworks and tools
 
 | Crate | For |

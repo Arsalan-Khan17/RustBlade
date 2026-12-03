@@ -2898,7 +2898,9 @@ version = "0.2.1"
 dependencies = [
  "insta",
  "proptest",
+ "rustblade",
  "rustblade-core",
+ "rustblade-macros",
  "serde",
  "thiserror",
 ]
@@ -3008,6 +3010,16 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "rustblade-macros"
+version = "0.2.1"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "rustblade-core",
+ "syn 2.0.119",
 ]
 
 [[package]]
