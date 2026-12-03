@@ -1,5 +1,19 @@
 # RustBlade Progress Log
 
+## Release 0.2.1
+
+**Date:** 2026-12-03
+**Status:** Published. A documentation-only release, so each crate's crates.io page shows its own README. All six crates are at 0.2.1. The tag `v0.2.1` points at `db65a73`, and the `Release` workflow created the GitHub release.
+
+**Checks:**
+- CI on the release commit: 16 of 16 jobs passed. That includes `cargo semver-checks`, which confirms no API change and so a correct patch version.
+- `rustblade-laravel` needed one retry for the same TLS `unexpected eof` seen in 0.1.0; the other uploads went through first time.
+- crates.io serves each crate's own README, checked through the crates.io API for all six.
+
+**Also fixed in this release:** the repository README's status line and install snippet still said 0.1, which I had missed in the 0.2.0 release. It now says 0.2.1 and `rustblade = "0.2"`.
+
+---
+
 ## Release 0.2.0
 
 **Date:** 2026-12-03
