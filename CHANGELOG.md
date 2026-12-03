@@ -6,12 +6,14 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Added
 
-- **Compiled templates (R-8, opt-in):** `#[derive(Template)]` with the `derive` feature (new crate `rustblade-macros`).
-  - It turns a `.blade.rs` template into Rust at build time, so `{{ }}` and directive arguments take any Rust expression, including methods on your own types.
-  - `{!! !!}` only compiles for `Html`.
-  - Phase 1 covers expressions, `@if`/`@unless`/`@isset` (including `if let`), `@foreach`/`@forelse` with `loop`, `@break`/`@continue`, `@include` and layouts.
-  - A test renders the same layout chain with both engines and gets identical HTML.
-  - Documented in `docs/COMPILED.md`.
+- **Compiled templates (R-8, opt-in, feature `derive`, new crate `rustblade-macros`).** A `.blade.rs` template is turned into Rust at build time, so `{{ }}` and directive arguments take any Rust expression, including methods on your own types.
+  - **Two ways in:**
+    - `rustblade::view!("users.index", users = &users)`, like Blade's `view()`, with variable types inferred;
+    - `#[derive(Template)]` on a struct.
+  - **Coverage:** expressions, conditions (`if let` too), `@switch` with Rust patterns, loops with `loop`, includes, layouts, stacks and `@once`, `@class`/`@style`, `@json`/`@js`, fragments, and components with props, attribute bags, named and optional slots.
+  - **Checked at compile time:** `{!! !!}` only compiles for trusted HTML, and components can't read the caller's variables.
+  - **Tests:** equivalence tests render the same pages with both engines and require identical HTML.
+  - **Documentation:** `docs/COMPILED.md`.
 
 ## [0.2.1] - 2026-12-03
 

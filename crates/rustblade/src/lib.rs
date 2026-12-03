@@ -68,3 +68,7 @@ pub use compiled::Template;
 /// `#[derive(Template)]`: compiles a `.blade.rs` template into Rust (feature `derive`).
 #[cfg(feature = "derive")]
 pub use rustblade_macros::Template;
+/// `view!("users.index", users = &users)`: renders a compiled template with the variables
+/// given, like Blade's `view('users.index', compact('users'))` (feature `derive`).
+#[cfg(feature = "derive")]
+pub use rustblade_macros::view;

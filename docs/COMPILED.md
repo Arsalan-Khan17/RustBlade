@@ -1,6 +1,12 @@
 # Compiled templates
 
-**Decision R-8 (2026-12-04).** Compiled templates are an opt-in second mode. A `.blade.rs` template is turned into Rust code when your crate builds, so **`{{ }}` and directive arguments hold any Rust expression**: method calls on your own types, closures, `format!`, iterator chains. The runtime engine (`RustBlade::new`) stays the default.
+**Decision R-8 (2026-12-04).** Blade allows any PHP inside `{{ }}`, because Blade compiles a template to PHP and PHP runs it. Rust can't run code that wasn't compiled, so RustBlade does the same thing at build time. Compiled templates are turned into Rust code when your crate builds, so **`{{ }}` and directive arguments hold any Rust expression**, checked by the compiler:
+- method calls on your own types;
+- closures;
+- `format!`;
+- iterator chains.
+
+They are opt-in; the runtime engine (`RustBlade::new`) stays the default.
 
 | | Runtime templates | Compiled templates |
 |---|---|---|
@@ -9,10 +15,9 @@
 | Your types' methods | no (D-6) | **yes** |
 | Errors | located render errors | **compile errors**, located in the template |
 | Changing a template | hot reload in development | rebuild |
-| Data | anything `Serialize` | the fields of a struct |
-| Laravel Rust, Axum, Actix adapters | yes | render to a `String`, return it as HTML |
+| Laravel Rust, Axum, Actix adapters | render views by name | render to a `String`; return it as HTML |
 
-Use compiled templates where rebuild-on-change is acceptable and type checking or full Rust matters. Keep runtime templates for hot reload, views loaded by a framework, or templates edited without a Rust toolchain.
+Use compiled templates where a rebuild on template changes is acceptable and type checking or full Rust matters. Keep runtime templates for hot reload, views loaded by a framework, or templates edited without a Rust toolchain.
 
 ## Setup
 
@@ -21,83 +26,137 @@ Use compiled templates where rebuild-on-change is acceptable and type checking o
 rustblade = { version = "0.2", features = ["derive"] }
 ```
 
+### `view!`: like Blade's `view()`
+
 ```rust
-use rustblade::Template;
-
-#[derive(Template)]
-#[template(path = "users/index.blade.rs")] // under CARGO_MANIFEST_DIR/resources/views
-struct UsersIndex<'a> {
-    title: &'a str,
-    users: &'a [User],
-}
-
-let html: String = UsersIndex { title: "Team", users: &users }.render()?;
+// resources/views/users/index.blade.rs:
+//   @foreach(users as user)<li>{{ user.full_name() }}</li>@endforeach
+let html: String = rustblade::view!("users.index", users = &users, title);
 ```
 
-- **`path`** is a file under `resources/views`, or under `root = "…"` (relative to the crate) if given.
-- **`source = "…"`** gives the template inline.
-- **Fields.** The struct's fields are the template's variables: `title` in the template is `self.title`.
-- **Rebuilds.** Every template file used, including includes and layouts, is registered with cargo, so changing one rebuilds the crate.
+- **The view name** reads `CARGO_MANIFEST_DIR/resources/views/users/index.blade.rs`.
+- **Variables:**
+  - `name = expr` and `name` (shorthand for `name = name`) are the template's variables;
+  - their types are inferred, as `compact('users')` passes them in Blade;
+  - an expression is evaluated once.
+- **Options:**
+  - `source = "…"` gives the template inline;
+  - `root = "templates"` reads views from another directory of the crate;
+  - `fragment = "results"` returns only that `@fragment`.
+
+  These names (`source`, `root`, `fragment`) can't be variable names.
+- **Rebuilds.** Every template file used, including layouts, includes and components, is registered with cargo, so changing one rebuilds the crate.
+
+### `#[derive(Template)]`: a typed alternative
+
+```rust
+#[derive(rustblade::Template)]
+#[template(path = "users/index.blade.rs")]
+struct UsersIndex<'a> {
+    users: &'a [User],
+}
+let html = UsersIndex { users: &users }.render()?;
+```
+
+The struct's fields are the template's variables (`users` is `self.users`). It suits a view that's rendered from several places, or one passed around as a value. Both forms compile the same way.
 
 ## What each construct compiles to
 
+**Template syntax is the same as at runtime.** Templates are read by RustBlade's own lexer, so a directive glued to a word (`yes@endif`) is text, as in Blade, and lines holding only directives leave no blank line (D-8). The expressions are Rust.
+
 | Template | Rust |
 |---|---|
-| `{{ expr }}` | `expr` printed with `Display`, HTML-escaped. `rustblade::Html` (and `&Html`) is trusted and printed as is, as in runtime templates. |
-| `{!! expr !!}` | only compiles if `expr` is `Html` or a reference to it (D-1). A `&str` or `String` is a compile error: "`str` isn't trusted HTML". |
-| `{{-- … --}}`, `@verbatim`, `@@`, `@{{ }}` | as in runtime templates |
-| `@if(cond)` / `@elseif` / `@else` | `if cond { … }`: `cond` is any Rust `bool` expression, or `let PATTERN = value` |
+| `{{ expr }}` | `expr` printed with `Display`, HTML-escaped. `rustblade::Html` and attribute bags are trusted and printed as is, as at runtime. |
+| `{!! expr !!}` | only compiles for trusted HTML (`Html`, attribute bags). A `&str` or `String` is a compile error: "`str` isn't trusted HTML" (D-1). |
+| `{{-- … --}}`, `@verbatim`, `@@`, `@{{ }}` | as at runtime |
+| `@if(cond)` / `@elseif` / `@else` | `if cond { … }`. `cond` is any Rust `bool` expression, or `let PATTERN = value`. |
 | `@unless(cond)` | `if !(cond)` |
 | `@isset(opt)` | `if opt.is_some()` |
-| `@foreach(items as item)` | `for item in &items`. See "Loops" below. |
+| `@switch(value)` / `@case(pattern)` / `@default` | `match value { pattern => …, _ => … }`. Cases are **Rust patterns** (`"admin"`, `Role::Admin`, `1..=9`). Adjacent cases share a body, and a case's closing `@break` is dropped. |
+| `@foreach(items as item)` | `for item in &items`; see "Loops" below |
 | `@foreach(map as key => value)` | `for (key, value) in &map` |
 | `@forelse … @empty … @endforelse` | a loop with an empty branch |
 | `@break`, `@continue`, `@break(cond)` | `break`, `continue`, `if cond { break }` |
 | `loop.index` … `loop.parent` | a [`Loop`](https://docs.rs/rustblade/latest/rustblade/compiled/struct.Loop.html) with Blade's fields; `loop.parent` is an `Option` |
-| `@include('view', { name: expr })` | the view's code inlined, with `let name = expr;`; it sees the caller's variables, as in Blade |
+| `@include('view', { name: expr })` | the view's code inlined, with `let name = expr;`. It sees the caller's variables, as in Blade. |
 | `@extends`, `@section`, `@yield`, `@parent`, `@show`, `@hasSection`, `@sectionMissing` | resolved at build time; sections render first, in the child's scope, as in Blade |
+| `@push`, `@prepend`, `@pushOnce`, `@prependOnce`, `@pushIf(cond, 'stack')`, `@stack`, `@once` | as at runtime. Stacks are filled in after the whole page renders. Their positions are recorded, not written as markers, so data can't forge them. |
+| `@class([("p-4", true), ("active", is_active)])`, `@style([("color: red", has_error)])` | `class="…"`/`style="…"` from the truthy entries; any `IntoIterator` of `(text, bool)` |
+| `@json(value)`, `@js(value)` | the runtime's output for any `serde::Serialize` value |
+| `@fragment('name') … @endfragment` | `view!(…, fragment = "name")` or `Template::render_fragment` returns only that block |
 | `@checked(cond)` … `@required(cond)` | the attribute name when `cond` is true |
 | `@method(verb)` | the hidden `_method` input, with `verb` escaped |
 
-**Template syntax is the same as at runtime.** The template is read by RustBlade's own lexer, so a directive glued to a word (`yes@endif`) is text, as in Blade, and lines holding only directives leave no blank line (D-8). The equivalence test in `crates/rustblade/tests/compiled.rs` renders the same layout chain with both engines, with several users, one and none: the HTML is byte-identical.
+The equivalence tests in `crates/rustblade/tests/compiled.rs` render the same pages with both engines and require **byte-identical HTML**:
+- the layout chain with includes;
+- stacks, `@switch` (four cases), `@json` and fragments;
+- components, written once in each syntax.
+
+## Components
+
+```blade
+{{-- resources/views/components/alert.blade.rs --}}
+@props(['kind' => "info", 'message' => None::<String>])
+<div {{ attributes.class([("alert", true), ("alert-error", kind == "error")]).merge([("role", "alert")]) }}>
+    {{ message.as_deref().unwrap_or("") }}{{ slot }}
+</div>
+
+{{-- a page --}}
+<x-alert kind="error" :message="Some(error.clone())" class="mb-4" />
+```
+
+- **`@props`** names the props in quotes. A default is a Rust expression, evaluated in the component.
+- **Names.** An attribute named in `@props` becomes a variable. Its name is snake_case (`user-id` → `user_id`), and a Rust keyword is written raw (`type` → `r#type`), but templates still write `{{ type }}`.
+- **Prop types:**
+  - `kind="error"` is a `&str`;
+  - `title="Hi {{ name }}"` is a `String`;
+  - a literal containing `&` (such as `&amp;`) is trusted `Html`, as at runtime;
+  - `:prop="expr"` has the expression's type;
+  - a bare `disabled` is `true`.
+- **Other attributes go into `attributes`** (an `Attributes`), which prints with Blade's rules and has `merge`, `class`, `only`, `except`, `get`, `has` and `is_empty`. These are Rust names; their arguments are Rust arrays of tuples: `merge([("class", "btn")])`.
+- **Slots:**
+  - `slot` is the content, as trusted `Html`, trimmed as in Blade;
+  - `<x-slot:title>` gives a `title` variable;
+  - a named slot the component tests with `@isset(footer)` is an `Option<Html>` and may be left out;
+  - slot content renders in the caller's scope.
+- **A component can't see the caller's variables**, as at runtime. Reading one is a compile error: "a component can't see the caller's variable `secret`: pass it as an attribute". The same goes for `loop` from an enclosing loop.
+- **Resolution.** `<x-forms.input>` reads `components/forms/input.blade.rs`, then `components/forms/input/index.blade.rs`.
 
 ## How Rust is written in templates
 
-- **Bare field names** become `self.field`. A name bound by `@foreach`, `if let` or include data shadows a field of the same name.
 - **Loops:**
   - a place (`users`, `user.posts`, `rows[0]`) is borrowed, as `for x in &items` is;
   - a computed value (`0..10`, `items.iter().rev()`) is consumed.
 - **`if let` borrows a place:** `@if(let Some(nick) = nickname)` binds `nick: &String`.
 - **`loop` is a Rust keyword.** The macro writes `loop.x` as `r#loop.x`.
-- **Strings in expressions are Rust strings:** `"text"`. `'x'` is a `char`. View and section names keep Blade's quotes: `@include('partials.nav')`.
-- **Conditions are `bool`.** There is no truthiness: write `@if(!items.is_empty())`, not `@if(items)`.
+- **Strings in expressions are Rust strings:** `"text"`. `'x'` is a `char`. View, section, stack and prop names keep Blade's quotes: `@include('partials.nav')`, `@props(['title'])`.
+- **Conditions are `bool`.** There's no truthiness: write `@if(!items.is_empty())`, not `@if(items)`.
+- **With `#[derive(Template)]`,** a bare field name is `self.field`. A name bound by `@foreach`, `if let` or include data shadows a field of the same name. Closure parameters don't, so name them differently from fields.
 
-## Not supported yet
+## Not supported
 
-These are compile errors that say so. Each is planned:
-- components (`<x-…>`, `@props`, slots);
-- stacks (`@push`, `@stack`, `@once`);
-- `@class`, `@style`, `@json` and `@js`;
-- `@switch`;
-- fragments;
-- `@empty(x)`;
+These are compile errors that say so:
+- `<x-dynamic-component>`;
+- namespaced components (`<x-pkg::name>`);
+- `@aware`;
+- slot attributes;
 - `@extends` with data;
 - sections in included views;
-- recursive includes.
+- recursive includes and components;
+- `@empty(x)`.
 
 Other limits:
-
 - **`'` starts a string for the template lexer**, so a lifetime (`'a`) can't appear inside `{{ }}`.
-- **Closure parameters** with the same name as a field are rewritten to `self.field`. Name them differently.
-- **Type errors** in a template expression are reported by rustc at the `#[derive(Template)]` line, with the expression shown. Template syntax errors name the template file, line and column.
-- **Framework adapters** render runtime templates. To return a compiled one, render it to a `String` and send it as HTML: `axum::response::Html(page.render()?)`.
+- **Type errors** in a template expression are reported by rustc at the `view!` or `#[derive]` line, with the expression shown. Template syntax errors name the template file, line and column.
+- **Failures.** `view!` panics if a `Display` implementation, or `@json`/`@js` serialization, fails, as `ToString` does. `Template::render` returns the error instead.
+- **Framework adapters** render runtime templates. To return a compiled one, render it to a `String` and send it as HTML, such as `axum::response::Html(rustblade::view!(…))`.
 
 ## Safety
 
-The runtime guarantees carry over:
-- `{{ }}` escapes, and `{!! !!}` accepts only `Html`, now checked by the compiler.
-- View names are checked and stay under the template root.
-
-The runtime's nesting, loop and output limits don't apply, because a compiled template is ordinary Rust code written by the application's own developers. The trust model in `docs/SECURITY.md` ("template authors are trusted") is unchanged.
-
-**D-6 now applies to runtime templates only.** Compiled templates call your methods because that is the point of the mode. The template author is the application's developer, and the compiler checks every call.
+- **The runtime guarantees carry over:**
+  - `{{ }}` escapes;
+  - `{!! !!}` accepts only trusted HTML, now checked by the compiler;
+  - view and component names are checked and stay under the template root;
+  - components are isolated.
+- **The runtime's nesting, loop and output limits don't apply,** because a compiled template is ordinary Rust code written by the application's own developers. The trust model in `docs/SECURITY.md` ("template authors are trusted") is unchanged.
+- **D-6 now applies to runtime templates only.** Compiled templates call your methods, because that is the point of the mode. The template author is the application's developer, and the compiler checks every call.

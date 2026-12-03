@@ -1,10 +1,10 @@
-//! `#[derive(Template)]`: compiles a `.blade.rs` template into Rust at build time (decision R-8).
+//! Compiled RustBlade templates (decision R-8): `view!` and `#[derive(Template)]` turn a
+//! `.blade.rs` template into Rust at build time, so `{{ }}` and directive arguments are **Rust**,
+//! checked by the compiler.
 //!
-//! Use it through the `rustblade` crate (feature `derive`), which re-exports it next to the
-//! `rustblade::compiled::Template` trait that the generated code implements. The template is
-//! read with RustBlade's own lexer, so its syntax and the whitespace rule (D-8) are the same as
-//! for runtime templates; what differs is that `{{ }}` and directive arguments are **Rust**.
-//! `docs/COMPILED.md` describes what each directive compiles to.
+//! Use them through the `rustblade` crate (feature `derive`). The template is read with
+//! RustBlade's own lexer, so its syntax and the whitespace rule (D-8) match runtime templates.
+//! `docs/COMPILED.md` describes what each construct compiles to.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -14,30 +14,262 @@ use proc_macro2::{Group, Ident, Literal, Spacing, TokenStream as TokenStream2, T
 use quote::{format_ident, quote};
 use rustblade_core::diagnostics::{Span, locate};
 use rustblade_core::lexer::{Token, TokenKind, tokenize};
-use syn::parse::{ParseStream, Parser as _};
+use syn::parse::{Parse, ParseStream, Parser as _};
 use syn::punctuated::Punctuated;
 use syn::{Data, DeriveInput, Fields, LitStr, parse_macro_input};
 
-/// Compiles the template named by `#[template(path = "…")]` (a file under
-/// `CARGO_MANIFEST_DIR/resources/views`, or under `root = "…"`), or given inline with
-/// `#[template(source = "…")]`, into an implementation of `rustblade::compiled::Template`.
-#[proc_macro_derive(Template, attributes(template))]
-pub fn derive_template(input: TokenStream) -> TokenStream {
-    let input = parse_macro_input!(input as DeriveInput);
-    match expand(&input) {
+/// Renders a template to a `String`, like Blade's `view('users.index', compact('users'))`:
+///
+/// ```ignore
+/// let html = rustblade::view!("users.index", users = &users, title);
+/// ```
+///
+/// - The first argument is a view name under `resources/views` (`users.index` is
+///   `users/index.blade.rs`), or `source = "…"` for an inline template.
+/// - `name = expr` and `name` (shorthand for `name = name`) are the template's variables; their
+///   types are inferred.
+/// - `root = "dir"` reads views from another directory of the crate; `fragment = "name"` renders
+///   only that `@fragment`.
+#[proc_macro]
+pub fn view(input: TokenStream) -> TokenStream {
+    let args = parse_macro_input!(input as ViewArgs);
+    match expand_view(args) {
         Ok(tokens) => tokens.into(),
         Err(error) => error.to_compile_error().into(),
     }
 }
 
-/// A template file read during expansion.
+/// Implements `rustblade::compiled::Template` for a struct whose fields are the template's
+/// variables: `#[template(path = "users/index.blade.rs")]` (under `resources/views`, or
+/// `root = "…"`), or `#[template(source = "…")]`.
+#[proc_macro_derive(Template, attributes(template))]
+pub fn derive_template(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    match expand_derive(&input) {
+        Ok(tokens) => tokens.into(),
+        Err(error) => error.to_compile_error().into(),
+    }
+}
+
+// --- Arguments ------------------------------------------------------------------------------
+
+struct ViewArgs {
+    view: Option<String>,
+    source: Option<String>,
+    root: Option<String>,
+    fragment: Option<String>,
+    variables: Vec<(Ident, syn::Expr)>,
+}
+
+impl Parse for ViewArgs {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
+        let mut args = Self {
+            view: None,
+            source: None,
+            root: None,
+            fragment: None,
+            variables: Vec::new(),
+        };
+        if input.peek(LitStr) {
+            args.view = Some(input.parse::<LitStr>()?.value());
+            if !input.is_empty() {
+                input.parse::<syn::Token![,]>()?;
+            }
+        }
+        while !input.is_empty() {
+            let name: Ident = input.parse()?;
+            if input.peek(syn::Token![=]) {
+                input.parse::<syn::Token![=]>()?;
+                match name.to_string().as_str() {
+                    "source" => args.source = Some(input.parse::<LitStr>()?.value()),
+                    "root" => args.root = Some(input.parse::<LitStr>()?.value()),
+                    "fragment" => args.fragment = Some(input.parse::<LitStr>()?.value()),
+                    _ => {
+                        let expr: syn::Expr = input.parse()?;
+                        args.variables.push((name, expr));
+                    }
+                }
+            } else {
+                let expr = syn::Expr::Path(syn::ExprPath {
+                    attrs: Vec::new(),
+                    qself: None,
+                    path: name.clone().into(),
+                });
+                args.variables.push((name, expr));
+            }
+            if !input.is_empty() {
+                input.parse::<syn::Token![,]>()?;
+            }
+        }
+        Ok(args)
+    }
+}
+
+fn manifest_root(root: Option<String>, span: proc_macro2::Span) -> syn::Result<PathBuf> {
+    let manifest = std::env::var("CARGO_MANIFEST_DIR")
+        .map_err(|_| syn::Error::new(span, "CARGO_MANIFEST_DIR isn't set; build with cargo"))?;
+    Ok(PathBuf::from(manifest).join(root.unwrap_or_else(|| "resources/views".to_owned())))
+}
+
+fn expand_view(args: ViewArgs) -> syn::Result<TokenStream2> {
+    let call = proc_macro2::Span::call_site();
+    let names: BTreeSet<String> = args.variables.iter().map(|(n, _)| n.to_string()).collect();
+    let mut expander = Expander {
+        root: manifest_root(args.root, call)?,
+        files: Vec::new(),
+        tracked: Vec::new(),
+    };
+    let file = match (args.view, args.source) {
+        (Some(view), None) => expander
+            .load_view(&view, None)
+            .map_err(|m| syn::Error::new(call, m))?,
+        (None, Some(source)) => expander.add("<source>".to_owned(), source),
+        _ => {
+            return Err(syn::Error::new(
+                call,
+                "give a view name, `view!(\"users.index\", …)`, or a template, `view!(source = \"…\", …)`",
+            ));
+        }
+    };
+    let mut generator = Generator::new(BTreeSet::new());
+    generator.locals.push(names);
+    let body = expander
+        .render_root(file, &mut generator)
+        .map_err(|m| syn::Error::new(call, m))?;
+    if let Some(fragment) = &args.fragment {
+        if !generator.fragments.contains(fragment) {
+            return Err(syn::Error::new(
+                call,
+                format!("the template has no `@fragment('{fragment}')`"),
+            ));
+        }
+    }
+    let lets = args
+        .variables
+        .iter()
+        .map(|(name, expr)| quote! { let #name = #expr; });
+    let tracked = expander.tracked_tokens();
+    let fragment = match &args.fragment {
+        Some(name) => quote! { ::std::option::Option::Some(#name) },
+        None => quote! { ::std::option::Option::None },
+    };
+    let finish = if args.fragment.is_some() {
+        quote! { __rb.take_fragment().unwrap_or_default() }
+    } else {
+        quote! { __buffer.finish(&__rb) }
+    };
+    Ok(quote! {
+        {
+            #[allow(unused_imports)]
+            use ::rustblade::compiled::{EchoDisplay as _, EchoHtml as _};
+            #tracked
+            #(#lets)*
+            let mut __rb = ::rustblade::compiled::Render::new(#fragment);
+            let mut __buffer = ::rustblade::compiled::Buffer::new();
+            #[allow(unused_variables, unused_mut, unused_braces, non_snake_case, clippy::all)]
+            let __result = (|| -> ::std::fmt::Result {
+                let __out = &mut __buffer;
+                let __rb = &mut __rb;
+                #body
+                ::std::result::Result::Ok(())
+            })();
+            // As `ToString` does: `Display` implementations aren't expected to fail.
+            __result.expect("a Display implementation, or @json/@js serialization, returned an error");
+            #finish
+        }
+    })
+}
+
+fn expand_derive(input: &DeriveInput) -> syn::Result<TokenStream2> {
+    let mut path = None;
+    let mut source = None;
+    let mut root = None;
+    for attr in input.attrs.iter().filter(|a| a.path().is_ident("template")) {
+        attr.parse_nested_meta(|meta| {
+            let value = || -> syn::Result<String> { Ok(meta.value()?.parse::<LitStr>()?.value()) };
+            if meta.path.is_ident("path") {
+                path = Some(value()?);
+            } else if meta.path.is_ident("source") {
+                source = Some(value()?);
+            } else if meta.path.is_ident("root") {
+                root = Some(value()?);
+            } else {
+                return Err(meta.error("expected `path`, `source` or `root`"));
+            }
+            Ok(())
+        })?;
+    }
+    let fields: BTreeSet<String> = match &input.data {
+        Data::Struct(data) => match &data.fields {
+            Fields::Named(named) => named
+                .named
+                .iter()
+                .filter_map(|f| f.ident.as_ref().map(ToString::to_string))
+                .collect(),
+            Fields::Unit => BTreeSet::new(),
+            Fields::Unnamed(_) => {
+                return Err(syn::Error::new_spanned(
+                    &input.ident,
+                    "`#[derive(Template)]` needs a struct with named fields (or no fields): templates refer to fields by name",
+                ));
+            }
+        },
+        _ => {
+            return Err(syn::Error::new_spanned(
+                &input.ident,
+                "`#[derive(Template)]` works on structs",
+            ));
+        }
+    };
+    let call = proc_macro2::Span::call_site();
+    let mut expander = Expander {
+        root: manifest_root(root, call)?,
+        files: Vec::new(),
+        tracked: Vec::new(),
+    };
+    let file = match (path, source) {
+        (Some(path), None) => expander
+            .load_path(&path)
+            .map_err(|m| syn::Error::new(call, m))?,
+        (None, Some(source)) => expander.add("<source>".to_owned(), source),
+        _ => {
+            return Err(syn::Error::new_spanned(
+                &input.ident,
+                "add `#[template(path = \"users/index.blade.rs\")]` or `#[template(source = \"…\")]`",
+            ));
+        }
+    };
+    let mut generator = Generator::new(fields);
+    let body = expander
+        .render_root(file, &mut generator)
+        .map_err(|m| syn::Error::new(call, m))?;
+    let name = &input.ident;
+    let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
+    let tracked = expander.tracked_tokens();
+    Ok(quote! {
+        impl #impl_generics ::rustblade::compiled::Template for #name #ty_generics #where_clause {
+            #[allow(unused_imports, unused_variables, unused_mut, unused_braces, non_snake_case, clippy::all)]
+            fn __rustblade_render(
+                &self,
+                __out: &mut ::rustblade::compiled::Buffer,
+                __rb: &mut ::rustblade::compiled::Render,
+            ) -> ::std::fmt::Result {
+                use ::rustblade::compiled::{EchoDisplay as _, EchoHtml as _};
+                #tracked
+                #body
+                ::std::result::Result::Ok(())
+            }
+        }
+    })
+}
+
+// --- Templates ------------------------------------------------------------------------------
+
 struct File {
-    /// How errors name it: `users/index.blade.rs`, or `<source>`.
     name: String,
     text: String,
 }
 
-/// A position in a template file, for error messages.
 #[derive(Clone, Copy)]
 struct Loc {
     file: usize,
@@ -65,6 +297,32 @@ enum SectionBody {
     Inline(String, Loc),
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PushKind {
+    Push,
+    Prepend,
+}
+
+#[derive(Clone)]
+enum AttrPart {
+    Text(String),
+    Echo(String),
+}
+
+#[derive(Clone)]
+enum TagAttr {
+    Literal(String, Vec<AttrPart>),
+    Bound(String, String),
+    Bare(String),
+    Forward(String),
+}
+
+#[derive(Clone)]
+struct Slot {
+    name: String,
+    body: Vec<Node>,
+}
+
 #[derive(Clone)]
 enum Node {
     Text(String),
@@ -76,6 +334,12 @@ enum Node {
     If {
         branches: Vec<Branch>,
         otherwise: Option<Vec<Node>>,
+    },
+    Switch {
+        subject: String,
+        cases: Vec<(Vec<String>, Vec<Node>)>,
+        default: Option<Vec<Node>>,
+        at: Loc,
     },
     Foreach {
         subject: String,
@@ -116,15 +380,49 @@ enum Node {
         at: Loc,
     },
     Method(String, Loc),
+    Css {
+        style: bool,
+        expr: String,
+        at: Loc,
+    },
+    Json {
+        js: bool,
+        expr: String,
+        at: Loc,
+    },
+    Push {
+        kind: PushKind,
+        stack: String,
+        /// `@pushOnce`'s key expression (empty: keyed by location).
+        once: Option<String>,
+        condition: Option<String>,
+        body: Vec<Node>,
+        at: Loc,
+    },
+    Stack(String),
+    Once(Vec<Node>, Loc),
+    Fragment {
+        name: String,
+        body: Vec<Node>,
+    },
+    Props(Vec<(String, Option<String>)>, Loc),
+    /// A component, or (named `__slot`) a slot tag inside one.
+    Component {
+        name: String,
+        attrs: Vec<TagAttr>,
+        slots: Vec<Slot>,
+        body: Vec<Node>,
+        at: Loc,
+    },
 }
-
-/// The directive that ended a block, and its token.
-type Ending = (String, Token);
 
 /// Each section's definitions, most derived first: the body and the file it is in.
 type Definitions = Vec<(String, Vec<(SectionBody, usize)>)>;
 
-/// Directives that end a block, and are therefore only valid where the parser expects them.
+/// The directive that ended a block, and its token.
+type Ending = (String, Token);
+
+/// Directives that end a block, and are only valid where a parser expects them.
 const ENDINGS: &[&str] = &[
     "elseif",
     "else",
@@ -135,105 +433,31 @@ const ENDINGS: &[&str] = &[
     "endforelse",
     "endsection",
     "show",
+    "endswitch",
+    "case",
+    "default",
+    "endpush",
+    "endprepend",
+    "endPushOnce",
+    "endPrependOnce",
+    "endPushIf",
+    "endonce",
+    "endfragment",
+];
+
+/// Rust keywords that can be written as raw identifiers (`r#type`).
+const KEYWORDS: &[&str] = &[
+    "as", "async", "await", "break", "const", "continue", "dyn", "else", "enum", "extern", "fn",
+    "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref",
+    "return", "static", "struct", "trait", "type", "unsafe", "use", "where", "while", "abstract",
+    "become", "box", "do", "final", "gen", "macro", "override", "priv", "try", "typeof", "unsized",
+    "virtual", "yield",
 ];
 
 struct Expander {
     root: PathBuf,
     files: Vec<File>,
-    /// Absolute paths of the files read, so cargo rebuilds when one changes.
     tracked: Vec<String>,
-    fields: BTreeSet<String>,
-}
-
-fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
-    let mut path = None;
-    let mut source = None;
-    let mut root = "resources/views".to_owned();
-    for attr in input.attrs.iter().filter(|a| a.path().is_ident("template")) {
-        attr.parse_nested_meta(|meta| {
-            let value = || -> syn::Result<String> { Ok(meta.value()?.parse::<LitStr>()?.value()) };
-            if meta.path.is_ident("path") {
-                path = Some(value()?);
-            } else if meta.path.is_ident("source") {
-                source = Some(value()?);
-            } else if meta.path.is_ident("root") {
-                root = value()?;
-            } else {
-                return Err(meta.error("expected `path`, `source` or `root`"));
-            }
-            Ok(())
-        })?;
-    }
-
-    let fields: BTreeSet<String> = match &input.data {
-        Data::Struct(data) => match &data.fields {
-            Fields::Named(named) => named
-                .named
-                .iter()
-                .filter_map(|f| f.ident.as_ref().map(ToString::to_string))
-                .collect(),
-            Fields::Unit => BTreeSet::new(),
-            Fields::Unnamed(_) => {
-                return Err(syn::Error::new_spanned(
-                    &input.ident,
-                    "`#[derive(Template)]` needs a struct with named fields (or no fields): templates refer to fields by name",
-                ));
-            }
-        },
-        _ => {
-            return Err(syn::Error::new_spanned(
-                &input.ident,
-                "`#[derive(Template)]` works on structs",
-            ));
-        }
-    };
-
-    let manifest = std::env::var("CARGO_MANIFEST_DIR").map_err(|_| {
-        syn::Error::new_spanned(
-            &input.ident,
-            "CARGO_MANIFEST_DIR isn't set; build with cargo",
-        )
-    })?;
-    let mut expander = Expander {
-        root: PathBuf::from(manifest).join(root),
-        files: Vec::new(),
-        tracked: Vec::new(),
-        fields,
-    };
-    let call = proc_macro2::Span::call_site();
-    let file = match (path, source) {
-        (Some(path), None) => expander
-            .load_path(&path)
-            .map_err(|m| syn::Error::new(call, m))?,
-        (None, Some(source)) => expander.add("<source>".to_owned(), source),
-        _ => {
-            return Err(syn::Error::new_spanned(
-                &input.ident,
-                "add `#[template(path = \"users/index.blade.rs\")]` or `#[template(source = \"…\")]`",
-            ));
-        }
-    };
-    let body = expander
-        .render_root(file)
-        .map_err(|m| syn::Error::new(call, m))?;
-
-    let name = &input.ident;
-    let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
-    let tracked = expander
-        .tracked
-        .iter()
-        .map(|path| quote! { const _: &[u8] = include_bytes!(#path); });
-    Ok(quote! {
-        impl #impl_generics ::rustblade::compiled::Template for #name #ty_generics #where_clause {
-            #[allow(unused_imports, unused_variables, unused_mut, unused_braces, clippy::all)]
-            fn render_into(&self, __out: &mut ::std::string::String) -> ::std::fmt::Result {
-                use ::rustblade::compiled::{EchoDisplay as _, EchoHtml as _};
-                #(#tracked)*
-                #body
-                ::std::result::Result::Ok(())
-            }
-        }
-    })
 }
 
 impl Expander {
@@ -242,7 +466,11 @@ impl Expander {
         self.files.len() - 1
     }
 
-    /// Reads `users/index.blade.rs` (a path) under the root.
+    fn tracked_tokens(&self) -> TokenStream2 {
+        let paths = &self.tracked;
+        quote! { #(const _: &[u8] = include_bytes!(#paths);)* }
+    }
+
     fn load_path(&mut self, path: &str) -> Result<usize, String> {
         let full = self.root.join(path);
         let text = std::fs::read_to_string(&full)
@@ -251,21 +479,54 @@ impl Expander {
         Ok(self.add(path.to_owned(), text))
     }
 
-    /// Reads the view `partials.member` (`partials/member.blade.rs`) under the root.
-    fn load_view(&mut self, name: &str, at: Loc) -> Result<usize, String> {
-        let valid = !name.is_empty()
+    fn valid_name(name: &str) -> bool {
+        !name.is_empty()
             && name.split('.').all(|part| {
                 !part.is_empty()
                     && part
                         .chars()
                         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
-            });
-        if !valid {
-            return Err(self.error(at, &format!("`{name}` isn't a valid view name")));
+            })
+    }
+
+    /// Reads the view `partials.member` (`partials/member.blade.rs`) under the root.
+    fn load_view(&mut self, name: &str, at: Option<Loc>) -> Result<usize, String> {
+        let fail = |this: &Self, message: &str| match at {
+            Some(at) => this.error(at, message),
+            None => message.to_owned(),
+        };
+        if !Self::valid_name(name) {
+            return Err(fail(self, &format!("`{name}` isn't a valid view name")));
         }
         let path = format!("{}.blade.rs", name.replace('.', "/"));
         self.load_path(&path)
-            .map_err(|message| self.error(at, &message))
+            .map_err(|message| fail(self, &message))
+    }
+
+    /// `components/alert.blade.rs`, then `components/alert/index.blade.rs`.
+    fn load_component(&mut self, name: &str, at: Loc) -> Result<usize, String> {
+        if name.contains("::") {
+            return Err(self.error(
+                at,
+                "namespaced components aren't supported in compiled templates yet",
+            ));
+        }
+        if !Self::valid_name(name) {
+            return Err(self.error(at, &format!("`<x-{name}>` isn't a valid component name")));
+        }
+        let base = name.replace('.', "/");
+        for path in [
+            format!("components/{base}.blade.rs"),
+            format!("components/{base}/index.blade.rs"),
+        ] {
+            if self.root.join(&path).is_file() {
+                return self.load_path(&path).map_err(|m| self.error(at, &m));
+            }
+        }
+        Err(self.error(
+            at,
+            &format!("no template for `<x-{name}>`: expected components/{base}.blade.rs or components/{base}/index.blade.rs"),
+        ))
     }
 
     fn error(&self, at: Loc, message: &str) -> String {
@@ -276,8 +537,6 @@ impl Expander {
             file.name, location.line, location.column
         )
     }
-
-    // --- Parsing ---------------------------------------------------------------------------
 
     fn parse(&self, file: usize) -> Result<Vec<Node>, String> {
         let text = &self.files[file].text;
@@ -297,39 +556,41 @@ impl Expander {
             tokens,
             pos: 0,
         };
-        let (nodes, end) = parser.block(&[])?;
-        if let Some((name, token)) = end {
-            return Err(parser.error_at(
+        let (nodes, end) = parser.block(&[], None)?;
+        match end {
+            Some(Stop::Directive(name, token)) => Err(parser.error_at(
                 token.span,
                 &format!("`@{name}` without an opening directive"),
-            ));
+            )),
+            Some(Stop::Tag(_, token)) => {
+                Err(parser.error_at(token.span, "a closing tag without an opening one"))
+            }
+            None => Ok(nodes),
         }
-        Ok(nodes)
     }
 
-    // --- Code generation -------------------------------------------------------------------
-
-    /// The whole template: resolves `@extends` chains, then generates the body.
-    fn render_root(&mut self, file: usize) -> Result<TokenStream2, String> {
+    /// The whole template: resolves an `@extends` chain, then generates the body.
+    fn render_root(
+        &mut self,
+        file: usize,
+        generator: &mut Generator,
+    ) -> Result<TokenStream2, String> {
         let nodes = self.parse(file)?;
-        let mut generator = Generator::new(self.fields.clone());
         let Some((layout, at)) = extends(&nodes) else {
             return generator.nodes(self, &nodes, file);
         };
-
-        // Collect each section's definitions, most derived first, then follow the chain.
         let mut definitions: Definitions = Vec::new();
         collect_sections(nodes, file, &mut definitions);
         let mut chain = vec![self.files[file].name.clone()];
         let (mut layout, mut at) = (layout, at);
-        let final_layout = loop {
+        let (layout_file, layout_nodes) = loop {
             if chain.contains(&layout) {
                 return Err(self.error(
                     at,
                     &format!("layout cycle: {} → {layout}", chain.join(" → ")),
                 ));
             }
-            let layout_file = self.load_view(&layout, at)?;
+            let layout_file = self.load_view(&layout, Some(at))?;
             chain.push(layout.clone());
             let layout_nodes = self.parse(layout_file)?;
             match extends(&layout_nodes) {
@@ -341,11 +602,7 @@ impl Expander {
                 None => break (layout_file, layout_nodes),
             }
         };
-        let (layout_file, layout_nodes) = final_layout;
-        // The final layout's own `@section … @show` blocks are the lowest definitions.
         let defaults = collect_show_sections(&layout_nodes, layout_file, &mut definitions);
-
-        // `@hasSection` counts the definitions from extending templates, not the layout's default.
         generator.sections = definitions
             .iter()
             .enumerate()
@@ -360,14 +617,13 @@ impl Expander {
             let var = format_ident!("__section_{index}");
             let content = generator.section(self, defs, 0)?;
             out.extend(quote! {
-                let #var: ::std::string::String = {
-                    let mut __buffer = ::std::string::String::new();
+                let #var: ::rustblade::compiled::Buffer = {
+                    let mut __buffer = ::rustblade::compiled::Buffer::new();
                     { let __out = &mut __buffer; #content }
                     __buffer
                 };
             });
         }
-        generator.in_layout = true;
         out.extend(generator.nodes(self, &layout_nodes, layout_file)?);
         Ok(out)
     }
@@ -380,7 +636,6 @@ fn extends(nodes: &[Node]) -> Option<(String, Loc)> {
     })
 }
 
-/// Adds the sections defined at the top level of an extending template.
 fn collect_sections(nodes: Vec<Node>, file: usize, definitions: &mut Definitions) {
     for node in nodes {
         if let Node::Section { name, body } = node {
@@ -392,9 +647,8 @@ fn collect_sections(nodes: Vec<Node>, file: usize, definitions: &mut Definitions
     }
 }
 
-/// Adds the final layout's `@section … @show` defaults, which yield in place, as the lowest
-/// definitions: what the section shows when no template defines it, and what `@parent` is.
-/// Returns the names given a default this way.
+/// The final layout's `@section … @show` blocks are the lowest definitions: what shows when no
+/// template defines the section, and what `@parent` is. Returns their names.
 fn collect_show_sections(
     nodes: &[Node],
     file: usize,
@@ -417,6 +671,15 @@ fn collect_show_sections(
     defaults
 }
 
+// --- Parsing --------------------------------------------------------------------------------
+
+/// What ended a block.
+enum Stop {
+    Directive(String, Token),
+    /// A closing tag `</x-name>`, with its name.
+    Tag(String, Token),
+}
+
 struct Parser<'a> {
     expander: &'a Expander,
     file: usize,
@@ -427,13 +690,7 @@ struct Parser<'a> {
 
 impl Parser<'_> {
     fn error_at(&self, span: Span, message: &str) -> String {
-        self.expander.error(
-            Loc {
-                file: self.file,
-                offset: span.start,
-            },
-            message,
-        )
+        self.expander.error(self.loc(span), message)
     }
 
     fn loc(&self, span: Span) -> Loc {
@@ -457,9 +714,22 @@ impl Parser<'_> {
             .ok_or_else(|| self.error_at(token.span, &format!("`@{name}` needs arguments")))
     }
 
-    /// Nodes until one of `ends`; returns the nodes and the ending directive found.
-    #[allow(clippy::too_many_lines)]
-    fn block(&mut self, ends: &[&str]) -> Result<(Vec<Node>, Option<Ending>), String> {
+    fn name_arg(&self, token: &Token, directive: &str) -> Result<(String, String), String> {
+        let args = self.need_args(token, directive)?;
+        view_name_arg(&args).ok_or_else(|| {
+            self.error_at(
+                token.span,
+                &format!("`@{directive}` needs a name in quotes first"),
+            )
+        })
+    }
+
+    /// Nodes until one of `ends`, or until a closing tag when inside a component.
+    fn block(
+        &mut self,
+        ends: &[&str],
+        component: Option<&str>,
+    ) -> Result<(Vec<Node>, Option<Stop>), String> {
         let mut nodes = Vec::new();
         while self.pos < self.tokens.len() {
             let token = self.tokens[self.pos];
@@ -473,18 +743,36 @@ impl Parser<'_> {
                     at: self.loc(token.inner),
                 }),
                 TokenKind::Tag => {
-                    return Err(self.error_at(
-                        token.span,
-                        "components (`<x-…>`) aren't supported in compiled templates yet (docs/COMPILED.md)",
-                    ));
+                    let text = self.slice(token.span);
+                    let name = self.slice(token.inner).to_owned();
+                    if text.starts_with("</") {
+                        if component.is_some() {
+                            return Ok((nodes, Some(Stop::Tag(name, token))));
+                        }
+                        return Err(self.error_at(
+                            token.span,
+                            &format!("`</x-{name}>` without an opening tag"),
+                        ));
+                    }
+                    if name == "slot" || name.starts_with("slot:") {
+                        if component.is_none() {
+                            return Err(self.error_at(
+                                token.span,
+                                "`<x-slot>` is only valid directly inside a component",
+                            ));
+                        }
+                        nodes.push(self.slot(token)?);
+                    } else {
+                        nodes.push(self.component(&name, token)?);
+                    }
                 }
                 TokenKind::Directive => {
                     let name = self.slice(token.inner).to_owned();
-                    // `@empty` ends a `@forelse` block only without arguments; `@empty(x)` is
-                    // Blade's conditional, as in the runtime engine.
+                    // `@empty` ends a `@forelse` only without arguments; `@empty(x)` is the
+                    // conditional, as in the runtime engine.
                     let separator = name != "empty" || token.args.is_none();
                     if separator && ends.contains(&name.as_str()) {
-                        return Ok((nodes, Some((name, token))));
+                        return Ok((nodes, Some(Stop::Directive(name, token))));
                     }
                     if ENDINGS.contains(&name.as_str()) || (name == "empty" && token.args.is_none())
                     {
@@ -500,19 +788,24 @@ impl Parser<'_> {
         Ok((nodes, None))
     }
 
-    fn expect_end(
-        &self,
-        found: Option<Ending>,
+    /// A block that must end with one of `ends`; returns its nodes and the ending.
+    fn until(
+        &mut self,
         opener: &Token,
         name: &str,
-        expected: &str,
-    ) -> Result<(String, Token), String> {
-        found.ok_or_else(|| {
-            self.error_at(
+        ends: &[&str],
+    ) -> Result<(Vec<Node>, Ending), String> {
+        let (nodes, stop) = self.block(ends, None)?;
+        match stop {
+            Some(Stop::Directive(found, token)) => Ok((nodes, (found, token))),
+            _ => Err(self.error_at(
                 opener.span,
-                &format!("`@{name}` is never closed: expected `{expected}`"),
-            )
-        })
+                &format!(
+                    "`@{name}` is never closed: expected `@{}`",
+                    ends[ends.len() - 1]
+                ),
+            )),
+        }
     }
 
     #[allow(clippy::too_many_lines)]
@@ -520,20 +813,19 @@ impl Parser<'_> {
         let at = self.loc(token.span);
         Ok(match name {
             "if" | "unless" | "isset" => {
-                let cond = self.need_args(&token, name)?;
-                let first = match name {
-                    "if" => Test::If(cond),
-                    "unless" => Test::Unless(cond),
-                    _ => Test::Isset(cond),
-                };
                 let end = match name {
                     "if" => "endif",
                     "unless" => "endunless",
                     _ => "endisset",
                 };
-                let mut branches = Vec::new();
-                let mut test = first;
+                let cond = self.need_args(&token, name)?;
+                let mut test = match name {
+                    "if" => Test::If(cond),
+                    "unless" => Test::Unless(cond),
+                    _ => Test::Isset(cond),
+                };
                 let mut test_at = at;
+                let mut branches = Vec::new();
                 let mut otherwise = None;
                 loop {
                     let ends: &[&str] = if name == "if" {
@@ -541,9 +833,7 @@ impl Parser<'_> {
                     } else {
                         &["else", end]
                     };
-                    let (body, found) = self.block(ends)?;
-                    let (found, found_token) =
-                        self.expect_end(found, &token, name, &format!("@{end}"))?;
+                    let (body, (found, found_token)) = self.until(&token, name, ends)?;
                     branches.push(Branch {
                         test,
                         at: test_at,
@@ -555,9 +845,7 @@ impl Parser<'_> {
                             test_at = self.loc(found_token.span);
                         }
                         "else" => {
-                            let (body, found) = self.block(&[end])?;
-                            self.expect_end(found, &token, name, &format!("@{end}"))?;
-                            otherwise = Some(body);
+                            otherwise = Some(self.until(&token, name, &[end])?.0);
                             break;
                         }
                         _ => break,
@@ -568,22 +856,61 @@ impl Parser<'_> {
                     otherwise,
                 }
             }
+            "switch" => {
+                let subject = self.need_args(&token, name)?;
+                let mut cases: Vec<(Vec<String>, Vec<Node>)> = Vec::new();
+                let mut default = None;
+                let mut patterns: Vec<String> = Vec::new();
+                let (lead, (mut found, mut found_token)) =
+                    self.until(&token, name, &["case", "default", "endswitch"])?;
+                if lead
+                    .iter()
+                    .any(|n| !matches!(n, Node::Text(t) if t.trim().is_empty()))
+                {
+                    return Err(self.error_at(
+                        token.span,
+                        "only `@case` and `@default` may follow `@switch`",
+                    ));
+                }
+                loop {
+                    match found.as_str() {
+                        "case" => {
+                            patterns.push(self.need_args(&found_token, "case")?);
+                            let (body, next) =
+                                self.until(&token, name, &["case", "default", "endswitch"])?;
+                            let body = strip_case_break(body);
+                            // Adjacent `@case`s with nothing between them share the next body.
+                            if !body
+                                .iter()
+                                .all(|n| matches!(n, Node::Text(t) if t.trim().is_empty()))
+                            {
+                                cases.push((std::mem::take(&mut patterns), body));
+                            }
+                            (found, found_token) = next;
+                        }
+                        "default" => {
+                            let (body, next) = self.until(&token, name, &["endswitch"])?;
+                            default = Some(strip_case_break(body));
+                            (found, found_token) = next;
+                        }
+                        _ => break,
+                    }
+                }
+                if !patterns.is_empty() {
+                    cases.push((patterns, Vec::new()));
+                }
+                Node::Switch {
+                    subject,
+                    cases,
+                    default,
+                    at,
+                }
+            }
             "hasSection" | "sectionMissing" => {
-                let name_arg = self.need_args(&token, name)?;
-                let section = view_name_arg(&name_arg)
-                    .ok_or_else(|| {
-                        self.error_at(
-                            token.span,
-                            &format!("`@{name}` needs a section name in quotes"),
-                        )
-                    })?
-                    .0;
-                let (body, found) = self.block(&["else", "endif"])?;
-                let (found, _) = self.expect_end(found, &token, name, "@endif")?;
+                let (section, _) = self.name_arg(&token, name)?;
+                let (body, (found, _)) = self.until(&token, name, &["else", "endif"])?;
                 let otherwise = if found == "else" {
-                    let (body, found) = self.block(&["endif"])?;
-                    self.expect_end(found, &token, name, "@endif")?;
-                    Some(body)
+                    Some(self.until(&token, name, &["endif"])?.0)
                 } else {
                     None
                 };
@@ -599,24 +926,16 @@ impl Parser<'_> {
                 let (subject, pattern) = foreach_head(&head).ok_or_else(|| {
                     self.error_at(token.span, &format!("`@{name}` expects `items as item`"))
                 })?;
-                let end = if name == "foreach" {
-                    "endforeach"
+                let (body, empty) = if name == "foreach" {
+                    (self.until(&token, name, &["endforeach"])?.0, None)
                 } else {
-                    "endforelse"
-                };
-                let ends: &[&str] = if name == "foreach" {
-                    &["endforeach"]
-                } else {
-                    &["empty", "endforelse"]
-                };
-                let (body, found) = self.block(ends)?;
-                let (found, _) = self.expect_end(found, &token, name, &format!("@{end}"))?;
-                let empty = if found == "empty" {
-                    let (body, found) = self.block(&["endforelse"])?;
-                    self.expect_end(found, &token, name, "@endforelse")?;
-                    Some(body)
-                } else {
-                    None
+                    let (body, (found, _)) = self.until(&token, name, &["empty", "endforelse"])?;
+                    let empty = if found == "empty" {
+                        Some(self.until(&token, name, &["endforelse"])?.0)
+                    } else {
+                        None
+                    };
+                    (body, empty)
                 };
                 Node::Foreach {
                     subject,
@@ -629,45 +948,35 @@ impl Parser<'_> {
             "break" => Node::Break(self.args(&token), at),
             "continue" => Node::Continue(self.args(&token), at),
             "include" => {
-                let args = self.need_args(&token, name)?;
-                let (view, rest) = view_name_arg(&args).ok_or_else(|| {
-                    self.error_at(token.span, "`@include` needs a view name in quotes, such as `@include('partials.nav')`")
-                })?;
+                let (view, data) = self.name_arg(&token, name)?;
                 Node::Include {
                     name: view,
-                    data: rest,
+                    data,
                     at,
                 }
             }
             "extends" => {
-                let args = self.need_args(&token, name)?;
-                let (view, rest) = view_name_arg(&args).ok_or_else(|| {
-                    self.error_at(token.span, "`@extends` needs a layout name in quotes")
-                })?;
+                let (view, rest) = self.name_arg(&token, name)?;
                 if !rest.trim().is_empty() {
                     return Err(self.error_at(
                         token.span,
-                        "`@extends` with data isn't supported in compiled templates: the layout already sees the template's fields",
+                        "`@extends` with data isn't supported in compiled templates: the layout already sees the template's variables",
                     ));
                 }
                 Node::Extends { name: view, at }
             }
             "section" => {
-                let args = self.need_args(&token, name)?;
-                let (section, rest) = view_name_arg(&args).ok_or_else(|| {
-                    self.error_at(token.span, "`@section` needs a name in quotes")
-                })?;
+                let (section, rest) = self.name_arg(&token, name)?;
                 if rest.trim().is_empty() {
-                    let (body, found) = self.block(&["endsection", "show"])?;
-                    let (found, _) =
-                        self.expect_end(found, &token, name, "@endsection` or `@show")?;
+                    let (body, (found, _)) = self.until(&token, name, &["show", "endsection"])?;
+                    let body = if found == "show" {
+                        SectionBody::Show(body)
+                    } else {
+                        SectionBody::Block(body)
+                    };
                     Node::Section {
                         name: section,
-                        body: if found == "show" {
-                            SectionBody::Show(body)
-                        } else {
-                            SectionBody::Block(body)
-                        },
+                        body,
                     }
                 } else {
                     Node::Section {
@@ -677,10 +986,7 @@ impl Parser<'_> {
                 }
             }
             "yield" => {
-                let args = self.need_args(&token, name)?;
-                let (section, rest) = view_name_arg(&args).ok_or_else(|| {
-                    self.error_at(token.span, "`@yield` needs a section name in quotes")
-                })?;
+                let (section, rest) = self.name_arg(&token, name)?;
                 Node::Yield {
                     name: section,
                     default: (!rest.trim().is_empty()).then_some((rest, at)),
@@ -699,6 +1005,72 @@ impl Parser<'_> {
                 at,
             },
             "method" => Node::Method(self.need_args(&token, name)?, at),
+            "class" | "style" => Node::Css {
+                style: name == "style",
+                expr: self.need_args(&token, name)?,
+                at,
+            },
+            "json" | "js" => Node::Json {
+                js: name == "js",
+                expr: self.need_args(&token, name)?,
+                at,
+            },
+            "push" | "prepend" | "pushOnce" | "prependOnce" => {
+                let (stack, key) = self.name_arg(&token, name)?;
+                let end = match name {
+                    "push" => "endpush",
+                    "prepend" => "endprepend",
+                    "pushOnce" => "endPushOnce",
+                    _ => "endPrependOnce",
+                };
+                let body = self.until(&token, name, &[end])?.0;
+                let once = name.ends_with("Once").then_some(key);
+                Node::Push {
+                    kind: if name.starts_with("prepend") {
+                        PushKind::Prepend
+                    } else {
+                        PushKind::Push
+                    },
+                    stack,
+                    once,
+                    condition: None,
+                    body,
+                    at,
+                }
+            }
+            "pushIf" => {
+                let args = self.need_args(&token, name)?;
+                let (condition, stack) = split_last_name(&args).ok_or_else(|| {
+                    self.error_at(token.span, "`@pushIf` expects `condition, 'stack'`")
+                })?;
+                let body = self.until(&token, name, &["endPushIf"])?.0;
+                Node::Push {
+                    kind: PushKind::Push,
+                    stack,
+                    once: None,
+                    condition: Some(condition),
+                    body,
+                    at,
+                }
+            }
+            "stack" => Node::Stack(self.name_arg(&token, name)?.0),
+            "once" => Node::Once(self.until(&token, name, &["endonce"])?.0, at),
+            "fragment" => {
+                let (fragment, _) = self.name_arg(&token, name)?;
+                Node::Fragment {
+                    name: fragment,
+                    body: self.until(&token, name, &["endfragment"])?.0,
+                }
+            }
+            "props" => Node::Props(
+                parse_props(&self.need_args(&token, name)?).ok_or_else(|| {
+                    self.error_at(
+                        token.span,
+                        "`@props` expects `['name', 'other' => default]`, with names in quotes",
+                    )
+                })?,
+                at,
+            ),
             "empty" => {
                 return Err(self.error_at(
                     token.span,
@@ -708,11 +1080,113 @@ impl Parser<'_> {
             other => {
                 return Err(self.error_at(
                     token.span,
-                    &format!("`@{other}` isn't supported in compiled templates yet (docs/COMPILED.md lists what is)"),
+                    &format!("`@{other}` isn't supported in compiled templates (docs/COMPILED.md lists what is)"),
                 ));
             }
         })
     }
+
+    /// `<x-slot:title>…</x-slot>` or `<x-slot name="title">…</x-slot:title>` inside a component.
+    fn slot(&mut self, token: Token) -> Result<Node, String> {
+        let at = self.loc(token.span);
+        let text = self.slice(token.span).to_owned();
+        let attrs = parse_tag_attrs(&text).map_err(|m| self.error_at(token.span, &m))?;
+        let (body, stop) = self.block(&[], Some("slot"))?;
+        match stop {
+            Some(Stop::Tag(closing, _)) if closing == "slot" || closing.starts_with("slot:") => {}
+            _ => return Err(self.error_at(token.span, "`<x-slot>` is never closed")),
+        }
+        Ok(Node::Component {
+            name: "__slot".to_owned(),
+            attrs,
+            slots: Vec::new(),
+            body,
+            at,
+        })
+    }
+
+    /// `<x-name …>…</x-name>` or `<x-name … />`.
+    fn component(&mut self, name: &str, token: Token) -> Result<Node, String> {
+        let at = self.loc(token.span);
+        let text = self.slice(token.span).to_owned();
+        if name == "dynamic-component" {
+            return Err(self.error_at(
+                token.span,
+                "`<x-dynamic-component>` isn't supported in compiled templates",
+            ));
+        }
+        let attrs = parse_tag_attrs(&text).map_err(|m| self.error_at(token.span, &m))?;
+        if text.ends_with("/>") {
+            return Ok(Node::Component {
+                name: name.to_owned(),
+                attrs,
+                slots: Vec::new(),
+                body: Vec::new(),
+                at,
+            });
+        }
+        let (body, stop) = self.block(&[], Some(name))?;
+        match stop {
+            Some(Stop::Tag(closing, _)) if closing == name => {}
+            Some(Stop::Tag(closing, close_token)) => {
+                return Err(self.error_at(
+                    close_token.span,
+                    &format!("`</x-{closing}>` doesn't match `<x-{name}>`"),
+                ));
+            }
+            _ => return Err(self.error_at(token.span, &format!("`<x-{name}>` is never closed"))),
+        }
+        // Named slots come out of the content.
+        let mut slots = Vec::new();
+        let mut content = Vec::new();
+        for node in body {
+            match node {
+                Node::Component {
+                    name: slot_name,
+                    attrs,
+                    body,
+                    at: slot_at,
+                    ..
+                } if slot_name == "__slot" => {
+                    let named = attrs.iter().find_map(|a| match a {
+                        TagAttr::Literal(n, parts) if n == "name" => match parts.as_slice() {
+                            [AttrPart::Text(t)] => Some(t.clone()),
+                            _ => None,
+                        },
+                        TagAttr::Bare(n) => n.strip_prefix("__name:").map(str::to_owned),
+                        _ => None,
+                    });
+                    let Some(slot) = named else {
+                        return Err(self.expander.error(slot_at, "a `<x-slot>` needs a name: `<x-slot:title>` or `<x-slot name=\"title\">`"));
+                    };
+                    slots.push(Slot {
+                        name: slot.replace('-', "_"),
+                        body,
+                    });
+                }
+                other => content.push(other),
+            }
+        }
+        Ok(Node::Component {
+            name: name.to_owned(),
+            attrs,
+            slots,
+            body: content,
+            at,
+        })
+    }
+}
+
+/// Removes a trailing `@break` from a `@case` body: a match arm ends by itself, and a `break`
+/// there would leave an enclosing loop.
+fn strip_case_break(mut body: Vec<Node>) -> Vec<Node> {
+    while matches!(body.last(), Some(Node::Text(t)) if t.trim().is_empty()) {
+        body.pop();
+    }
+    if matches!(body.last(), Some(Node::Break(None, _))) {
+        body.pop();
+    }
+    body
 }
 
 /// `'partials.nav', rest`: the quoted name (either quote style) and the text after its comma.
@@ -730,15 +1204,84 @@ fn view_name_arg(args: &str) -> Option<(String, String)> {
     Some((name, rest))
 }
 
+/// `condition, 'stack'`: the condition, and the quoted name at the end.
+fn split_last_name(args: &str) -> Option<(String, String)> {
+    let args = args.trim();
+    let quote = args.chars().last().filter(|c| matches!(c, '\'' | '"'))?;
+    let open = args[..args.len() - 1].rfind(quote)?;
+    let name = args[open + 1..args.len() - 1].to_owned();
+    let condition = args[..open].trim_end().strip_suffix(',')?.trim().to_owned();
+    Some((condition, name))
+}
+
+/// `['user', 'type' => "info"]` → names (snake_case) and default expressions.
+fn parse_props(args: &str) -> Option<Vec<(String, Option<String>)>> {
+    let inner = args.trim().strip_prefix('[')?.strip_suffix(']')?;
+    let mut props = Vec::new();
+    for entry in split_top_level(inner) {
+        let entry = entry.trim();
+        if entry.is_empty() {
+            continue;
+        }
+        let (name, default) = match entry.split_once("=>") {
+            Some((name, default)) => (name.trim(), Some(default.trim().to_owned())),
+            None => (entry, None),
+        };
+        let (name, rest) = view_name_arg(name)?;
+        if !rest.is_empty() {
+            return None;
+        }
+        props.push((name.replace('-', "_"), default));
+    }
+    Some(props)
+}
+
+/// Splits at top-level commas, respecting brackets and quoted strings.
+fn split_top_level(text: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut current = String::new();
+    let mut depth = 0i32;
+    let mut quote: Option<char> = None;
+    let mut previous = ' ';
+    for c in text.chars() {
+        if let Some(q) = quote {
+            current.push(c);
+            if c == q && previous != '\\' {
+                quote = None;
+            }
+        } else {
+            match c {
+                '"' | '\'' => {
+                    quote = Some(c);
+                    current.push(c);
+                }
+                '(' | '[' | '{' => {
+                    depth += 1;
+                    current.push(c);
+                }
+                ')' | ']' | '}' => {
+                    depth -= 1;
+                    current.push(c);
+                }
+                ',' if depth == 0 => parts.push(std::mem::take(&mut current)),
+                c => current.push(c),
+            }
+        }
+        previous = c;
+    }
+    parts.push(current);
+    parts
+}
+
 /// `items as item`, or `map as key => value` (`(key, value)` in Rust).
 fn foreach_head(head: &str) -> Option<(String, String)> {
     let mut depth = 0i32;
     let mut quote: Option<char> = None;
     let mut split = None;
-    let bytes: Vec<(usize, char)> = head.char_indices().collect();
-    for (i, &(at, c)) in bytes.iter().enumerate() {
+    let chars: Vec<(usize, char)> = head.char_indices().collect();
+    for (i, &(at, c)) in chars.iter().enumerate() {
         if let Some(q) = quote {
-            if c == q && (i == 0 || bytes[i - 1].1 != '\\') {
+            if c == q && (i == 0 || chars[i - 1].1 != '\\') {
                 quote = None;
             }
             continue;
@@ -761,18 +1304,131 @@ fn foreach_head(head: &str) -> Option<(String, String)> {
     (!subject.is_empty() && !pattern.is_empty()).then_some((subject, pattern))
 }
 
+/// The attributes of `<x-name …>`: `name="text {{ expr }}"`, `:name="expr"`, `::name="text"`,
+/// bare `name`, and `{{ attributes }}` forwarding. Values must be quoted. A slot tag
+/// `<x-slot:title>` gets its name as a bare `__name:title` attribute.
+fn parse_tag_attrs(tag: &str) -> Result<Vec<TagAttr>, String> {
+    let chars: Vec<char> = tag.chars().collect();
+    let mut i = 1; // after `<`
+    while i < chars.len() && !chars[i].is_whitespace() && chars[i] != '>' && chars[i] != '/' {
+        i += 1;
+    }
+    let tag_name: String = chars[1..i].iter().collect();
+    let mut attrs = Vec::new();
+    if let Some(slot) = tag_name.strip_prefix("x-slot:") {
+        attrs.push(TagAttr::Bare(format!("__name:{slot}")));
+    }
+    let text = |a: usize, b: usize| chars[a..b].iter().collect::<String>();
+    while i < chars.len() {
+        let c = chars[i];
+        if c.is_whitespace() || c == '/' || c == '>' {
+            i += 1;
+            continue;
+        }
+        if c == '{' && chars.get(i + 1) == Some(&'{') {
+            let start = i + 2;
+            let mut j = start;
+            while j + 1 < chars.len() && !(chars[j] == '}' && chars[j + 1] == '}') {
+                j += 1;
+            }
+            if j + 1 >= chars.len() {
+                return Err("an unclosed `{{` in a component tag".to_owned());
+            }
+            attrs.push(TagAttr::Forward(text(start, j).trim().to_owned()));
+            i = j + 2;
+            continue;
+        }
+        let start = i;
+        while i < chars.len()
+            && !chars[i].is_whitespace()
+            && chars[i] != '='
+            && chars[i] != '>'
+            && !(chars[i] == '/' && chars.get(i + 1) == Some(&'>'))
+        {
+            i += 1;
+        }
+        let name = text(start, i);
+        if chars.get(i) != Some(&'=') {
+            attrs.push(TagAttr::Bare(name));
+            continue;
+        }
+        i += 1;
+        let quote = *chars
+            .get(i)
+            .filter(|c| matches!(c, '"' | '\''))
+            .ok_or_else(|| format!("the value of `{name}` must be quoted"))?;
+        i += 1;
+        let value_start = i;
+        // The closing quote, skipping `{{ … }}`, which may contain quotes.
+        while i < chars.len() && chars[i] != quote {
+            if chars[i] == '{' && chars.get(i + 1) == Some(&'{') {
+                i += 2;
+                while i + 1 < chars.len() && !(chars[i] == '}' && chars[i + 1] == '}') {
+                    i += 1;
+                }
+                i += 1;
+            }
+            i += 1;
+        }
+        if i >= chars.len() {
+            return Err(format!("the value of `{name}` is never closed"));
+        }
+        let value = text(value_start, i);
+        i += 1;
+        if let Some(literal) = name.strip_prefix("::") {
+            attrs.push(TagAttr::Literal(
+                format!(":{literal}"),
+                vec![AttrPart::Text(value)],
+            ));
+        } else if let Some(bound) = name.strip_prefix(':') {
+            attrs.push(TagAttr::Bound(bound.to_owned(), value));
+        } else {
+            attrs.push(TagAttr::Literal(name, interpolation(&value)?));
+        }
+    }
+    Ok(attrs)
+}
+
+fn interpolation(value: &str) -> Result<Vec<AttrPart>, String> {
+    let mut parts = Vec::new();
+    let mut rest = value;
+    while let Some(open) = rest.find("{{") {
+        if open > 0 {
+            parts.push(AttrPart::Text(rest[..open].to_owned()));
+        }
+        let close = rest[open..]
+            .find("}}")
+            .ok_or("an unclosed `{{` in an attribute")?
+            + open;
+        parts.push(AttrPart::Echo(rest[open + 2..close].trim().to_owned()));
+        rest = &rest[close + 2..];
+    }
+    if !rest.is_empty() {
+        parts.push(AttrPart::Text(rest.to_owned()));
+    }
+    Ok(parts)
+}
+
+// --- Code generation ------------------------------------------------------------------------
+
 struct Generator {
+    /// `#[derive(Template)]`'s fields: a bare name becomes `self.name`.
     fields: BTreeSet<String>,
-    /// Names bound by loops, `if let` and include data, innermost last.
+    /// Names bound by `view!`, loops, `if let`, include data and components; innermost last.
     locals: Vec<BTreeSet<String>>,
+    /// Names a component can't see: the caller's variables.
+    hidden: BTreeSet<String>,
     /// For each enclosing `@foreach`: whether it binds `loop`.
     loops: Vec<bool>,
-    /// Section name → (variable, number of definitions), when rendering an `@extends` chain.
     sections: HashMap<String, (Ident, usize)>,
-    in_layout: bool,
-    /// Views being inlined, to stop recursive includes.
+    /// Views and components being inlined, to stop recursion.
     including: Vec<String>,
+    fragments: BTreeSet<String>,
     counter: usize,
+}
+
+fn is_punct(tree: Option<&TokenTree>, c: char) -> bool {
+    matches!(tree, Some(TokenTree::Punct(p)) if p.as_char() == c)
 }
 
 impl Generator {
@@ -780,10 +1436,11 @@ impl Generator {
         Self {
             fields,
             locals: Vec::new(),
+            hidden: BTreeSet::new(),
             loops: Vec::new(),
             sections: HashMap::new(),
-            in_layout: false,
             including: Vec::new(),
+            fragments: BTreeSet::new(),
             counter: 0,
         }
     }
@@ -792,16 +1449,23 @@ impl Generator {
         self.locals.iter().any(|scope| scope.contains(name))
     }
 
-    /// Rust code from template text: a bare field name becomes `self.field`, and `loop.x`
-    /// becomes `r#loop.x` (`loop` is a keyword).
+    fn next_id(&mut self) -> usize {
+        self.counter += 1;
+        self.counter
+    }
+
+    /// Rust code from template text, with names resolved: fields become `self.field`, keywords
+    /// bound as variables (`type`, `loop`) become raw identifiers, and a component's reference
+    /// to a caller variable is an error.
     fn rust(&self, expander: &Expander, code: &str, at: Loc) -> Result<TokenStream2, String> {
         let tokens: TokenStream2 = code
             .parse()
             .map_err(|error| expander.error(at, &format!("this isn't valid Rust: {error}")))?;
-        Ok(self.rewrite(tokens))
+        self.rewrite(tokens)
+            .map_err(|message| expander.error(at, &message))
     }
 
-    fn rewrite(&self, tokens: TokenStream2) -> TokenStream2 {
+    fn rewrite(&self, tokens: TokenStream2) -> Result<TokenStream2, String> {
         let trees: Vec<TokenTree> = tokens.into_iter().collect();
         let mut out = TokenStream2::new();
         for (i, tree) in trees.iter().enumerate() {
@@ -810,29 +1474,42 @@ impl Generator {
             let next2 = trees.get(i + 2);
             match tree {
                 TokenTree::Group(group) => {
-                    let mut new = Group::new(group.delimiter(), self.rewrite(group.stream()));
+                    let mut new = Group::new(group.delimiter(), self.rewrite(group.stream())?);
                     new.set_span(group.span());
                     out.extend([TokenTree::Group(new)]);
                 }
                 TokenTree::Ident(ident) => {
                     let name = ident.to_string();
-                    let is_punct = |t: Option<&TokenTree>, c: char| matches!(t, Some(TokenTree::Punct(p)) if p.as_char() == c);
                     let after_dot = is_punct(prev, '.');
                     let after_path = matches!(prev, Some(TokenTree::Punct(p)) if p.as_char() == ':' && p.spacing() == Spacing::Alone)
                         && i >= 2
                         && is_punct(trees.get(i - 2), ':');
                     let before_path = is_punct(next, ':') && is_punct(next2, ':');
                     let before_colon = is_punct(next, ':') && !is_punct(next2, ':');
-                    if name == "loop" && is_punct(next, '.') && !after_dot {
-                        out.extend([TokenTree::Ident(Ident::new_raw("loop", ident.span()))]);
-                    } else if self.fields.contains(&name)
-                        && !self.is_local(&name)
-                        && !after_dot
+                    let a_name = !after_dot
                         && !after_path
                         && !before_path
                         && !before_colon
-                        && !is_punct(next, '!')
+                        && !is_punct(next, '!');
+                    if name == "loop" && is_punct(next, '.') && !after_dot {
+                        if self.loops.is_empty() {
+                            return Err("`loop` is only defined inside `@foreach`".to_owned());
+                        }
+                        out.extend([TokenTree::Ident(Ident::new_raw("loop", ident.span()))]);
+                    } else if a_name && self.is_local(&name) {
+                        if KEYWORDS.contains(&name.as_str()) {
+                            out.extend([TokenTree::Ident(Ident::new_raw(&name, ident.span()))]);
+                        } else {
+                            out.extend([tree.clone()]);
+                        }
+                    } else if a_name
+                        && self.hidden.contains(&name)
+                        && !matches!(next, Some(TokenTree::Group(_)))
                     {
+                        return Err(format!(
+                            "a component can't see the caller's variable `{name}`: pass it as an attribute, such as `:{name}=\"{name}\"`"
+                        ));
+                    } else if a_name && self.fields.contains(&name) {
                         let field = ident.clone();
                         out.extend(quote! { self.#field });
                     } else {
@@ -842,10 +1519,9 @@ impl Generator {
                 other => out.extend([other.clone()]),
             }
         }
-        out
+        Ok(out)
     }
 
-    /// Checks that `code` parses as a Rust expression, for errors that name the template line.
     fn expr(&self, expander: &Expander, code: &str, at: Loc) -> Result<TokenStream2, String> {
         let tokens = self.rust(expander, code, at)?;
         syn::parse2::<syn::Expr>(tokens.clone()).map_err(|error| {
@@ -862,8 +1538,7 @@ impl Generator {
         Ok(quote! { (&&::rustblade::compiled::Echo(&(#expr))).__rustblade_echo(__out)?; })
     }
 
-    /// A condition: any Rust boolean expression, or `let PATTERN = EXPR`. Returns the tokens and
-    /// the names an `if let` binds.
+    /// A condition: a Rust `bool` expression, or `let PATTERN = value` (a place is borrowed).
     fn condition(
         &self,
         expander: &Expander,
@@ -872,19 +1547,14 @@ impl Generator {
     ) -> Result<(TokenStream2, BTreeSet<String>), String> {
         let trimmed = code.trim();
         if let Some(rest) = trimmed.strip_prefix("let ") {
-            let pattern = rest.split_once('=').map_or("", |(p, _)| p);
-            let bound = idents(pattern);
-            // The pattern's names are new bindings: rewrite only the right-hand side.
             let (pattern_text, value) = rest
                 .split_once('=')
                 .ok_or_else(|| expander.error(at, "`let` needs `= value`"))?;
+            let bound = idents(pattern_text);
             let pattern: TokenStream2 = pattern_text
                 .parse()
                 .map_err(|error| expander.error(at, &format!("this isn't valid Rust: {error}")))?;
             let value = self.expr(expander, value, at)?;
-            let pattern = rewrite_loop_only(pattern);
-            // A place such as `nickname` is borrowed, as `if let Some(n) = &self.nickname` would be,
-            // so matching doesn't move out of the template's fields.
             let value = if is_place(&value) {
                 quote! { &(#value) }
             } else {
@@ -906,6 +1576,21 @@ impl Generator {
             out.extend(self.node(expander, node, file)?);
         }
         Ok(out)
+    }
+
+    /// Renders `nodes` into a new buffer named `var`.
+    fn buffer_of(
+        &mut self,
+        expander: &mut Expander,
+        nodes: &[Node],
+        file: usize,
+        var: &Ident,
+    ) -> Result<TokenStream2, String> {
+        let body = self.nodes(expander, nodes, file)?;
+        Ok(quote! {
+            let mut #var = ::rustblade::compiled::Buffer::new();
+            { let __out = &mut #var; #body }
+        })
     }
 
     #[allow(clippy::too_many_lines)]
@@ -969,6 +1654,31 @@ impl Generator {
                 }
                 out
             }
+            Node::Switch {
+                subject,
+                cases,
+                default,
+                at,
+            } => {
+                let subject = self.expr(expander, subject, *at)?;
+                let mut arms = TokenStream2::new();
+                for (patterns, body) in cases {
+                    let mut pats = Vec::new();
+                    for pattern in patterns {
+                        let tokens: TokenStream2 = pattern.parse().map_err(|e| {
+                            expander.error(*at, &format!("`{pattern}` isn't a Rust pattern: {e}"))
+                        })?;
+                        pats.push(tokens);
+                    }
+                    let body = self.nodes(expander, body, file)?;
+                    arms.extend(quote! { #(#pats)|* => { #body } });
+                }
+                let default = match default {
+                    Some(body) => self.nodes(expander, body, file)?,
+                    None => TokenStream2::new(),
+                };
+                quote! { match #subject { #arms _ => { #default } } }
+            }
             Node::Foreach {
                 subject,
                 pattern,
@@ -1005,12 +1715,9 @@ impl Generator {
             }
             Node::Include { name, data, at } => {
                 if self.including.contains(name) {
-                    return Err(expander.error(
-                        *at,
-                        &format!("`{name}` includes itself; recursive includes aren't supported in compiled templates"),
-                    ));
+                    return Err(expander.error(*at, &format!("`{name}` includes itself; recursive includes aren't supported in compiled templates")));
                 }
-                let included = expander.load_view(name, *at)?;
+                let included = expander.load_view(name, Some(*at))?;
                 let nodes = expander.parse(included)?;
                 if extends(&nodes).is_some() {
                     return Err(expander.error(
@@ -1036,19 +1743,14 @@ impl Generator {
                 );
             }
             Node::Section { name, body } => match body {
-                // In the final layout, `@section … @show` yields the section in place.
-                SectionBody::Show(nodes) => {
-                    if let Some((var, _)) = self.sections.get(name) {
-                        quote! { ::rustblade::compiled::section(__out, &#var); }
-                    } else {
-                        self.nodes(expander, nodes, file)?
-                    }
-                }
-                // Outside an `@extends` chain, a section block has nowhere to go (as in Blade).
+                SectionBody::Show(nodes) => match self.sections.get(name) {
+                    Some((var, _)) => quote! { __out.append(&#var); },
+                    None => self.nodes(expander, nodes, file)?,
+                },
                 SectionBody::Block(_) | SectionBody::Inline(..) => TokenStream2::new(),
             },
             Node::Yield { name, default } => match (self.sections.get(name), default) {
-                (Some((var, _)), _) => quote! { ::rustblade::compiled::section(__out, &#var); },
+                (Some((var, _)), _) => quote! { __out.append(&#var); },
                 (None, Some((code, at))) => self.escaped(expander, code, *at)?,
                 (None, None) => TokenStream2::new(),
             },
@@ -1079,10 +1781,95 @@ impl Generator {
                     __out.push_str("\">");
                 }
             }
+            Node::Css { style, expr, at } => {
+                let expr = self.expr(expander, expr, *at)?;
+                if *style {
+                    quote! { ::rustblade::compiled::style_attribute(__out, #expr); }
+                } else {
+                    quote! { ::rustblade::compiled::class_attribute(__out, #expr); }
+                }
+            }
+            Node::Json { js, expr, at } => {
+                let expr = self.expr(expander, expr, *at)?;
+                if *js {
+                    quote! { ::rustblade::compiled::js(__out, &(#expr))?; }
+                } else {
+                    quote! { ::rustblade::compiled::json(__out, &(#expr))?; }
+                }
+            }
+            Node::Push {
+                kind,
+                stack,
+                once,
+                condition,
+                body,
+                at,
+            } => {
+                let content = format_ident!("__push_{}", self.next_id());
+                let fill = self.buffer_of(expander, body, file, &content)?;
+                let push = match kind {
+                    PushKind::Push => quote! { __rb.push(#stack, &#content); },
+                    PushKind::Prepend => quote! { __rb.prepend(#stack, &#content); },
+                };
+                let mut code = quote! { { #fill #push } };
+                if let Some(key) = once {
+                    let key = if key.trim().is_empty() {
+                        let id = format!("{stack}@{}:{}", at.file, at.offset);
+                        quote! { #id }
+                    } else {
+                        let expr = self.expr(expander, key, *at)?;
+                        quote! { &::std::format!("{}:{}", #stack, #expr) }
+                    };
+                    code = quote! { if __rb.once(#key) { #code } };
+                }
+                if let Some(cond) = condition {
+                    let cond = self.expr(expander, cond, *at)?;
+                    code = quote! { if #cond { #code } };
+                }
+                code
+            }
+            Node::Stack(name) => quote! { __out.stack(#name); },
+            Node::Once(body, at) => {
+                let id = format!("@once@{}:{}", at.file, at.offset);
+                let body = self.nodes(expander, body, file)?;
+                quote! { if __rb.once(#id) { #body } }
+            }
+            Node::Fragment { name, body } => {
+                self.fragments.insert(name.clone());
+                let start = format_ident!("__fragment_{}", self.next_id());
+                let body = self.nodes(expander, body, file)?;
+                quote! {
+                    let #start = __out.len();
+                    #body
+                    if __rb.wants_fragment(#name) {
+                        let __captured = __out.text()[#start..].to_owned();
+                        __rb.capture_fragment(&__captured);
+                    }
+                }
+            }
+            Node::Props(_, at) => {
+                return Err(expander.error(
+                    *at,
+                    "`@props` is only valid at the top of a component's template",
+                ));
+            }
+            Node::Component {
+                name,
+                attrs,
+                slots,
+                body,
+                at,
+            } => {
+                if name == "__slot" {
+                    return Err(
+                        expander.error(*at, "`<x-slot>` is only valid directly inside a component")
+                    );
+                }
+                self.component(expander, name, attrs, slots, body, *at, file)?
+            }
         })
     }
 
-    /// `{ key: expr, … }` → `let key = expr;`, and the names bound.
     fn include_data(
         &self,
         expander: &Expander,
@@ -1131,23 +1918,21 @@ impl Generator {
         at: Loc,
         file: usize,
     ) -> Result<TokenStream2, String> {
-        let subject_tokens = self.expr(expander, subject, at)?;
-        // A place such as `users` or `user.posts` is borrowed, as `for x in &items` is; a computed
-        // value such as `0..n` or `items.iter().rev()` is consumed.
-        let place = is_place(&subject_tokens);
-        let iter = if place {
-            quote! { (&(#subject_tokens)).into_iter() }
+        let subject = self.expr(expander, subject, at)?;
+        // A place (`users`, `user.posts`) is borrowed, as `for x in &items` is; a computed value
+        // (`0..n`, `items.iter().rev()`) is consumed.
+        let iter = if is_place(&subject) {
+            quote! { (&(#subject)).into_iter() }
         } else {
-            quote! { (#subject_tokens).into_iter() }
+            quote! { (#subject).into_iter() }
         };
         let pattern_tokens: TokenStream2 = pattern.parse().map_err(|error| {
             expander.error(at, &format!("`{pattern}` isn't a Rust pattern: {error}"))
         })?;
         let uses_loop = mentions_loop(body);
         let depth = self.loops.len() + 1;
-        let parent_var = format_ident!("__parent_loop_{}", self.counter);
-        self.counter += 1;
-        let parent_binding = if uses_loop && self.loops.last() == Some(&true) {
+        let parent_var = format_ident!("__parent_loop_{}", self.next_id());
+        let (bind_parent, parent) = if uses_loop && self.loops.last() == Some(&true) {
             (
                 quote! { let #parent_var = &r#loop; },
                 quote! { ::std::option::Option::Some(#parent_var) },
@@ -1155,8 +1940,6 @@ impl Generator {
         } else {
             (TokenStream2::new(), quote! { ::std::option::Option::None })
         };
-        let (bind_parent, parent) = parent_binding;
-
         self.locals.push(idents(pattern));
         self.loops.push(uses_loop);
         let body_tokens = self.nodes(expander, body, file);
@@ -1167,7 +1950,6 @@ impl Generator {
             Some(nodes) => Some(self.nodes(expander, nodes, file)?),
             None => None,
         };
-
         Ok(if uses_loop {
             let otherwise = empty_tokens.map(|e| quote! { if __count == 0 { #e } });
             quote! {
@@ -1198,7 +1980,6 @@ impl Generator {
         })
     }
 
-    /// The content of a section: definition `index`, with `@parent` as the next one.
     fn section(
         &mut self,
         expander: &mut Expander,
@@ -1223,20 +2004,266 @@ impl Generator {
             }
         }
     }
+
+    /// A quoted attribute's value: `&str` for plain text, a `String` when it interpolates, and
+    /// trusted `Html` when its literal text contains `&` (as at runtime, literal text is markup).
+    /// Returns the value as a prop, and as an attribute-bag entry.
+    fn literal_attr(
+        &self,
+        expander: &Expander,
+        parts: &[AttrPart],
+        at: Loc,
+    ) -> Result<(TokenStream2, TokenStream2), String> {
+        let markup = parts
+            .iter()
+            .any(|p| matches!(p, AttrPart::Text(t) if t.contains('&')));
+        let entry = |kind: TokenStream2, value: TokenStream2| {
+            quote! { ::std::option::Option::Some(::rustblade::compiled::AttrValue::#kind(#value)) }
+        };
+        match parts {
+            [] => {
+                return Ok((
+                    quote! { "" },
+                    entry(quote! { Text }, quote! { ::std::string::String::new() }),
+                ));
+            }
+            [AttrPart::Text(text)] => {
+                return Ok(if markup {
+                    (
+                        quote! { ::rustblade::Html::trusted(#text) },
+                        entry(
+                            quote! { Markup },
+                            quote! { ::std::string::String::from(#text) },
+                        ),
+                    )
+                } else {
+                    (
+                        quote! { #text },
+                        entry(
+                            quote! { Text },
+                            quote! { ::std::string::String::from(#text) },
+                        ),
+                    )
+                });
+            }
+            _ => {}
+        }
+        let mut pushes = TokenStream2::new();
+        for part in parts {
+            pushes.extend(match part {
+                AttrPart::Text(text) => quote! { __value.push_str(#text); },
+                AttrPart::Echo(code) => {
+                    let expr = self.expr(expander, code, at)?;
+                    if markup {
+                        // Literal markup with escaped echoes, as at runtime.
+                        quote! {
+                            {
+                                let mut __b = ::rustblade::compiled::Buffer::new();
+                                (&&::rustblade::compiled::Echo(&(#expr))).__rustblade_echo(&mut __b)?;
+                                __value.push_str(__b.text());
+                            }
+                        }
+                    } else {
+                        quote! { { use ::std::fmt::Write as _; ::std::write!(__value, "{}", #expr)?; } }
+                    }
+                }
+            });
+        }
+        let build = quote! { { let mut __value = ::std::string::String::new(); #pushes __value } };
+        Ok(if markup {
+            (
+                quote! { ::rustblade::Html::trusted(#build) },
+                entry(quote! { Markup }, build),
+            )
+        } else {
+            (build.clone(), entry(quote! { Text }, build))
+        })
+    }
+
+    /// `<x-name …>`: the component's template inlined in its own scope. Attribute values and
+    /// slot content are evaluated first, in the caller's scope; the component's template sees
+    /// only its props, `attributes`, `slot` and named slots (as at runtime).
+    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+    fn component(
+        &mut self,
+        expander: &mut Expander,
+        name: &str,
+        attrs: &[TagAttr],
+        slots: &[Slot],
+        content: &[Node],
+        at: Loc,
+        file: usize,
+    ) -> Result<TokenStream2, String> {
+        let key = format!("<x-{name}>");
+        if self.including.contains(&key) {
+            return Err(expander.error(at, &format!("`<x-{name}>` uses itself; recursive components aren't supported in compiled templates")));
+        }
+        let component_file = expander.load_component(name, at)?;
+        let mut nodes = expander.parse(component_file)?;
+        let mut props: Vec<(String, Option<String>, Loc)> = Vec::new();
+        nodes.retain(|node| match node {
+            Node::Props(list, props_at) => {
+                props.extend(list.iter().map(|(n, d)| (n.clone(), d.clone(), *props_at)));
+                false
+            }
+            _ => true,
+        });
+        let prop_names: BTreeSet<String> = props.iter().map(|(n, _, _)| n.clone()).collect();
+        // Named slots the component tests with `@isset(name)` are optional: `Option<Html>`.
+        let optional = isset_names(&nodes);
+
+        // In the caller's scope: attribute values and slot content.
+        let id = self.next_id();
+        let mut caller = TokenStream2::new();
+        let mut bag = Vec::new();
+        let mut prop_values: HashMap<String, Ident> = HashMap::new();
+        for (index, attr) in attrs.iter().enumerate() {
+            let var = format_ident!("__attr_{id}_{index}");
+            match attr {
+                TagAttr::Forward(code) => {
+                    let expr = self.expr(expander, code, at)?;
+                    caller.extend(quote! { let #var = &(#expr); });
+                    bag.push(quote! { __forwarded.forward(#var); });
+                }
+                TagAttr::Bare(attr_name) if attr_name.starts_with("__name:") => {}
+                TagAttr::Bare(attr_name) => {
+                    let snake = attr_name.replace('-', "_");
+                    if prop_names.contains(&snake) {
+                        caller.extend(quote! { let #var = true; });
+                        prop_values.insert(snake, var);
+                    } else {
+                        bag.push(quote! { __entries.push((::std::string::String::from(#attr_name), ::std::option::Option::Some(::rustblade::compiled::AttrValue::Flag(true)))); });
+                    }
+                }
+                TagAttr::Literal(attr_name, parts) => {
+                    let snake = attr_name.replace('-', "_");
+                    let (as_prop, as_attr) = self.literal_attr(expander, parts, at)?;
+                    if prop_names.contains(&snake) {
+                        caller.extend(quote! { let #var = #as_prop; });
+                        prop_values.insert(snake, var);
+                    } else {
+                        caller.extend(quote! { let #var = #as_attr; });
+                        bag.push(quote! { __entries.push((::std::string::String::from(#attr_name), #var)); });
+                    }
+                }
+                TagAttr::Bound(attr_name, code) => {
+                    let snake = attr_name.replace('-', "_");
+                    let expr = self.expr(expander, code, at)?;
+                    caller.extend(quote! { let #var = #expr; });
+                    if prop_names.contains(&snake) {
+                        prop_values.insert(snake, var);
+                    } else {
+                        bag.push(quote! { __entries.push((::std::string::String::from(#attr_name), ::rustblade::compiled::ToAttrValue::to_attr_value(&#var))); });
+                    }
+                }
+            }
+        }
+        let slot_var = format_ident!("__slot_{id}");
+        caller.extend(self.buffer_of(expander, content, file, &slot_var)?);
+        let mut slot_bindings = TokenStream2::new();
+        let mut slot_names = BTreeSet::new();
+        for (index, slot) in slots.iter().enumerate() {
+            let var = format_ident!("__slot_{id}_{index}");
+            caller.extend(self.buffer_of(expander, &slot.body, file, &var)?);
+            let slot_ident = Ident::new(&slot.name, proc_macro2::Span::call_site());
+            slot_names.insert(slot.name.clone());
+            if optional.contains(&slot.name) {
+                slot_bindings.extend(quote! { let #slot_ident = ::std::option::Option::Some(::rustblade::compiled::slot(&#var)); });
+            } else {
+                slot_bindings
+                    .extend(quote! { let #slot_ident = ::rustblade::compiled::slot(&#var); });
+            }
+        }
+        let missing: Vec<String> = optional
+            .iter()
+            .filter(|n| !slot_names.contains(*n) && !prop_names.contains(*n))
+            .cloned()
+            .collect();
+        for slot_name in &missing {
+            let slot_ident = Ident::new(slot_name, proc_macro2::Span::call_site());
+            slot_bindings.extend(quote! { let #slot_ident: ::std::option::Option<::rustblade::Html> = ::std::option::Option::None; });
+            slot_names.insert(slot_name.clone());
+        }
+
+        // In the component's scope.
+        let saved_locals = std::mem::take(&mut self.locals);
+        let saved_loops = std::mem::take(&mut self.loops);
+        let saved_fields = std::mem::take(&mut self.fields);
+        let saved_hidden = self.hidden.clone();
+        self.hidden.extend(saved_locals.iter().flatten().cloned());
+        self.hidden.extend(saved_fields.iter().cloned());
+        let mut scope: BTreeSet<String> = slot_names;
+        scope.insert("attributes".to_owned());
+        scope.insert("slot".to_owned());
+        for visible in scope.iter().chain(prop_names.iter()) {
+            self.hidden.remove(visible);
+        }
+        self.locals.push(scope);
+        let mut prop_lets = TokenStream2::new();
+        let mut result = Ok(());
+        for (prop, default, props_at) in &props {
+            let ident = if KEYWORDS.contains(&prop.as_str()) {
+                Ident::new_raw(prop, proc_macro2::Span::call_site())
+            } else {
+                Ident::new(prop, proc_macro2::Span::call_site())
+            };
+            let value = match (prop_values.get(prop), default) {
+                (Some(var), _) => quote! { #var },
+                (None, Some(code)) => match self.expr(expander, code, *props_at) {
+                    Ok(expr) => expr,
+                    Err(e) => {
+                        result = Err(e);
+                        break;
+                    }
+                },
+                (None, None) => {
+                    result =
+                        Err(expander
+                            .error(at, &format!("`<x-{name}>` needs the attribute `{prop}`")));
+                    break;
+                }
+            };
+            prop_lets.extend(quote! { let #ident = #value; });
+            // Later defaults may use earlier props.
+            self.locals.last_mut().expect("pushed").insert(prop.clone());
+        }
+        self.including.push(key);
+        let body = match result {
+            Ok(()) => self.nodes(expander, &nodes, component_file),
+            Err(e) => Err(e),
+        };
+        self.including.pop();
+        self.locals = saved_locals;
+        self.loops = saved_loops;
+        self.fields = saved_fields;
+        self.hidden = saved_hidden;
+        let body = body?;
+        Ok(quote! {
+            {
+                #caller
+                {
+                    let mut __entries: ::std::vec::Vec<(::std::string::String, ::std::option::Option<::rustblade::compiled::AttrValue>)> = ::std::vec::Vec::new();
+                    let mut __forwarded = ::rustblade::compiled::Attributes::default();
+                    #(#bag)*
+                    let mut attributes = ::rustblade::compiled::Attributes::from_entries(__entries);
+                    attributes.forward(&__forwarded);
+                    let slot = ::rustblade::compiled::slot(&#slot_var);
+                    #slot_bindings
+                    #prop_lets
+                    #body
+                }
+            }
+        })
+    }
 }
 
-/// Whether `tokens` is a place expression (`users`, `self.user.posts`, `items[0]`), which
-/// loops and `if let` borrow instead of moving.
+/// Whether `tokens` is a place expression (`users`, `self.user.posts`, `items[0]`), which loops
+/// and `if let` borrow instead of moving.
 fn is_place(tokens: &TokenStream2) -> bool {
     matches!(
         syn::parse2::<syn::Expr>(tokens.clone()),
         Ok(syn::Expr::Path(_) | syn::Expr::Field(_) | syn::Expr::Index(_))
     )
-}
-
-/// `loop.x` → `r#loop.x`, for patterns that aren't otherwise rewritten.
-fn rewrite_loop_only(tokens: TokenStream2) -> TokenStream2 {
-    Generator::new(BTreeSet::new()).rewrite(tokens)
 }
 
 /// The identifiers in a pattern, as the names it may bind.
@@ -1259,11 +2286,50 @@ fn idents(pattern: &str) -> BTreeSet<String> {
     out
 }
 
-/// Whether any expression in `nodes` uses `loop`.
+/// Names a component tests with `@isset(name)`: its optional named slots.
+fn isset_names(nodes: &[Node]) -> BTreeSet<String> {
+    fn walk(nodes: &[Node], out: &mut BTreeSet<String>) {
+        for node in nodes {
+            match node {
+                Node::If {
+                    branches,
+                    otherwise,
+                } => {
+                    for branch in branches {
+                        if let Test::Isset(code) = &branch.test {
+                            let name = code.trim();
+                            if !name.is_empty()
+                                && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+                            {
+                                out.insert(name.to_owned());
+                            }
+                        }
+                        walk(&branch.body, out);
+                    }
+                    if let Some(body) = otherwise {
+                        walk(body, out);
+                    }
+                }
+                Node::Foreach { body, empty, .. } => {
+                    walk(body, out);
+                    if let Some(body) = empty {
+                        walk(body, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut out = BTreeSet::new();
+    walk(nodes, &mut out);
+    out
+}
+
+/// Whether any expression in `nodes` uses `loop`. Includes and components are assumed to.
 fn mentions_loop(nodes: &[Node]) -> bool {
     let uses = |code: &str| {
         code.parse::<TokenStream2>()
-            .is_ok_and(|tokens| contains_ident(tokens, "loop"))
+            .is_ok_and(|t| contains_ident(t, "loop"))
     };
     nodes.iter().any(|node| match node {
         Node::Echo { expr, .. } => uses(expr),
@@ -1278,6 +2344,16 @@ fn mentions_loop(nodes: &[Node]) -> bool {
                 uses(code) || mentions_loop(&b.body)
             }) || otherwise.as_deref().is_some_and(mentions_loop)
         }
+        Node::Switch {
+            subject,
+            cases,
+            default,
+            ..
+        } => {
+            uses(subject)
+                || cases.iter().any(|(_, body)| mentions_loop(body))
+                || default.as_deref().is_some_and(mentions_loop)
+        }
         Node::Foreach {
             subject,
             body,
@@ -1285,10 +2361,14 @@ fn mentions_loop(nodes: &[Node]) -> bool {
             ..
         } => uses(subject) || mentions_loop(body) || empty.as_deref().is_some_and(mentions_loop),
         Node::Break(Some(c), _) | Node::Continue(Some(c), _) => uses(c),
-        // The included view isn't read yet: assume it may use `loop`.
-        Node::Include { .. } => true,
+        Node::Include { .. } | Node::Component { .. } => true,
         Node::BoolAttr { cond, .. } => uses(cond),
         Node::Method(code, _) => uses(code),
+        Node::Css { expr, .. } | Node::Json { expr, .. } => uses(expr),
+        Node::Push {
+            body, condition, ..
+        } => mentions_loop(body) || condition.as_deref().is_some_and(uses),
+        Node::Once(body, _) | Node::Fragment { body, .. } => mentions_loop(body),
         Node::HasSection {
             body, otherwise, ..
         } => mentions_loop(body) || otherwise.as_deref().is_some_and(mentions_loop),

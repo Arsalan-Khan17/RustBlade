@@ -1,5 +1,39 @@
 # RustBlade Progress Log
 
+## R-8 phase 2: `view!`, components, stacks, `@switch`, fragments
+
+**Date:** 2026-12-04
+**Status:** Done, unreleased.
+
+**The owner's feedback** on phase 1: the per-template struct (`#[derive(Template)]`) isn't how Blade feels. The hope was for Rust expressions the way Blade handles PHP.
+
+**The answer:** `rustblade::view!("users.index", users = &users, title)`, Blade's `view('…', compact(…))` at the call site.
+- There is no struct; variable types are inferred.
+- `{{ }}` takes any Rust expression.
+- The only unavoidable difference from Blade is compilation: a template change needs a rebuild.
+- The derive stays as the typed alternative, on the same code generation.
+
+**Phase 2, for both forms:**
+- **`@switch`:** a `match` with Rust patterns, where adjacent cases share a body.
+- **Stacks:** `@push`, `@prepend`, `@pushOnce`, `@prependOnce`, `@pushIf`, `@stack` and `@once`. Positions are recorded in the output buffer and filled in after the render, so data can't forge them.
+- **`@class`/`@style`** (Rust tuples), **`@json`/`@js`** (the runtime's serializer), and **fragments**.
+- **Components:**
+  - `@props` with Rust defaults, and an attribute bag with Blade's merge and print rules;
+  - literal `&` attributes treated as markup, as at runtime;
+  - named slots, with optional slots when guarded by `@isset`;
+  - **isolation enforced at compile time**: reading a caller variable is an error that names it.
+
+**Checks:**
+- 339 Rust tests and the doctests pass.
+- **Equivalence tests** render the same pages with `view!` and the runtime engine and require byte-identical HTML:
+  - stacks, `@switch` for four roles, `@json` and a fragment;
+  - components, written once in each syntax, with bag merging, literal markup, named and optional slots;
+  - `view!` against the derive on the layout chain.
+- Compile errors were checked by hand in a scratch crate: a caller variable in a component, `loop` outside a loop, and a missing component each give a located message.
+- Clippy asked for `into_*` names to take `self`, so the public trait became `ToAttrValue::to_attr_value`.
+
+---
+
 ## R-8: compiled templates, phase 1
 
 **Date:** 2026-12-04

@@ -101,15 +101,13 @@ fn main() -> Result<(), rustblade::Error> {
 
 ## Compiled templates: any Rust in `{{ }}`
 
-With the `derive` feature, `#[derive(Template)]` turns a template into Rust code when your crate builds. Then `{{ }}` takes **any Rust expression**, including your own types' methods, and the compiler checks it:
+Blade allows any PHP in `{{ }}` because PHP runs the compiled template. With the `derive` feature, RustBlade does the same at build time: `view!` turns a template into Rust code, so `{{ }}` takes **any Rust expression**, including your own types' methods, and the compiler checks it. Variables are passed like Blade's `view('…', compact(…))`, with their types inferred:
 
 ```toml
 rustblade = { version = "0.2", features = ["derive"] }
 ```
 
 ```rust
-use rustblade::Template;
-
 struct Order {
     items: Vec<(String, u32)>,
 }
@@ -120,20 +118,18 @@ impl Order {
     }
 }
 
-#[derive(Template)]
-#[template(source = "@foreach(order.items as (name, cents))<li>{{ name }}: {{ format!(\"{:.2}\", *cents as f64 / 100.0) }}</li>@endforeach<p>{{ order.total() }} cents</p>")]
-struct Receipt<'a> {
-    order: &'a Order,
-}
-
 fn main() {
     let order = Order { items: vec![("Tea <green>".into(), 450), ("Cup".into(), 1200)] };
-    let html = Receipt { order: &order }.render().unwrap();
+    // Usually a file: rustblade::view!("orders.show", order = &order)
+    let html = rustblade::view!(
+        source = "@foreach(order.items as (name, cents))<li>{{ name }}: {{ format!(\"{:.2}\", *cents as f64 / 100.0) }}</li>@endforeach<p>{{ order.total() }} cents</p>",
+        order = &order,
+    );
     assert_eq!(html, "<li>Tea &lt;green&gt;: 4.50</li><li>Cup: 12.00</li><p>1650 cents</p>");
 }
 ```
 
-Compiled templates are opt-in. They need a rebuild when a template changes, and `{!! !!}` only compiles for `Html`. See [COMPILED.md](https://github.com/Arsalan-Khan17/RustBlade/blob/main/docs/COMPILED.md) for what's supported.
+Compiled templates support layouts, includes, components, stacks, `@switch` (with Rust patterns) and fragments. Equivalence tests show they render the same HTML as runtime templates. Two things differ: a template change needs a rebuild, and `{!! !!}` only compiles for `Html`. See [COMPILED.md](https://github.com/Arsalan-Khan17/RustBlade/blob/main/docs/COMPILED.md).
 
 ## Frameworks and tools
 

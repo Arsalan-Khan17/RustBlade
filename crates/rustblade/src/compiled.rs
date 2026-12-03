@@ -1,9 +1,11 @@
-//! Compiled templates (decision R-8): `.blade.rs` files turned into Rust code at build time by
-//! `#[derive(Template)]`, so `{{ }}` and directive arguments hold **any Rust expression**.
+//! Compiled templates (decision R-8): `.blade.rs` templates turned into Rust code at build time,
+//! so `{{ }}` and directive arguments hold **any Rust expression**, checked by the compiler.
+//!
+//! The usual way in is `rustblade::view!` (feature `derive`), which works like Blade's
+//! `view('users.index', compact('users'))`: the template uses the variables you pass, with their
+//! types inferred.
 //!
 //! ```
-//! use rustblade::Template;
-//!
 //! struct User {
 //!     first: String,
 //!     last: String,
@@ -15,95 +17,105 @@
 //!     }
 //! }
 //!
-//! #[derive(Template)]
-//! #[template(source = "@foreach(users as user)<li>{{ user.full_name() }}</li>@endforeach")]
-//! struct Users<'a> {
-//!     users: &'a [User],
-//! }
-//!
-//! let users = [User { first: "Ada".into(), last: "Lovelace <3".into() }];
-//! assert_eq!(Users { users: &users }.render()?, "<li>Ada Lovelace &lt;3</li>");
-//! # Ok::<(), std::fmt::Error>(())
+//! let users = vec![User { first: "Ada".into(), last: "Lovelace <3".into() }];
+//! let html = rustblade::view!(
+//!     source = "@foreach(users as user)<li>{{ user.full_name() }}</li>@endforeach",
+//!     users = &users,
+//! );
+//! assert_eq!(html, "<li>Ada Lovelace &lt;3</li>");
 //! ```
+//!
+//! With a view file, `rustblade::view!("users.index", users = &users)` reads
+//! `resources/views/users/index.blade.rs`. `#[derive(Template)]` is the typed alternative: a
+//! struct whose fields are the template's variables.
 //!
 //! What would be unsafe or unsupported fails **at compile time**. `{!! !!}` prints only trusted
 //! HTML ([`IsHtml`]), so a plain string there is a type error, not unescaped output:
 //!
 //! ```compile_fail,E0277
-//! #[derive(rustblade::Template)]
-//! #[template(source = "{!! comment !!}")]
-//! struct Page<'a> {
-//!     comment: &'a str,
-//! }
+//! let comment = "<script>";
+//! let html = rustblade::view!(source = "{!! comment !!}", comment);
 //! ```
 //!
 //! A value that `{{ }}` can't print (no `Display`) is a type error too:
 //!
 //! ```compile_fail,E0599
-//! #[derive(rustblade::Template)]
-//! #[template(source = "{{ tags }}")]
-//! struct Page {
-//!     tags: Vec<String>,
-//! }
+//! let tags = vec!["a"];
+//! let html = rustblade::view!(source = "{{ tags }}", tags);
 //! ```
 //!
-//! Template errors name the template, line and column, such as
-//! `<source>:1:18: `@if` is never closed: expected `@endif``. Directives not yet supported in
-//! compiled templates, components among them, are errors that say so:
+//! Template errors name the template, line and column:
 //!
 //! ```compile_fail
-//! #[derive(rustblade::Template)]
-//! #[template(source = "@if(ok) yes")]
-//! struct Unclosed {
-//!     ok: bool,
-//! }
+//! let ok = true;
+//! let html = rustblade::view!(source = "@if(ok) yes", ok);
 //! ```
 //!
+//! A component can't read the caller's variables, as at runtime: pass them as attributes.
+//!
 //! ```compile_fail
-//! #[derive(rustblade::Template)]
-//! #[template(source = "<x-alert>Hi</x-alert>")]
-//! struct WithComponent;
+//! let secret = 1;
+//! let html = rustblade::view!(
+//!     source = "<x-show />",
+//!     root = "tests/compiled",
+//!     secret,
+//! );
 //! ```
 //!
 //! Compiled templates are opt-in: the runtime engine ([`RustBlade`](crate::RustBlade)) stays the
-//! default, with hot reload and framework view loading. See `docs/COMPILED.md` for what each
-//! directive compiles to and what differs from runtime templates.
+//! default, with hot reload and framework view loading. See `docs/COMPILED.md`.
 //!
-//! Everything below except [`Template`], [`Loop`], [`IsHtml`] and [`render_to_string`] is used
-//! by generated code and is not meant to be called directly.
+//! Items marked hidden are used by generated code and may change in any release.
 
+use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Display, Write as _};
+
+use serde::Serialize;
 
 use crate::Html;
 
 /// A template compiled into Rust by `#[derive(Template)]`.
 pub trait Template {
+    #[doc(hidden)]
+    fn __rustblade_render(&self, out: &mut Buffer, render: &mut Render) -> fmt::Result;
+
     /// Renders into `out`.
     ///
     /// # Errors
     ///
-    /// Fails only if a value's `Display` implementation fails.
-    fn render_into(&self, out: &mut String) -> fmt::Result;
+    /// Fails if a value's `Display` implementation fails, or `@json`/`@js` data can't be
+    /// serialized.
+    fn render_into(&self, out: &mut String) -> fmt::Result {
+        let mut render = Render::new(None);
+        let mut buffer = Buffer::new();
+        self.__rustblade_render(&mut buffer, &mut render)?;
+        out.push_str(&buffer.finish(&render));
+        Ok(())
+    }
 
     /// Renders into a new string.
     ///
     /// # Errors
     ///
-    /// Fails only if a value's `Display` implementation fails.
+    /// As [`render_into`](Self::render_into).
     fn render(&self) -> Result<String, fmt::Error> {
-        render_to_string(self)
+        let mut out = String::new();
+        self.render_into(&mut out)?;
+        Ok(out)
     }
-}
 
-/// Renders `template` into a new string.
-///
-/// # Errors
-///
-/// Fails only if a value's `Display` implementation fails.
-pub fn render_to_string<T: Template + ?Sized>(template: &T) -> Result<String, fmt::Error> {
-    let mut out = String::new();
-    template.render_into(&mut out)?;
-    Ok(out)
+    /// Renders only the `@fragment(name) … @endfragment` block, with the whole template
+    /// evaluated as for a full render. `None` if the template has no such fragment.
+    ///
+    /// # Errors
+    ///
+    /// As [`render_into`](Self::render_into).
+    fn render_fragment(&self, name: &str) -> Result<Option<String>, fmt::Error> {
+        let mut render = Render::new(Some(name));
+        let mut buffer = Buffer::new();
+        self.__rustblade_render(&mut buffer, &mut render)?;
+        Ok(render.captured)
+    }
 }
 
 /// The `loop` variable inside `@foreach`, with Blade's fields.
@@ -152,7 +164,145 @@ impl<'a> Loop<'a> {
     }
 }
 
-/// Writes `value` HTML-escaped, as `{{ }}` does.
+// --- Output ----------------------------------------------------------------------------------
+
+/// Rendered output, with the positions where `@stack`s go. Stacks are filled in after the
+/// whole render, as at runtime, and their positions are recorded, not written as markers, so
+/// template data can't forge them.
+#[doc(hidden)]
+#[derive(Debug, Default)]
+pub struct Buffer {
+    text: String,
+    stacks: Vec<(usize, &'static str)>,
+}
+
+impl Buffer {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn push_str(&mut self, text: &str) {
+        self.text.push_str(text);
+    }
+
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.text.len()
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.text.is_empty()
+    }
+
+    #[must_use]
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// `@stack('name')`.
+    pub fn stack(&mut self, name: &'static str) {
+        self.stacks.push((self.text.len(), name));
+    }
+
+    /// Appends a section's or a slot's output, with its stack positions.
+    pub fn append(&mut self, other: &Buffer) {
+        let offset = self.text.len();
+        self.text.push_str(&other.text);
+        self.stacks
+            .extend(other.stacks.iter().map(|(at, name)| (at + offset, *name)));
+    }
+
+    /// The output with every stack filled in.
+    #[must_use]
+    pub fn finish(self, render: &Render) -> String {
+        if self.stacks.is_empty() {
+            return self.text;
+        }
+        let mut out = String::with_capacity(self.text.len());
+        let mut from = 0;
+        for (at, name) in &self.stacks {
+            out.push_str(&self.text[from..*at]);
+            render.write_stack(&mut out, name);
+            from = *at;
+        }
+        out.push_str(&self.text[from..]);
+        out
+    }
+}
+
+/// The state of one render: stacks, `@once` blocks and the requested fragment.
+#[doc(hidden)]
+#[derive(Debug, Default)]
+pub struct Render {
+    /// Each stack: prepends (newest first when written), then pushes in order.
+    stacks: HashMap<&'static str, (Vec<String>, Vec<String>)>,
+    once: HashSet<String>,
+    fragment: Option<String>,
+    captured: Option<String>,
+}
+
+impl Render {
+    #[must_use]
+    pub fn new(fragment: Option<&str>) -> Self {
+        Self {
+            fragment: fragment.map(str::to_owned),
+            ..Self::default()
+        }
+    }
+
+    pub fn push(&mut self, stack: &'static str, content: &Buffer) {
+        self.stacks
+            .entry(stack)
+            .or_default()
+            .1
+            .push(content.text.clone());
+    }
+
+    pub fn prepend(&mut self, stack: &'static str, content: &Buffer) {
+        self.stacks
+            .entry(stack)
+            .or_default()
+            .0
+            .push(content.text.clone());
+    }
+
+    /// Whether a `@once` block (keyed by its location, or by `@pushOnce`'s key) runs now.
+    pub fn once(&mut self, key: &str) -> bool {
+        self.once.insert(key.to_owned())
+    }
+
+    fn write_stack(&self, out: &mut String, name: &str) {
+        if let Some((prepends, pushes)) = self.stacks.get(name) {
+            for content in prepends.iter().rev() {
+                out.push_str(content);
+            }
+            for content in pushes {
+                out.push_str(content);
+            }
+        }
+    }
+
+    /// Whether `@fragment(name)` is the one requested and not yet captured.
+    #[must_use]
+    pub fn wants_fragment(&self, name: &str) -> bool {
+        self.captured.is_none() && self.fragment.as_deref() == Some(name)
+    }
+
+    pub fn capture_fragment(&mut self, content: &str) {
+        self.captured = Some(content.to_owned());
+    }
+
+    /// The captured fragment, for `view!(…, fragment = "name")`.
+    #[must_use]
+    pub fn take_fragment(&mut self) -> Option<String> {
+        self.captured.take()
+    }
+}
+
+// --- Echoes ----------------------------------------------------------------------------------
+
 struct Escaper<'a>(&'a mut String);
 
 impl fmt::Write for Escaper<'_> {
@@ -162,27 +312,35 @@ impl fmt::Write for Escaper<'_> {
     }
 }
 
-/// Trusted HTML, or a reference to it. `{!! !!}` accepts only these (decision D-1), and
-/// `{{ }}` prints them as is.
+/// Trusted HTML: printed as is by `{{ }}`, and the only thing `{!! !!}` accepts (decision D-1).
+/// `Html`, component attribute bags, `Option`s of these, and references to them.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` isn't trusted HTML",
     label = "`{{!! … !!}}` prints only `rustblade::Html`",
     note = "mark markup as trusted in Rust with `rustblade::Html::trusted(..)`, or print it escaped with `{{{{ … }}}}`"
 )]
 pub trait IsHtml {
-    /// The markup.
-    fn html(&self) -> &Html;
+    /// Writes the markup.
+    fn write_html(&self, out: &mut String);
 }
 
 impl IsHtml for Html {
-    fn html(&self) -> &Html {
-        self
+    fn write_html(&self, out: &mut String) {
+        out.push_str(self.as_str());
+    }
+}
+
+impl<T: IsHtml> IsHtml for Option<T> {
+    fn write_html(&self, out: &mut String) {
+        if let Some(html) = self {
+            html.write_html(out);
+        }
     }
 }
 
 impl<T: IsHtml + ?Sized> IsHtml for &T {
-    fn html(&self) -> &Html {
-        (**self).html()
+    fn write_html(&self, out: &mut String) {
+        (**self).write_html(out);
     }
 }
 
@@ -191,43 +349,393 @@ impl<T: IsHtml + ?Sized> IsHtml for &T {
 #[doc(hidden)]
 pub struct Echo<'a, T: ?Sized>(pub &'a T);
 
-/// `{{ html }}` for trusted HTML: printed as is, as in runtime templates.
 #[doc(hidden)]
 pub trait EchoHtml {
-    fn __rustblade_echo(&self, out: &mut String) -> fmt::Result;
+    fn __rustblade_echo(&self, out: &mut Buffer) -> fmt::Result;
 }
 
 impl<T: IsHtml + ?Sized> EchoHtml for &Echo<'_, T> {
-    fn __rustblade_echo(&self, out: &mut String) -> fmt::Result {
-        out.push_str(self.0.html().as_str());
+    fn __rustblade_echo(&self, out: &mut Buffer) -> fmt::Result {
+        self.0.write_html(&mut out.text);
         Ok(())
     }
 }
 
-/// `{{ value }}` for anything else that implements `Display`: escaped.
 #[doc(hidden)]
 #[diagnostic::on_unimplemented(
     message = "`{{{{ … }}}}` can't print `{Self}`",
     note = "an echoed value must implement `Display`, or be `rustblade::Html`"
 )]
 pub trait EchoDisplay {
-    fn __rustblade_echo(&self, out: &mut String) -> fmt::Result;
+    fn __rustblade_echo(&self, out: &mut Buffer) -> fmt::Result;
 }
 
 impl<T: Display + ?Sized> EchoDisplay for Echo<'_, T> {
-    fn __rustblade_echo(&self, out: &mut String) -> fmt::Result {
-        write!(Escaper(out), "{}", self.0)
+    fn __rustblade_echo(&self, out: &mut Buffer) -> fmt::Result {
+        write!(Escaper(&mut out.text), "{}", self.0)
     }
 }
 
-/// `{!! html !!}`: only trusted HTML compiles here (decision D-1).
+/// `{!! html !!}`.
 #[doc(hidden)]
-pub fn raw<H: IsHtml + ?Sized>(out: &mut String, html: &H) {
-    out.push_str(html.html().as_str());
+pub fn raw<H: IsHtml + ?Sized>(out: &mut Buffer, html: &H) {
+    html.write_html(&mut out.text);
 }
 
-/// A section's rendered content, for `@yield` and `@section … @show`.
+/// Text escaped, as `{{ }}` writes it.
 #[doc(hidden)]
-pub fn section(out: &mut String, content: &str) {
-    out.push_str(content);
+pub fn escaped(out: &mut Buffer, text: &str) {
+    rustblade_core::escape_html_into(&mut out.text, text);
+}
+
+// --- Directives ------------------------------------------------------------------------------
+
+/// `@class([("p-4", true), ("active", is_active)])`: the truthy classes, as runtime `@class`.
+#[doc(hidden)]
+pub fn class_attribute<I, C>(out: &mut Buffer, entries: I)
+where
+    I: IntoIterator<Item = (C, bool)>,
+    C: Display,
+{
+    css_attribute(out, "class", entries, false);
+}
+
+/// `@style([("color: red", has_error)])`: each truthy part ends with `;`, as runtime `@style`.
+#[doc(hidden)]
+pub fn style_attribute<I, C>(out: &mut Buffer, entries: I)
+where
+    I: IntoIterator<Item = (C, bool)>,
+    C: Display,
+{
+    css_attribute(out, "style", entries, true);
+}
+
+fn css_attribute<I, C>(out: &mut Buffer, name: &str, entries: I, style: bool)
+where
+    I: IntoIterator<Item = (C, bool)>,
+    C: Display,
+{
+    let parts: Vec<String> = entries
+        .into_iter()
+        .filter(|(_, on)| *on)
+        .map(|(part, _)| {
+            let part = part.to_string();
+            let part = part.trim();
+            if style && !part.ends_with(';') {
+                format!("{part};")
+            } else {
+                part.to_owned()
+            }
+        })
+        .filter(|part| !part.is_empty())
+        .collect();
+    out.push_str(name);
+    out.push_str("=\"");
+    escaped(out, &parts.join(" "));
+    out.push_str("\"");
+}
+
+fn value_of<T: Serialize + ?Sized>(value: &T) -> Result<crate::Value, fmt::Error> {
+    crate::to_value(value).map_err(|_| fmt::Error)
+}
+
+/// `@json(value)`: the same output as runtime `@json`.
+///
+/// # Errors
+///
+/// Fails if `value` can't be serialized.
+#[doc(hidden)]
+pub fn json<T: Serialize + ?Sized>(out: &mut Buffer, value: &T) -> fmt::Result {
+    out.push_str(&rustblade_core::json::to_json(&value_of(value)?, true));
+    Ok(())
+}
+
+/// `@js(value)`: the same output as runtime `@js`.
+///
+/// # Errors
+///
+/// Fails if `value` can't be serialized.
+#[doc(hidden)]
+pub fn js<T: Serialize + ?Sized>(out: &mut Buffer, value: &T) -> fmt::Result {
+    out.push_str(&rustblade_core::json::to_js(&value_of(value)?));
+    Ok(())
+}
+
+// --- Components ------------------------------------------------------------------------------
+
+/// A value in a component's attribute bag.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum AttrValue {
+    /// Text, escaped when printed.
+    Text(String),
+    /// Trusted markup: a literal attribute whose text contains `&`, or `Html`.
+    Markup(String),
+    /// `true` prints the bare name; `false` leaves the attribute out.
+    Flag(bool),
+}
+
+impl AttrValue {
+    /// The value as text, if it has one.
+    #[must_use]
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            Self::Text(text) | Self::Markup(text) => Some(text),
+            Self::Flag(_) => None,
+        }
+    }
+}
+
+impl Display for AttrValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Text(text) | Self::Markup(text) => f.write_str(text),
+            Self::Flag(flag) => write!(f, "{flag}"),
+        }
+    }
+}
+
+/// What a bound attribute (`:name="value"`) can be in an attribute bag.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` can't be an HTML attribute value",
+    note = "attribute values are strings, numbers, `bool`, `Html` or `Option`s of these; convert others with `.to_string()`"
+)]
+pub trait ToAttrValue {
+    /// The bag value; `None` leaves the attribute out.
+    fn to_attr_value(&self) -> Option<AttrValue>;
+}
+
+impl ToAttrValue for str {
+    fn to_attr_value(&self) -> Option<AttrValue> {
+        Some(AttrValue::Text(self.to_owned()))
+    }
+}
+
+impl ToAttrValue for String {
+    fn to_attr_value(&self) -> Option<AttrValue> {
+        Some(AttrValue::Text(self.clone()))
+    }
+}
+
+impl ToAttrValue for bool {
+    fn to_attr_value(&self) -> Option<AttrValue> {
+        Some(AttrValue::Flag(*self))
+    }
+}
+
+impl ToAttrValue for Html {
+    fn to_attr_value(&self) -> Option<AttrValue> {
+        Some(AttrValue::Markup(self.as_str().to_owned()))
+    }
+}
+
+impl<T: ToAttrValue> ToAttrValue for Option<T> {
+    fn to_attr_value(&self) -> Option<AttrValue> {
+        self.as_ref().and_then(ToAttrValue::to_attr_value)
+    }
+}
+
+impl<T: ToAttrValue + ?Sized> ToAttrValue for &T {
+    fn to_attr_value(&self) -> Option<AttrValue> {
+        (**self).to_attr_value()
+    }
+}
+
+macro_rules! numeric_attr_values {
+    ($($t:ty),*) => {$(
+        impl ToAttrValue for $t {
+            fn to_attr_value(&self) -> Option<AttrValue> {
+                Some(AttrValue::Text(self.to_string()))
+            }
+        }
+    )*};
+}
+
+numeric_attr_values!(
+    i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char
+);
+
+/// A component's `attributes`: the attributes that aren't props, with Blade's merge rules and
+/// Rust method names (`merge`, `class`, `only`, `except`, `get`, `has`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Attributes(Vec<(String, AttrValue)>);
+
+impl Attributes {
+    #[doc(hidden)]
+    #[must_use]
+    pub fn from_entries(entries: Vec<(String, Option<AttrValue>)>) -> Self {
+        Self(
+            entries
+                .into_iter()
+                .filter_map(|(name, value)| value.map(|value| (name, value)))
+                .collect(),
+        )
+    }
+
+    /// Adds another bag's attributes (`{{ attributes }}` forwarded inside a tag).
+    #[doc(hidden)]
+    pub fn forward(&mut self, other: &Attributes) {
+        for (name, value) in &other.0 {
+            self.set(name.clone(), value.clone());
+        }
+    }
+
+    fn set(&mut self, name: String, value: AttrValue) {
+        match self.0.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, existing)) => *existing = value,
+            None => self.0.push((name, value)),
+        }
+    }
+
+    /// The attribute `name`, if present.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<&AttrValue> {
+        self.0.iter().find(|(n, _)| n == name).map(|(_, v)| v)
+    }
+
+    /// Whether the attribute `name` is present.
+    #[must_use]
+    pub fn has(&self, name: &str) -> bool {
+        self.get(name).is_some()
+    }
+
+    /// Whether the bag is empty.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Only the named attributes.
+    #[must_use]
+    pub fn only(&self, names: &[&str]) -> Self {
+        Self(
+            self.0
+                .iter()
+                .filter(|(n, _)| names.contains(&n.as_str()))
+                .cloned()
+                .collect(),
+        )
+    }
+
+    /// All but the named attributes.
+    #[must_use]
+    pub fn except(&self, names: &[&str]) -> Self {
+        Self(
+            self.0
+                .iter()
+                .filter(|(n, _)| !names.contains(&n.as_str()))
+                .cloned()
+                .collect(),
+        )
+    }
+
+    /// Blade's `merge`: `class` and `style` are appended to their defaults (defaults first,
+    /// duplicates dropped, styles ending with `;`); other attributes replace their defaults. The
+    /// defaults come first, in their order, then the remaining attributes.
+    #[must_use]
+    pub fn merge<I, V>(&self, defaults: I) -> Self
+    where
+        I: IntoIterator<Item = (&'static str, V)>,
+        V: ToAttrValue,
+    {
+        let mut merged: Vec<(String, AttrValue)> = Vec::new();
+        for (name, value) in defaults {
+            if let Some(value) = value.to_attr_value() {
+                merged.push((name.to_owned(), value));
+            }
+        }
+        let mut rest = Vec::new();
+        for (name, given) in &self.0 {
+            match merged.iter_mut().find(|(n, _)| n == name) {
+                Some((_, default)) if name == "class" || name == "style" => {
+                    *default = join_css(default, given, name == "style");
+                }
+                Some((_, default)) => *default = given.clone(),
+                None => rest.push((name.clone(), given.clone())),
+            }
+        }
+        merged.extend(rest);
+        Self(merged)
+    }
+
+    /// Blade's `class([...])`: merges the truthy classes as `class` defaults.
+    #[must_use]
+    pub fn class<I, C>(&self, entries: I) -> Self
+    where
+        I: IntoIterator<Item = (C, bool)>,
+        C: Display,
+    {
+        let classes: Vec<String> = entries
+            .into_iter()
+            .filter(|(_, on)| *on)
+            .map(|(class, _)| class.to_string())
+            .collect();
+        self.merge([("class", classes.join(" "))])
+    }
+}
+
+fn join_css(default: &AttrValue, given: &AttrValue, style: bool) -> AttrValue {
+    let text = |v: &AttrValue| v.as_str().unwrap_or("").trim().to_owned();
+    let (a, b) = (text(default), text(given));
+    let joined = if style {
+        let end = |s: &str| {
+            if s.is_empty() || s.ends_with(';') {
+                s.to_owned()
+            } else {
+                format!("{s};")
+            }
+        };
+        [end(&a), end(&b)]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ")
+    } else {
+        let mut seen = Vec::new();
+        for part in [a, b] {
+            if !part.is_empty() && !seen.contains(&part) {
+                seen.push(part);
+            }
+        }
+        seen.join(" ")
+    };
+    match (default, given) {
+        (AttrValue::Markup(_), _) | (_, AttrValue::Markup(_)) => AttrValue::Markup(joined),
+        _ => AttrValue::Text(joined),
+    }
+}
+
+/// `{{ attributes }}`: `name="value"`, each value escaped (markup has only `"` escaped) and
+/// trimmed; `true` prints `name="name"` (`name=""` for `x-data` and `wire:`); `false` is left
+/// out. The same rules as runtime attribute bags.
+impl IsHtml for Attributes {
+    fn write_html(&self, out: &mut String) {
+        let mut first = true;
+        for (name, value) in &self.0 {
+            let rendered = match value {
+                AttrValue::Flag(false) => continue,
+                AttrValue::Flag(true) if name == "x-data" || name.starts_with("wire:") => {
+                    String::new()
+                }
+                AttrValue::Flag(true) => name.clone(),
+                AttrValue::Markup(markup) => markup.replace('"', "&quot;"),
+                AttrValue::Text(text) => rustblade_core::escape_html(text),
+            };
+            if !first {
+                out.push(' ');
+            }
+            first = false;
+            out.push_str(name);
+            out.push_str("=\"");
+            out.push_str(rendered.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0B']));
+            out.push('"');
+        }
+    }
+}
+
+/// A slot's content, trimmed as in Blade.
+#[doc(hidden)]
+#[must_use]
+pub fn slot(content: &Buffer) -> Html {
+    Html::trusted(content.text().trim())
 }

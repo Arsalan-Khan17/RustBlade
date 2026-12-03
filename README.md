@@ -666,19 +666,14 @@ Both are thin wrappers over the same engine: a failed render becomes a `500` pag
 
 ## Compiled templates: any Rust in `{{ }}`
 
-Blade allows any PHP inside `{{ }}` because PHP runs the compiled template. Rust can't run code at render time without compiling it, so RustBlade offers an opt-in **compiled mode**. With the `derive` feature, `#[derive(Template)]` turns a `.blade.rs` template into Rust when your crate builds. Then `{{ user.full_name() }}`, closures and iterator chains work, and the compiler checks them:
+Blade allows any PHP inside `{{ }}` because PHP runs the compiled template. Rust can't run code at render time without compiling it, so RustBlade offers an opt-in **compiled mode** (feature `derive`). `view!` turns a `.blade.rs` template into Rust when your crate builds, so `{{ user.full_name() }}`, closures and iterator chains work, and the compiler checks them. Variables are passed like Blade's `view('users.index', compact('users'))`:
 
 ```rust
-#[derive(rustblade::Template)]
-#[template(path = "users/index.blade.rs")]
-struct UsersIndex<'a> {
-    users: &'a [User],
-}
-// users/index.blade.rs:  @foreach(users as user)<li>{{ user.full_name() }}</li>@endforeach
-let html = UsersIndex { users: &users }.render()?;
+// resources/views/users/index.blade.rs:  @foreach(users as user)<li>{{ user.full_name() }}</li>@endforeach
+let html = rustblade::view!("users.index", users = &users);
 ```
 
-Runtime templates stay the default, for hot reload and framework view loading. [docs/COMPILED.md](docs/COMPILED.md) covers what compiled templates support and how they differ.
+Layouts, includes, components, stacks, `@switch` and fragments all compile; equivalence tests check that they render the same HTML as runtime templates. Runtime templates stay the default, for hot reload and framework view loading. [docs/COMPILED.md](docs/COMPILED.md) covers what compiled templates support and how they differ.
 
 ## Migrating Blade views
 

@@ -15,7 +15,7 @@ done
 
 | Crate | Listing | Promise |
 |---|---|---|
-| `rustblade` | [`api/rustblade.txt`](api/rustblade.txt) (196 lines) | **The API.** Breaking changes follow semver: a new minor version in 0.x, a new major version from 1.0. `cargo semver-checks` runs in CI against the latest release. |
+| `rustblade` | [`api/rustblade.txt`](api/rustblade.txt) (264 lines) | **The API.** Breaking changes follow semver: a new minor version in 0.x, a new major version from 1.0. `cargo semver-checks` runs in CI against the latest release. |
 | `rustblade-axum` | [`api/rustblade-axum.txt`](api/rustblade-axum.txt) | Versioned with its framework (R-4): it exposes `axum::response::Html`, so an axum major release is a breaking release of this crate. |
 | `rustblade-actix` | [`api/rustblade-actix.txt`](api/rustblade-actix.txt) | The same, for actix-web (`HttpResponse`, `ResponseError`, `http::StatusCode`). |
 | `rustblade-laravel` | [`api/rustblade-laravel.txt`](api/rustblade-laravel.txt) | The same, for `laravel-rust` (`ServiceProvider`, `view::Engine`, `Template`, `serde_json::Value`). |

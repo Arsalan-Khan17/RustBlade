@@ -183,3 +183,114 @@ fn compiled_and_runtime_templates_render_the_same_page() {
         assert_eq!(page.render().unwrap(), runtime, "users: {names:?}");
     }
 }
+
+// --- view! and phase 2, compared with the runtime engine --------------------------------------
+
+fn runtime(root: &str) -> RustBlade {
+    RustBlade::builder()
+        .root(format!("{}/tests/{root}", env!("CARGO_MANIFEST_DIR")))
+        .build()
+}
+
+#[test]
+fn view_renders_like_the_derive_and_the_runtime_engine() {
+    let page = dashboard(&["Ada", "Bob"]);
+    let compiled = rustblade::view!(
+        "dashboard",
+        root = "tests/compiled",
+        title = page.title.clone(),
+        users = &page.users
+    );
+    assert_eq!(compiled, page.render().unwrap());
+}
+
+#[derive(serde::Serialize)]
+struct Data {
+    name: &'static str,
+    ids: Vec<u32>,
+}
+
+#[test]
+fn stacks_switch_json_and_fragments_match_the_runtime_engine() {
+    let engine = runtime("compiled-runtime");
+    let data = Data {
+        name: "</script> & 'x'",
+        ids: vec![1, 2],
+    };
+    let charts = vec![1, 2, 3];
+    for (role, admin) in [
+        ("admin", true),
+        ("editor", false),
+        ("author", true),
+        ("guest", false),
+    ] {
+        let compiled = rustblade::view!(
+            "stacks",
+            root = "tests/compiled",
+            charts = &charts,
+            admin,
+            role,
+            data = &data
+        );
+        let expected = engine
+            .render(
+                "stacks",
+                &context! { charts => charts, admin => admin, role => role, data => data },
+            )
+            .unwrap();
+        assert_eq!(compiled, expected, "role {role}");
+    }
+    let fragment = rustblade::view!(
+        "stacks",
+        root = "tests/compiled",
+        fragment = "results",
+        charts = &charts,
+        admin = false,
+        role = "guest",
+        data = &data
+    );
+    let expected = engine
+        .render_fragment(
+            "stacks",
+            "results",
+            &context! { charts => charts, admin => false, role => "guest", data => data },
+        )
+        .unwrap();
+    assert_eq!(fragment, expected);
+    assert!(fragment.starts_with("<ul>"), "{fragment:?}");
+}
+
+#[test]
+fn components_match_the_runtime_engine() {
+    let message = "Failed <hard>".to_owned();
+    let name = "Ada";
+    let count = 5u32;
+    let compiled = rustblade::view!("components", root = "tests/compiled", message, name, count);
+    let expected = runtime("compiled-runtime")
+        .render(
+            "components",
+            &context! { message => "Failed <hard>", name => name, count => count },
+        )
+        .unwrap();
+    assert_eq!(compiled, expected);
+    // The page really exercises the bag, slots and markup rules.
+    assert!(compiled.contains("role=\"alert\""), "{compiled:?}");
+    assert!(
+        compiled.contains("title=\"Tom &amp; Jerry\""),
+        "{compiled:?}"
+    );
+    assert!(compiled.contains("<footer>Foot</footer>"), "{compiled:?}");
+}
+
+#[test]
+fn class_and_style_take_rust_tuples() {
+    let active = true;
+    let html = rustblade::view!(
+        source = "<div @class([(\"p-4\", true), (\"active\", active), (\"off\", !active)])></div><p @style([(\"color: red\", active), (\"font-weight: bold\", true)])></p>",
+        active
+    );
+    assert_eq!(
+        html,
+        "<div class=\"p-4 active\"></div><p style=\"color: red; font-weight: bold;\"></p>"
+    );
+}

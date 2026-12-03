@@ -8,6 +8,25 @@ pub use rustblade::Slot
 pub use rustblade::Value
 pub use rustblade::escape_html
 pub mod rustblade::compiled
+#[non_exhaustive] pub enum rustblade::compiled::AttrValue
+pub rustblade::compiled::AttrValue::Flag(bool)
+pub rustblade::compiled::AttrValue::Markup(alloc::string::String)
+pub rustblade::compiled::AttrValue::Text(alloc::string::String)
+impl rustblade::compiled::AttrValue
+pub fn rustblade::compiled::AttrValue::as_str(&self) -> core::option::Option<&str>
+impl core::fmt::Display for rustblade::compiled::AttrValue
+pub fn rustblade::compiled::AttrValue::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct rustblade::compiled::Attributes(_)
+impl rustblade::compiled::Attributes
+pub fn rustblade::compiled::Attributes::class<I, C>(&self, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = (C, bool)>, C: core::fmt::Display
+pub fn rustblade::compiled::Attributes::except(&self, &[&str]) -> Self
+pub fn rustblade::compiled::Attributes::get(&self, &str) -> core::option::Option<&rustblade::compiled::AttrValue>
+pub fn rustblade::compiled::Attributes::has(&self, &str) -> bool
+pub fn rustblade::compiled::Attributes::is_empty(&self) -> bool
+pub fn rustblade::compiled::Attributes::merge<I, V>(&self, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = (&'static str, V)>, V: rustblade::compiled::ToAttrValue
+pub fn rustblade::compiled::Attributes::only(&self, &[&str]) -> Self
+impl rustblade::compiled::IsHtml for rustblade::compiled::Attributes
+pub fn rustblade::compiled::Attributes::write_html(&self, &mut alloc::string::String)
 #[non_exhaustive] pub struct rustblade::compiled::Loop<'a>
 pub rustblade::compiled::Loop::count: usize
 pub rustblade::compiled::Loop::depth: usize
@@ -20,15 +39,63 @@ pub rustblade::compiled::Loop::odd: bool
 pub rustblade::compiled::Loop::parent: core::option::Option<&'a rustblade::compiled::Loop<'a>>
 pub rustblade::compiled::Loop::remaining: usize
 pub trait rustblade::compiled::IsHtml
-pub fn rustblade::compiled::IsHtml::html(&self) -> &rustblade_core::html::Html
+pub fn rustblade::compiled::IsHtml::write_html(&self, &mut alloc::string::String)
+impl rustblade::compiled::IsHtml for rustblade::compiled::Attributes
+pub fn rustblade::compiled::Attributes::write_html(&self, &mut alloc::string::String)
 impl rustblade::compiled::IsHtml for rustblade_core::html::Html
-pub fn rustblade_core::html::Html::html(&self) -> &rustblade_core::html::Html
+pub fn rustblade_core::html::Html::write_html(&self, &mut alloc::string::String)
 impl<T: rustblade::compiled::IsHtml + ?core::marker::Sized> rustblade::compiled::IsHtml for &T
-pub fn &T::html(&self) -> &rustblade_core::html::Html
+pub fn &T::write_html(&self, &mut alloc::string::String)
+impl<T: rustblade::compiled::IsHtml> rustblade::compiled::IsHtml for core::option::Option<T>
+pub fn core::option::Option<T>::write_html(&self, &mut alloc::string::String)
 pub trait rustblade::compiled::Template
 pub fn rustblade::compiled::Template::render(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
+pub fn rustblade::compiled::Template::render_fragment(&self, &str) -> core::result::Result<core::option::Option<alloc::string::String>, core::fmt::Error>
 pub fn rustblade::compiled::Template::render_into(&self, &mut alloc::string::String) -> core::fmt::Result
-pub fn rustblade::compiled::render_to_string<T: rustblade::compiled::Template + ?core::marker::Sized>(&T) -> core::result::Result<alloc::string::String, core::fmt::Error>
+pub trait rustblade::compiled::ToAttrValue
+pub fn rustblade::compiled::ToAttrValue::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl rustblade::compiled::ToAttrValue for alloc::string::String
+pub fn alloc::string::String::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl rustblade::compiled::ToAttrValue for bool
+pub fn bool::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl rustblade::compiled::ToAttrValue for char
+pub fn char::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl rustblade::compiled::ToAttrValue for f32
+pub fn f32::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl rustblade::compiled::ToAttrValue for f64
+pub fn f64::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl rustblade::compiled::ToAttrValue for i128
+pub fn i128::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl rustblade::compiled::ToAttrValue for i16
+pub fn i16::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl rustblade::compiled::ToAttrValue for i32
+pub fn i32::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl rustblade::compiled::ToAttrValue for i64
+pub fn i64::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl rustblade::compiled::ToAttrValue for i8
+pub fn i8::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl rustblade::compiled::ToAttrValue for isize
+pub fn isize::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl rustblade::compiled::ToAttrValue for rustblade_core::html::Html
+pub fn rustblade_core::html::Html::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl rustblade::compiled::ToAttrValue for str
+pub fn str::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl rustblade::compiled::ToAttrValue for u128
+pub fn u128::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl rustblade::compiled::ToAttrValue for u16
+pub fn u16::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl rustblade::compiled::ToAttrValue for u32
+pub fn u32::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl rustblade::compiled::ToAttrValue for u64
+pub fn u64::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl rustblade::compiled::ToAttrValue for u8
+pub fn u8::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl rustblade::compiled::ToAttrValue for usize
+pub fn usize::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl<T: rustblade::compiled::ToAttrValue + ?core::marker::Sized> rustblade::compiled::ToAttrValue for &T
+pub fn &T::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl<T: rustblade::compiled::ToAttrValue> rustblade::compiled::ToAttrValue for core::option::Option<T>
+pub fn core::option::Option<T>::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
 pub macro rustblade::context!
 #[non_exhaustive] pub enum rustblade::ErrorKind
 pub rustblade::ErrorKind::Context
@@ -191,6 +258,7 @@ pub fn rustblade::MemoryLoader::load(&self, &rustblade::ViewName) -> core::resul
 pub fn rustblade::MemoryLoader::stamp(&self, &rustblade::ViewName) -> core::option::Option<rustblade::Stamp>
 pub trait rustblade::Template
 pub fn rustblade::Template::render(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
+pub fn rustblade::Template::render_fragment(&self, &str) -> core::result::Result<core::option::Option<alloc::string::String>, core::fmt::Error>
 pub fn rustblade::Template::render_into(&self, &mut alloc::string::String) -> core::fmt::Result
 pub fn rustblade::to_value<T: serde_core::ser::Serialize + ?core::marker::Sized>(&T) -> core::result::Result<rustblade_core::value::Value, rustblade::SerializeError>
 pub type rustblade::HelperFn = (dyn core::ops::function::Fn(&[rustblade_core::value::Value]) -> core::result::Result<rustblade_core::value::Value, alloc::string::String> + core::marker::Send + core::marker::Sync)

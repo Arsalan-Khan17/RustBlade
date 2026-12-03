@@ -1,2 +1,3 @@
 pub mod rustblade_macros
 pub proc macro rustblade_macros::#[derive(Template)]
+pub proc macro rustblade_macros::view!()
