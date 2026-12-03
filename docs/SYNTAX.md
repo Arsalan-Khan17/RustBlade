@@ -342,7 +342,8 @@ Layout:
 @sectionMissing('footer') … @endif
 ```
 
-- `@extends` must appear at the top level of the template, not inside a directive block, at most once. Violations are parse errors (this fixes the hoisting problem seen in rustlavel-view).
+- `@extends` must appear at the top level of the template, not inside a directive block, at most once.
+- `@extends('layouts.app', { shadow: true })` passes data to the layout, as Blade's second argument does. The map is evaluated after the child renders, in its scope, and its keys sit over the child's variables in the layout. Violations are parse errors (this fixes the hoisting problem seen in rustlavel-view).
 - Child sections are rendered in the child's scope, eagerly, in source order. Sections inside `@if` therefore work at render time. The layout receives the same data as the child.
 - **The first definition of a section wins**, as in Blade: the most derived template's content is kept, and a later definition (a parent layout's, or a repeat in a loop) only fills its `@parent`.
 - Content outside sections in an extending template is discarded, as in Blade. `rustblade check` warns when that content is not whitespace.
@@ -441,7 +442,7 @@ An unknown component is an error at the tag that lists the views tried. A compon
 
 | Form | Meaning |
 |---|---|
-| `name="text {{ expr }}"` | a string; `{{ }}` parts are interpolated as text and escaped **once**, when the bag prints |
+| `name="text {{ expr }}"` | as in Blade, the literal text is markup and only the `{{ }}` parts are escaped, **once**. A value whose literal text has no `&` and whose echoes are plain values is a string, escaped when the bag prints (the same output). Otherwise it is trusted HTML, so `title="Tom &amp; Jerry"` prints as written and a trusted-HTML echo isn't escaped |
 | `:name="expr"` | the expression's value, of any type |
 | `::name="text"` | the literal attribute `:name="text"`, passed through for JavaScript frameworks |
 | `name` (bare) | `true` |
@@ -464,7 +465,7 @@ Inside the component:
 
 - `@props([required], { defaults })`: the forms are `@props({ … })`, `@props([…])` and `@props([…], { … })`. Declared props leave `attributes`; a missing prop takes its default (evaluated in the component). A missing required prop is an error at the `@props`, noting where the component was used. It must be at the top level of the view.
 - Because there is no string concatenation **[D-2]**, Blade's `'alert-'.$type` is written with `class({ … })` conditions, as above, or as `class="alert alert-{{ type }}"` on an element.
-- **Printing the bag** (`{{ attributes }}`, as Blade prints it): `name="value"` with each value escaped. Trusted HTML only has its `"` escaped. `true` prints `name="name"` (`name=""` for `x-data` and `wire:` attributes). `false` and `null` are left out. A list or map is an error.
+- **Printing the bag** (`{{ attributes }}`, as Blade prints it): `name="value"` with each value escaped and trimmed (PHP's `trim`, as Blade does). Trusted HTML only has its `"` escaped. `true` prints `name="name"` (`name=""` for `x-data` and `wire:` attributes). `false` and `null` are left out. A list or map is an error.
 - **Merging** (`merge`, `class`, `style`, and calling the bag: `attributes({ … })`) follows Blade's `ComponentAttributeBag::merge`:
   - `class` and `style` append to their defaults, defaults first, with duplicates dropped as whole strings; style values end with `;`;
   - other attributes replace their defaults;

@@ -45,11 +45,14 @@ Every converted expression is re-parsed with RustBlade's own expression parser b
 | `<`, `<=`, `>`, `>=`, parentheses | the same |
 | `'single'` and `"double"` strings without `$` | `'single'` strings |
 | integers, decimals, negative literals, `true`/`false`/`null` in any case | the same, lowercase |
-| `['a', 'b']` | `['a', 'b']` |
+| `['a', 'b']`, with or without a trailing comma | `['a', 'b']` |
 | `['key' => $value]` | `{ 'key': value }` |
 | `count($x)`, `strtoupper`, `strtolower`, `json_encode` | `length(x)`, `upper`, `lower`, `json` |
 | `url()`, `old()`, `csrf_token()`, `csrf_field()`, `session()`, `vite()`, `csp_nonce()` | the same helpers (the host registers them; Laravel Rust's adapter does) |
-| `$attributes->merge([…])`, `->class([…])`, `->only(…)`, `$slot->isEmpty()` … | the same methods on `attributes` and `slot` |
+| `$attributes->merge([…])`, `->class([…])`, `->only(…)`, `$slot->isEmpty()` … | the same methods on `attributes` and `slot`, including chains such as `$attributes->class([…])->merge([…])` |
+| `isset($a)`, `isset($a, $b)` inside an expression | `((a ?? null) != null)`, one test per argument |
+| `empty($a)` inside an expression | `!(a ?? null)`, `@empty`'s test |
+| `@extends('layout', ['key' => $value])` | `@extends('layout', { 'key': value })` |
 | `$loop->first` and the other loop fields | `loop.first` |
 | `@foreach ($users as $user)`, `($map as $k => $v)` | `@foreach(users as user)`, `(map as k => v)` |
 | `@class(['p-4', 'active' => $on])`, `@style` | `@class({ 'p-4': true, 'active': on })` |
@@ -70,7 +73,6 @@ Text, comments, `@verbatim` blocks, `@@` and `@{{ }}` escapes, e-mail addresses,
 | `Class::method()`, constants, `new`, closures, `$this` | they reach PHP classes | pass the value from Rust; class components become Rust `Component`s |
 | `"…$var…"` interpolation, casts, `@` suppression | not in the expression language | — |
 | PHP functions without a helper (`__()`, `route()`, `auth()`, `now()` …) | no RustBlade helper of the same meaning | register a helper, or pass the value |
-| `isset()`/`empty()` inside expressions | not expressions in RustBlade | `@isset`/`@empty`, or `??` |
 | `@php`, `<?php ?>`, `@inject`, `@use`, `@unset` | they run PHP | move the logic to Rust |
 | `@for`, `@while` | templates can't loop without bound | `@foreach` over a list from Rust |
 | `@auth`, `@guest`, `@can` … | authorisation isn't a template concern here | compute a boolean in Rust, use `@if` |

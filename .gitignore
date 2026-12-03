@@ -9,3 +9,6 @@
 /tests/browser/node_modules/
 /tests/browser/test-results/
 /tests/browser/playwright-report/
+
+# Laravel conformance run (tests/laravel-conformance/run.sh)
+/tests/laravel-conformance/build/

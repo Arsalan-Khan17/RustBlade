@@ -1,0 +1,14 @@
+[package]
+name = "rustblade-laravel-conformance"
+description = "Renders the conformance cases with RustBlade; see ../README.md"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rustblade = { path = "../../../crates/rustblade" }
+# Object keys in data files keep their order, as PHP arrays do.
+serde_json = { version = "1", features = ["preserve_order"] }
+
+# Not a member of the main workspace: run through ../run.sh.
+[workspace]

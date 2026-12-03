@@ -1,0 +1,23 @@
+//! Renders `<views>/cases/<name>.blade.rs` with `<data>/<name>.json`.
+//! Usage: `rustblade-laravel-conformance <views> <data> <out>`.
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let [_, views, data, out] = args.as_slice() else {
+        panic!("usage: rustblade-laravel-conformance <views> <data> <out>");
+    };
+    let engine = rustblade::RustBlade::new(views);
+    std::fs::create_dir_all(out).unwrap();
+    for entry in std::fs::read_dir(data).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
+        let value: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let html = match engine.render(&format!("cases.{name}"), &value) {
+            Ok(html) => html,
+            Err(error) => format!("ERROR: {error}"),
+        };
+        std::fs::write(format!("{out}/{name}.html"), html).unwrap();
+    }
+    println!("RustBlade rendered the cases");
+}

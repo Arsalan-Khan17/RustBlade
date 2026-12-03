@@ -33,13 +33,13 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 | `$loop->…` | `loop.…` | **Supported** (M2) | identical fields and index bases, including `parent` and `depth` | `crates/rustblade/tests/directives.rs` (`loop_metadata_matches_blade`) |
 | `@class`, `@style` | `@class({ 'a': cond })` | **Supported** (M2) — Differs | map literal instead of a PHP array (keys that are always on use `true`) | `crates/rustblade/tests/directives.rs` |
 | `@checked/@selected/@disabled/@readonly/@required` | same | **Supported** (M2) | — | `crates/rustblade/tests/directives.rs` |
-| `@json`, `@js` | same | **Supported** (M2) | no flags or depth arguments; `@json` is not for double-quoted attributes (use `@js`) | `crates/rustblade/tests/directives.rs`, `tests/browser` |
+| `@json`, `@js` | same | **Supported** (M2) — Differs | no flags or depth arguments; `@json` is not for double-quoted attributes (use `@js`); `@json` writes `/` where PHP writes `\/`, and `@js` of a string gives `` JSON.parse(`…`) `` where Laravel gives `'…'` (the same JavaScript value) | `crates/rustblade/tests/directives.rs`, `tests/browser`, `tests/laravel-conformance` |
 | `@include`, `@includeIf`, `@includeWhen`, `@includeUnless`, `@includeFirst` | same, data as a map literal | **Supported** (M3) — Differs | an included view can't `@extends` | `crates/rustblade/tests/layouts.rs` |
 | `@each` | — | Planned later | — | — |
-| `@extends`, `@section`, `@yield`, `@show`, `@parent`, `@hasSection`, `@sectionMissing` | same | **Supported** (M3) | `@extends` must be at top level; `@parent` can't be forged by data | `layouts.rs`, `examples/basic/tests/pages.rs` |
+| `@extends`, `@section`, `@yield`, `@show`, `@parent`, `@hasSection`, `@sectionMissing` | same | **Supported** (M3) | `@extends` must be at top level, and takes Blade's optional data argument; `@parent` can't be forged by data | `layouts.rs`, `examples/basic/tests/pages.rs`, `tests/laravel-conformance` |
 | `@stop`, `@append`, `@overwrite` | — | Not supported (initially) | rarely used; `rustblade report` marks them, and `check` rejects them | — |
 | `@push`, `@prepend`, `@stack`, `@pushOnce`, `@prependOnce`, `@pushIf`, `@once` | same | **Supported** (M3) — Differs | stacks are assembled after the whole render | `layouts.rs`, `examples/basic/tests/pages.rs` |
-| `<x-name>` anonymous components | same | **Supported** (M4) | resolved as `components.name`, then `….index`, then `….name`; `x-` prefix only | `crates/rustblade/tests/components.rs`, `examples/basic` |
+| `<x-name>` anonymous components | same | **Supported** (M4) — Differs | resolved as `components.name`, then `….index`, then `….name`; `x-` prefix only; an echo inside a quoted attribute is escaped once (Blade escapes it twice when the prop is printed) | `crates/rustblade/tests/components.rs`, `examples/basic`, `tests/laravel-conformance` |
 | `@props`, `@aware` | `@props(['user'], { type: 'info' })` | **Supported** (M4) — Differs | map/list literals instead of PHP arrays; kebab → camelCase as in Blade (D-9); `@aware` sees only passed attributes, as in Blade | `components.rs` |
 | `$attributes->merge/class/style/only/except/get/has/hasAny/missing/whereStartsWith/…`, `$slot->isEmpty()/isNotEmpty()/hasActualContent()` | `attributes.merge(…)`, `slot.isEmpty()` | **Supported** (M4) — Differs | same names and merge rules as Blade (D-6); `filter`, `prepends`, `setAttributes` unavailable | `components.rs`, `rustblade-core` component tests |
 | `<x-slot:name>`, `<x-slot name="">`, `$slot` | same / `slot` | **Supported** (M4) | trimmed as in Blade; slot attributes; conditional slots | `components.rs` |
@@ -69,6 +69,7 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 | `"0"` is falsy | `"0"` is truthy (D-5) |
 | undefined variable: warning or exception | error, located (D-3) |
 | `{{ true }}` prints `1` | prints `true` (D-4) |
+| `isset($a)`, `empty($a)` | `(a ?? null) != null`, `!(a ?? null)` (`rustblade migrate` converts them) |
 
 ## 4. Behavioural differences summary
 
@@ -78,6 +79,15 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 4. Whitespace: lines holding only structural directives are removed (D-8).
 5. Stacks see pushes from the entire render.
 6. Loop variables do not leak out of `@foreach`.
+7. `{{ true }}` prints `true` (D-4).
+8. `@json` doesn't escape `/`; `@js` of a string uses the `` JSON.parse(`…`) `` form. Both give the same JavaScript value as Laravel's output.
+9. An echo inside a quoted component attribute (`title="{{ name }}"`) is escaped once. When such a prop is printed with `{{ title }}`, Blade escapes it a second time, so the page shows `&amp;`; RustBlade doesn't copy that.
+
+## 4a. Checked against Laravel
+
+`tests/laravel-conformance/run.sh` renders the same views with Laravel (`laravel/framework` 13.45.0, PHP 8.5) and with RustBlade, after converting them with `rustblade migrate`, and compares the HTML. The views are 17 components from [laravel.io](https://github.com/laravelio/laravel.io) at a fixed commit and pages covering the constructs above. It fails if a difference appears that isn't one of 7–9.
+
+Latest run (2026-12-03): 14 pages; 3 byte-identical, 5 equal apart from whitespace (D-8), 3 equal as parsed HTML (the same attribute values, with entities spelled differently), and 3 with the documented differences 7–9. The run isn't in CI: it needs PHP, Composer and network access.
 
 ## 5. Framework compatibility
 

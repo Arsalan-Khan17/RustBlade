@@ -1,5 +1,57 @@
 # RustBlade Progress Log
 
+## Trial on real Laravel views
+
+**Date:** 2026-12-03
+**Status:** Done. The owner asked to try RustBlade on a real Laravel project before publishing.
+
+**What was run.**
+
+- `rustblade report`, `migrate` and `check` on three view directories:
+  - [laravel.io](https://github.com/laravelio/laravel.io) at commit `8a95a7a`, 136 views;
+  - two of the owner's own projects, 7 views and 2 views. They were read from copies and nothing was written into them. Only counts are recorded here.
+- A comparison with real Laravel (`laravel/framework` 13.45.0, PHP 8.5): the same views rendered by Laravel and, after `rustblade migrate`, by RustBlade. It is now `tests/laravel-conformance/run.sh`.
+
+**Results.**
+
+| Views | Before the fixes | After |
+|---|---|---|
+| laravel.io (136 files) | 1,086 constructs convert, 840 manual | 1,103 convert, 823 manual |
+| owner's project A (7 files) | 46 convert, 46 manual | unchanged |
+| owner's project B (2 files) | 9 convert, 9 manual | unchanged |
+
+- No crash or hang on any file.
+- Every laravel.io view that converted fully also parses. All of the owner's views keep at least one TODO, so `check` correctly fails them until they are finished.
+- Comparison with Laravel, 14 pages: 3 byte-identical, 5 equal apart from whitespace (D-8), 3 equal as parsed HTML, and 3 with documented differences (`docs/COMPATIBILITY.md` §4, items 7–9).
+
+**Bugs found and fixed**, each with a regression test:
+
+1. **Literal text in component attributes was escaped twice.** `<x-a title="Tom &amp; Jerry">` printed `Tom &amp;amp; Jerry` through `{{ attributes }}`, and a trusted-HTML echo in an attribute was escaped. Laravel keeps literal text as written and escapes only echoes; RustBlade now does too, and trims printed values as Blade does.
+2. **`migrate`: trailing commas.** `@props(['article', ])` (11 laravel.io files) was refused.
+3. **`migrate`: chained bag methods.** `$attributes->class([...])->merge([...])` was refused as "PHP on application data".
+4. **`check`: false warning.** `<p>{{ $key }}={{ $value }}</p>` was flagged as an unquoted attribute.
+
+**Gaps closed:**
+
+- `@extends('layout', [data])`, which Blade supports, now works in RustBlade too.
+- `isset()`/`empty()` inside expressions now convert.
+- `check` now explains a parse error on a line that still has a `RUSTBLADE-TODO`.
+
+**What still blocks a full migration**, counted across the three codebases after the fixes:
+
+| Blocker | Count | Remedy |
+|---|---:|---|
+| `route('name')` | 145 | Laravel Rust keeps route-name lookup internal, so the adapter can't offer it (SYNTAX §5.10). Pass URLs from Rust. |
+| method calls on application data | 256 (253 on laravel.io) | By design (D-6). |
+| class components | 111 on laravel.io | Need a Rust `Component` each. |
+| `@can`/`@auth` | 85 | Use booleans from Rust. |
+| `@component`/`@slot` directives, including mail markdown | 66 | Not supported; use `<x-…>` components. |
+| `asset()`, `number_format()`, `config()` | 21, 18, 11 | Could become helpers. |
+
+**Recommendation before publishing:** none of these is a correctness problem. The two decisions that most affect real projects are `route()`, which belongs upstream in Laravel Rust, and helpers for `asset`/`number_format`/`config`, which could ship in `rustblade-laravel`. Both are additions and can follow 0.1.
+
+---
+
 ## Milestone 8 — Quality and release preparation
 
 **Date:** 2026-12-03

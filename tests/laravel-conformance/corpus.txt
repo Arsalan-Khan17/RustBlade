@@ -1,0 +1,247 @@
+=== views/components/icon-accent.blade.php
+<svg {{ $attributes }}></svg>
+=== views/components/heroicon-s-arrow-right.blade.php
+<svg {{ $attributes }}></svg>
+=== views/components/heroicon-o-clipboard.blade.php
+<svg {{ $attributes }}></svg>
+=== views/components/heroicon-o-eye.blade.php
+<svg {{ $attributes }}></svg>
+=== views/components/heroicon-o-eye-slash.blade.php
+<svg {{ $attributes }}></svg>
+=== views/cases/lio-buttons.blade.php
+<x-a href="/docs?a=1&b=2">Read the <b>docs</b></x-a>
+<x-accent-text class="ml-2" id="hero">Laravel</x-accent-text>
+<x-buttons.arrow-button href="/next" class="mt-4">Next</x-buttons.arrow-button>
+<x-buttons.arrow-button type="submit">Submit</x-buttons.arrow-button>
+<x-buttons.primary-cta href="{{ $url }}" class="w-full" data-x="1">Go</x-buttons.primary-cta>
+<x-buttons.primary-cta>Plain</x-buttons.primary-cta>
+<x-buttons.danger-button href="/delete" class="ml-1">Delete</x-buttons.danger-button>
+<x-buttons.danger-button>Delete now</x-buttons.danger-button>
+<x-buttons.dark-cta href="/dark">Dark</x-buttons.dark-cta>
+<x-buttons.dark-cta class="extra">Dark button</x-buttons.dark-cta>
+=== data/lio-buttons.json
+{"url": "/threads?page=2&sort=<new>"}
+=== views/cases/lio-panels.blade.php
+<x-forms.error class="hidden">Name is required</x-forms.error>
+<x-forms.success>Saved!</x-forms.success>
+<x-info class="mb-2">Some info</x-info>
+<x-info-banner>Banner {{ $name }}</x-info-banner>
+<x-info-panel class="mt-1" data-id="{{ $id }}">Panel</x-info-panel>
+<x-number-block title="Threads" :total="$total" background="/img/a.png" />
+<table><tr>
+<x-tables.table-head class="w-1/2">Name</x-tables.table-head>
+<x-tables.table-data>{{ $name }}</x-tables.table-data>
+</tr></table>
+<x-tooltip>Tip &amp; trick</x-tooltip>
+<x-api-token :token="$token" />
+<x-ads.top-text />
+=== data/lio-panels.json
+{"name": "Ada <Lovelace>", "id": 7, "total": 1234, "token": "abc'123\"x"}
+=== views/cases/echo.blade.php
+<p>{{ $title }}</p>
+<p>{{ $user->name }} / {{ $user->nickname ?? 'Guest' }} / {{ $missing ?? 'default' }}</p>
+<p>{{ $n }} {{ $f }} {{ $t }} [{{ $nil }}]</p>
+{{-- hidden --}}
+<p>{{ count($items) }} items</p>
+<p>{{ $items[0] }} {{ $user->tags[1] }}</p>
+=== data/echo.json
+{"title": "Tom & Jerry <3 'single' \"double\"", "user": {"name": "Ada", "tags": ["x", "y"]}, "n": 42, "f": 1.5, "t": true, "nil": null, "items": ["a", "b", "c"]}
+=== views/cases/conditionals.blade.php
+@if($user->role === 'admin')
+<p>admin</p>
+@elseif($user->active && !$user->banned)
+<p>member</p>
+@else
+<p>inactive</p>
+@endif
+@unless($user->verified)
+<p>verify</p>
+@endunless
+@isset($user->nickname)
+<p>nick</p>
+@endisset
+@isset($user->name)
+<p>has name</p>
+@endisset
+@empty($user->posts)
+<p>no posts</p>
+@endempty
+@if($user->score >= 10 || $user->role == 'editor')
+<p>score or editor</p>
+@endif
+@switch($user->role)
+    @case('admin')
+        <p>A</p>
+        @break
+    @case('editor')
+    @case('author')
+        <p>W</p>
+        @break
+    @default
+        <p>R</p>
+@endswitch
+=== data/conditionals.json
+{"user": {"role": "editor", "active": true, "banned": false, "verified": false, "name": "Ada", "posts": [], "score": 3}}
+=== views/cases/loops.blade.php
+<ul>
+@foreach($users as $user)
+@continue($user->hidden)
+<li>{{ $loop->index }} {{ $loop->iteration }} {{ $loop->remaining }} {{ $loop->count }} @if($loop->first)first @endif @if($loop->last)last @endif @if($loop->even)even @endif @if($loop->odd)odd @endif {{ $user->name }}</li>
+@foreach($user->roles as $role)
+<li>{{ $loop->depth }} {{ $loop->parent->iteration }} {{ $role }}</li>
+@endforeach
+@endforeach
+</ul>
+@foreach($settings as $key => $value)
+<p>{{ $key }}={{ $value }}</p>
+@endforeach
+@forelse($posts as $post)
+<p>{{ $post }}</p>
+@empty
+<p>none</p>
+@endforelse
+@foreach($numbers as $n)
+@break($n > 3)
+{{ $n }}
+@endforeach
+=== data/loops.json
+{"users": [{"name": "Ada", "hidden": false, "roles": ["a", "b"]}, {"name": "Bob", "hidden": true, "roles": []}, {"name": "Cy", "hidden": false, "roles": ["c"]}], "settings": {"theme": "dark", "lang": "en"}, "posts": [], "numbers": [1, 2, 3, 4, 5, 6]}
+=== views/cases/attributes.blade.php
+<div @class(['card', 'active' => $active, 'disabled' => !$enabled])></div>
+<p @style(['color: red' => $error, 'font-weight: bold'])></p>
+<input type="checkbox" @checked($subscribed)>
+<select><option @selected($role == 'admin')>admin</option><option @selected($role == 'editor')>editor</option></select>
+<button @disabled(!$enabled)>Save</button>
+<input @readonly($active) @required($enabled)>
+<form method="POST">@method('PUT')</form>
+=== data/attributes.json
+{"active": true, "enabled": false, "error": false, "subscribed": true, "role": "editor"}
+=== views/cases/json.blade.php
+<script>var a = @json($data); var c = @json($list);</script>
+<div x-data="{ v: @js($data->name) }"></div>
+=== data/json.json
+{"data": {"name": "Ada </script> & 'q'", "n": 1}, "list": [1, "two", null]}
+=== views/cases/escapes.blade.php
+<p>@@if and @{{ $name }} stay.</p>
+@verbatim
+<div>{{ $name }} @if</div>
+@endverbatim
+=== data/escapes.json
+{}
+=== views/partials/member.blade.php
+<p @class(['hl' => $highlight])>{{ $member }} of {{ $team }}</p>
+=== views/partials/bar.blade.php
+<nav>{{ $label }}</nav>
+=== views/cases/includes.blade.php
+<h2>{{ $team }}</h2>
+@foreach($members as $member)
+@include('partials.member', ['highlight' => $loop->first])
+@endforeach
+@includeWhen($admin, 'partials.bar', ['label' => 'Admin'])
+@includeUnless($admin, 'partials.bar', ['label' => 'Guest'])
+@includeIf('partials.nope')
+@includeFirst(['partials.nope', 'partials.bar'], ['label' => 'First'])
+=== data/includes.json
+{"team": "Core", "members": ["Ada", "Bob"], "admin": true}
+=== views/layouts/t.blade.php
+<title>@yield('title', 'App')</title>
+<nav>
+@section('sidebar')
+<a href="/">Home</a>
+@show
+</nav>
+<main>@yield('content')</main>
+@hasSection('sidebar')
+<p>has sidebar</p>
+@endif
+@sectionMissing('footer')
+<footer>default</footer>
+@endif
+@stack('scripts')
+@once
+<p>once</p>
+@endonce
+=== views/cases/layout.blade.php
+@extends('layouts.t')
+@section('title', 'Dash & board')
+@section('sidebar')
+@parent
+<a href="/r">Reports</a>
+@endsection
+@section('content')
+<h1>Hi {{ $name }}</h1>
+@push('scripts')
+<script src="/page.js"></script>
+@endpush
+@endsection
+@prepend('scripts')
+<script src="/first.js"></script>
+@endprepend
+=== data/layout.json
+{"name": "Ada"}
+=== views/cases/stacks.blade.php
+@foreach($items as $i)
+@pushOnce('s')
+<script src="/chart.js"></script>
+@endPushOnce
+@push('s')
+<i>{{ $i }}</i>
+@endpush
+@endforeach
+@stack('s')
+=== data/stacks.json
+{"items": [1, 2, 3]}
+=== views/components/t/alert.blade.php
+@props(['type' => 'info', 'message' => null, 'userId' => null])
+<div {{ $attributes->class(['alert', 'alert-error' => $type === 'error'])->merge(['role' => 'alert']) }}>{{ $message ?? $slot }} {{ $userId }}</div>
+=== views/components/t/card.blade.php
+<section {{ $attributes->merge(['class' => 'card']) }}>
+<h2 {{ $title->attributes }}>{{ $title }}</h2>
+@if($slot->isNotEmpty())
+<div>{{ $slot }}</div>
+@endif
+@isset($footer)
+<footer>{{ $footer }}</footer>
+@endisset
+</section>
+=== views/components/t/menu.blade.php
+@props(['color' => 'gray'])
+<ul class="menu-{{ $color }}">{{ $slot }}</ul>
+=== views/components/t/item.blade.php
+@aware(['color' => 'gray'])
+<li class="text-{{ $color }}">{{ $slot }}</li>
+=== views/components/t/dyn.blade.php
+<span {{ $attributes }}></span>
+=== views/components/t/bag.blade.php
+<div {{ $attributes->only(['a', 'b']) }}></div>
+<div {{ $attributes->except(['a']) }}></div>
+<p>{{ $attributes->get('c') }} @if($attributes->has('a'))has-a @endif @if($attributes->missing('zz'))missing-zz @endif</p>
+=== views/cases/components.blade.php
+<x-t.alert type="error" :message="$message" class="mb-4" data-id="7" user-id="5" />
+<x-t.alert>Slot {{ $name }}</x-t.alert>
+<x-t.card class="shadow">
+    <x-slot:title class="text-lg">Settings</x-slot>
+    Body {{ $name }}
+    <x-slot name="footer">Foot</x-slot>
+</x-t.card>
+<x-t.card>
+    <x-slot:title>Only title</x-slot>
+</x-t.card>
+<x-t.menu color="purple"><x-t.item>Home</x-t.item></x-t.menu>
+<x-t.menu><x-t.item>Away</x-t.item></x-t.menu>
+<x-dynamic-component :component="$which" label="dyn" />
+<x-t.bag a="1" b="2" c="3" wire:model="x" disabled :enabled="false" ::class="{ open }" />
+=== data/components.json
+{"message": "Failed <hard>", "name": "Ada", "which": "t.dyn"}
+=== views/cases/attr-escaping.blade.php
+<x-t.dyn title="Tom &amp; Jerry" data-a="x > y" data-b="{{ $v }} &amp; more" :data-c="$v" class="  padded  " />
+<span title="Tom &amp; Jerry" data-b="{{ $v }} &amp; more"></span>
+=== data/attr-escaping.json
+{"v": "A&B <i>"}
+=== views/components/t/echo.blade.php
+@props(['title' => null, 'sub' => null, 'bound' => null])
+<b>{{ $title }}</b><i>{{ $sub }}</i><s>{{ $bound }}</s><u {{ $attributes }}></u><q>{{ $attributes->get('data-z') }}</q>
+=== views/cases/prop-escaping.blade.php
+<x-t.echo title="Tom &amp; Jerry" sub="{{ $v }} x" :bound="$v" data-z="{{ $v }}" />
+=== data/prop-escaping.json
+{"v": "A&B <i>"}

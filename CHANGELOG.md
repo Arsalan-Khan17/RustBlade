@@ -6,6 +6,19 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Added
 
+- `@extends('layout', { … })`: Blade's data argument for the layout.
+- `rustblade migrate` converts `isset(…)` and `empty(…)` inside expressions, chained attribute-bag methods (`$attributes->class([…])->merge([…])`) and `@extends` with data.
+- `tests/laravel-conformance`: renders the same views with Laravel 13 and RustBlade and compares the HTML.
+- A tested example for each feature in `README.md`.
+
+### Fixed
+
+Found by running RustBlade on laravel.io's views and comparing the output with Laravel:
+
+- A component attribute's literal text was escaped when the bag printed, so `title="Tom &amp; Jerry"` showed `&amp;`, and a trusted-HTML echo in an attribute was escaped. Literal text is now markup, as in Blade, and printed values are trimmed, as in Blade.
+- `rustblade migrate` rejected trailing commas in PHP arrays and argument lists, such as `@props(['article', ])`.
+- `rustblade check` warned about `{{ a }}={{ b }}` in text as if it were an unquoted attribute, and now says when a parse error is on a line `migrate` marked as TODO.
+
 - Milestone 8, quality:
   - Criterion benchmarks against MiniJinja 2.24.0 and rustlavel-view 0.9.1, with tests proving the engines render equivalent pages (`benchmarks/`);
   - six cargo-fuzz targets (`fuzz/`);
