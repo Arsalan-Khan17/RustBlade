@@ -141,9 +141,6 @@ jobs:
       # Compares each publishable crate with its latest version on crates.io. Template-language
       # changes are invisible to it; docs/API.md says how those are tracked.
       - uses: obi1kenobi/cargo-semver-checks-action@v2
-        with:
-          # Not on crates.io yet, so there is no baseline; remove after its first release.
-          exclude: rustblade-macros
 
   public-api:
     name: Public API listings are current (docs/api)

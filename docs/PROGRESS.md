@@ -1,5 +1,29 @@
 # RustBlade Progress Log
 
+## Release 0.3.0
+
+**Date:** 2026-12-04
+**Status:** Published. All seven crates are on crates.io at 0.3.0, including the new `rustblade-macros`. The tag `v0.3.0` points at the release commit `4712158`, and the `Release` workflow created the GitHub release.
+
+**In the release:**
+- compiled templates (R-8, `view!` and `#[derive(Template)]`);
+- every README updated for 0.3, with compiled-template examples for the Axum, Actix Web and Laravel Rust adapters, compiled as doctests;
+- the roadmap rewritten from where 0.3.0 stands. The plan is renumbered (0.4 migration gaps, 0.5 performance, 0.6 tooling, 0.7 security review and release candidate), and there's a new decision for the owner, R-9: migrate to compiled templates.
+
+**Checks:**
+- CI on the release commit: 16 of 16 jobs passed.
+- The same TLS `unexpected eof` dropped four uploads (`rustblade-core` once, `rustblade-actix` twice, `rustblade-laravel` once), and each succeeded on a retry. `RELEASING.md`'s retry loop handled it.
+- crates.io serves each crate's own README at 0.3.0.
+- **From outside the repository,** a new project with `rustblade = { version = "=0.3.0", features = ["derive"] }` rendered a file-based `view!`:
+  - a layout, and a `@push` from the child into a `<head>` stack;
+  - a component with a merged class and a slot;
+  - an iterator chain with a closure inside `{{ }}`.
+
+  The output was as expected.
+- **After the release,** the CI semver check no longer excludes `rustblade-macros`, which now has a published baseline.
+
+---
+
 ## R-8 phase 2: `view!`, components, stacks, `@switch`, fragments
 
 **Date:** 2026-12-04
