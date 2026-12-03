@@ -4,6 +4,19 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed (breaking)
+
+Functions on values are now Rust's (decision D-10):
+
+- Strings, numbers, lists and maps have Rust std methods: `name.to_uppercase()`, `items.len()`, `title.trim()`, `price.round()`, `tags.join(', ')` and more (`docs/SYNTAX.md` §3.8). Each calls the std method it is named after.
+- The helper `format(spec, args…)` is Rust's `format!` at render time, checked against the macro for every supported form.
+- Removed:
+  - the helpers `upper`, `lower`, `length` and `number_format` (0.1);
+  - the `.length` pseudo-property.
+
+  Each now fails with an error naming its replacement.
+- `rustblade migrate` converts PHP functions to their Rust form, such as `strtoupper` → `to_ascii_uppercase()` and `count` → `len()`. It warns where Rust differs, as with `number_format(x, 2, '.', '')` → `format('{:.2}', x)`, which rounds halves to even. It marks `number_format` with thousands separators for manual work.
+
 ## [0.1.0] - 2026-12-03
 
 The first release.

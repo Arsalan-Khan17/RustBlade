@@ -54,6 +54,13 @@ Performance is **not** a 1.0 criterion. It is a goal with measured targets (0.4)
 
 The goal is for later releases to add features without breaking anything.
 
+**Already done for 0.2: decision D-10** (owner, 2026-12-03). Functions on values are Rust's:
+- Rust std methods on strings, numbers, lists and maps;
+- `format` as Rust's `format!`;
+- `rustblade migrate` converts PHP functions to their Rust form, warns where Rust differs, and marks a TODO where Rust std has none.
+
+It is a breaking change from 0.1, which is why it belongs in 0.2 rather than in a 0.1.x patch.
+
 - **Public API review.**
   - List every public item of `rustblade` and the adapters in `docs/API.md`.
   - Make variant fields that may grow `#[non_exhaustive]`, or switch those variants to structs with constructors.

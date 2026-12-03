@@ -761,7 +761,9 @@ impl Parser {
                             format!("`{expr}` can't be called"),
                             self.here(),
                         )
-                        .with_help("only helpers, such as `upper(name)`, can be called"));
+                        .with_help(
+                            "only helpers, such as `format('{:.2}', price)`, can be called",
+                        ));
                     };
                     self.pos += 1;
                     self.enter()?;

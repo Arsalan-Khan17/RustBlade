@@ -144,7 +144,7 @@ fn include_names_and_data_are_checked() {
 fn recursive_includes_render_trees_and_stop_at_the_depth_limit() {
     let templates = [(
         "tree",
-        "<li>{{ node.name }}@if(node.children.length > 0)<ul>@foreach(node.children as child)@include('tree', { node: child })@endforeach</ul>@endif</li>",
+        "<li>{{ node.name }}@if(!node.children.is_empty())<ul>@foreach(node.children as child)@include('tree', { node: child })@endforeach</ul>@endif</li>",
     )];
     let leaf = |name: &str| context! { name => name, children => Vec::<Context>::new() };
     let node = context! { name => "root", children => vec![leaf("a"), context! { name => "b", children => vec![leaf("c")] }] };

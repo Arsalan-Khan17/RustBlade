@@ -1,6 +1,6 @@
 {{-- User listing: the Milestone 2 acceptance fixture. --}}
 <section class="users">
-    <h1>{{ title }} ({{ users.length }})</h1>
+    <h1>{{ title }} ({{ users.len() }})</h1>
 
     @forelse(users as user)
     <article @class({ 'user': true, 'user--admin': user.role == 'admin', 'user--inactive': !user.active })>
@@ -47,4 +47,4 @@
     <p>No users found.</p>
     @endforelse
 </section>
-<script>window.userCount = @json(users.length);</script>
+<script>window.userCount = @json(users.len());</script>

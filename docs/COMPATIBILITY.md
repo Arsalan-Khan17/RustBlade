@@ -63,7 +63,10 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 | `$user?->name` | `user?.name` |
 | `$a and $b`, `not $a` | `a && b`, `!a` |
 | `'a' . $b` | not in v0.1 (D-2); use markup interpolation |
-| `count($items)` | `items.length` or `length(items)` |
+| `count($items)`, `strlen($s)` | `items.len()`, `s.len()` (D-10) |
+| `strtoupper`, `mb_strtoupper`, `trim`, `str_contains`, `implode`, `round` … | `s.to_ascii_uppercase()`, `s.to_uppercase()`, `s.trim()`, `s.contains(x)`, `list.join(sep)`, `x.round()` … (Rust std methods, D-10) |
+| `number_format($x, 2, '.', '')` | `format('{:.2}', x)`: Rust's rounding, halves to even (D-10) |
+| `number_format($x, 2)` with thousands separators | no Rust std equivalent: format in Rust |
 | `$attributes->merge([...])`, `$slot->isEmpty()` | `attributes.merge({...})`, `slot.isEmpty()` |
 | `$obj->method()` on application data | not supported; compute in Rust |
 | `"0"` is falsy | `"0"` is truthy (D-5) |
@@ -82,12 +85,13 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 7. `{{ true }}` prints `true` (D-4).
 8. `@json` doesn't escape `/`; `@js` of a string uses the `` JSON.parse(`…`) `` form. Both give the same JavaScript value as Laravel's output.
 9. An echo inside a quoted component attribute (`title="{{ name }}"`) is escaped once. When such a prop is printed with `{{ title }}`, Blade escapes it a second time, so the page shows `&amp;`; RustBlade doesn't copy that.
+10. Functions on values are Rust's (D-10). Where a migrated PHP function behaves differently from its Rust equivalent, the difference is Rust's, and `rustblade migrate` warns at the construct. The largest: `format('{:.2}', x)` rounds the exact binary value with halves to even, so `1.005`, `2.675` and `2.5` (`{:.0}`) print `1.00`, `2.67` and `2`, where PHP's `number_format` prints `1.01`, `2.68` and `3`.
 
 ## 4a. Checked against Laravel
 
-`tests/laravel-conformance/run.sh` renders the same views with Laravel (`laravel/framework` 13.45.0, PHP 8.5) and with RustBlade, after converting them with `rustblade migrate`, and compares the HTML. The views are 17 components from [laravel.io](https://github.com/laravelio/laravel.io) at a fixed commit and pages covering the constructs above. It fails if a difference appears that isn't one of 7–9.
+`tests/laravel-conformance/run.sh` renders the same views with Laravel (`laravel/framework` 13.45.0, PHP 8.5) and with RustBlade, after converting them with `rustblade migrate`, and compares the HTML. The views are 17 components from [laravel.io](https://github.com/laravelio/laravel.io) at a fixed commit and pages covering the constructs above. It fails if a difference appears that isn't one of 7–10.
 
-Latest run (2026-12-03): 15 pages; 4 byte-identical, 5 equal apart from whitespace (D-8), 3 equal as parsed HTML (the same attribute values, with entities spelled differently), and 3 with the documented differences 7–9. The run isn't in CI: it needs PHP, Composer and network access.
+Latest run (2026-12-03): 17 pages; 5 byte-identical (including the `strings` page, where PHP's string functions became Rust methods), 5 equal apart from whitespace (D-8), 3 equal as parsed HTML (the same attribute values, with entities spelled differently), and 4 with the documented differences 7–10. The run isn't in CI: it needs PHP, Composer and network access.
 
 ## 5. Framework compatibility
 

@@ -35,49 +35,16 @@ fn arity(name: &str, args: &[Value], expected: usize) -> Result<(), String> {
     }
 }
 
-fn string<'v>(name: &str, value: &'v Value) -> Result<&'v str, String> {
-    match value {
-        Value::Str(text) => Ok(text),
-        Value::Html(html) => Ok(html.as_str()),
-        other => Err(format!(
-            "`{name}` expects a string, not {}",
-            other.type_name()
-        )),
-    }
-}
-
 impl Default for Helpers {
-    /// The built-in helpers: `json`, `length`, `lower`, `number_format` and `upper`.
+    /// The built-in helpers: `format` (Rust's `format!` at render time) and `json`. String,
+    /// number and list operations are Rust std methods on the values themselves (D-10).
     fn default() -> Self {
         let mut helpers = Self(HashMap::new());
         helpers.insert("json", |args: &[Value]| {
             arity("json", args, 1)?;
             Ok(Value::from(to_json(&args[0], false)))
         });
-        helpers.insert("length", |args: &[Value]| {
-            arity("length", args, 1)?;
-            let len = match &args[0] {
-                Value::Str(text) => text.chars().count(),
-                Value::List(items) => items.len(),
-                Value::Map(map) => map.len(),
-                other => {
-                    return Err(format!(
-                        "`length` expects a string, list or map, not {}",
-                        other.type_name()
-                    ));
-                }
-            };
-            Ok(Value::Int(i64::try_from(len).unwrap_or(i64::MAX)))
-        });
-        helpers.insert("number_format", crate::number_format::helper);
-        helpers.insert("lower", |args: &[Value]| {
-            arity("lower", args, 1)?;
-            Ok(Value::from(string("lower", &args[0])?.to_lowercase()))
-        });
-        helpers.insert("upper", |args: &[Value]| {
-            arity("upper", args, 1)?;
-            Ok(Value::from(string("upper", &args[0])?.to_uppercase()))
-        });
+        helpers.insert("format", crate::format::helper);
         helpers
     }
 }

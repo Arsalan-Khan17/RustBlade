@@ -47,7 +47,12 @@ Every converted expression is re-parsed with RustBlade's own expression parser b
 | integers, decimals, negative literals, `true`/`false`/`null` in any case | the same, lowercase |
 | `['a', 'b']`, with or without a trailing comma | `['a', 'b']` |
 | `['key' => $value]` | `{ 'key': value }` |
-| `count($x)`, `strtoupper`, `strtolower`, `json_encode`, `number_format` | `length(x)`, `upper`, `lower`, `json`, `number_format` |
+| `count($x)`, `strlen($s)` | `x.len()`, `s.len()` (both count bytes for a string, as PHP's `strlen` does) |
+| `strtoupper`, `strtolower` | `to_ascii_uppercase()`, `to_ascii_lowercase()` (since PHP 8.2 they change only ASCII letters, as these do) |
+| `mb_strtoupper`, `mb_strtolower` | `to_uppercase()`, `to_lowercase()` |
+| `str_contains`, `str_starts_with`, `str_ends_with`, `str_replace('literal', $r, $s)` | `contains`, `starts_with`, `ends_with`, `s.replace('literal', r)` |
+| `abs($x)` | `x.abs()` |
+| `json_encode` | `json` |
 | `asset()`, `config()` | the same helpers (`rustblade-laravel` registers them; `config` reads `app.name`, `app.url`, `app.env` and `app.debug`, or returns the default) |
 | `url()`, `old()`, `csrf_token()`, `csrf_field()`, `session()`, `vite()`, `csp_nonce()` | the same helpers (the host registers them; Laravel Rust's adapter does) |
 | `$attributes->merge([…])`, `->class([…])`, `->only(…)`, `$slot->isEmpty()` … | the same methods on `attributes` and `slot`, including chains such as `$attributes->class([…])->merge([…])` |
@@ -63,6 +68,20 @@ Every converted expression is re-parsed with RustBlade's own expression parser b
 | directives listed as Supported in `docs/COMPATIBILITY.md` | the same, arguments translated, names in RustBlade's spelling (`@endPushOnce`); Blade's case-insensitive names are normalised |
 
 Text, comments, `@verbatim` blocks, `@@` and `@{{ }}` escapes, e-mail addresses, CSS at-rules and Alpine attributes (`@click`) are copied unchanged. The Blade reader follows Laravel's own rules for what is a directive: a directive glued to a word, as in `me@example.com`, is text.
+
+### Converted with a warning (D-10)
+
+These PHP functions become their Rust std equivalent, which behaves differently on some inputs. The report shows a warning at each one.
+
+| PHP | Rust | Where they differ |
+|---|---|---|
+| `number_format($x, 2, '.', '')` | `format('{:.2}', x)` | Rust rounds the exact binary value with halves to even: `2.675` → `2.67` (PHP `2.68`), `2.5` with `{:.0}` → `2` (PHP `3`). Checked against PHP in `tests/laravel-conformance` (`rounding`). |
+| `trim`, `ltrim`, `rtrim` (one argument) | `trim()`, `trim_start()`, `trim_end()` | Rust removes all Unicode white space, including non-breaking spaces, but not NUL. |
+| `round($x)`, `floor`, `ceil` | `x.round()`, … | Rust has these on f64 only: an integer value is an error. |
+| `max($a, $b)`, `min` | `a.max(b)`, … | Rust compares two values of the same type. |
+| `implode($sep, $list)` | `list.join(sep)` | Rust's `join` needs a list of strings. |
+
+`number_format` with thousands separators (the default, `number_format($x, 2)`), `round` to a number of places, `trim` with a character list and `str_replace` with arrays have no Rust std equivalent: they are marked for manual work.
 
 ## What needs manual work, and why
 

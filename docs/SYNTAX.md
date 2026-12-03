@@ -143,7 +143,7 @@ Rust data enters through `serde::Serialize` (§6). `u64` values above `i64::MAX`
 - `a.b` reads key `b` of map `a`.
 - `a[expr]` reads a map by string key or a list by integer index. A negative index counts from the end (`items[-1]`).
 - `a?.b` is optional access: if `a` is null, or `b` is missing, the result is null.
-- Property access on a list is an error. The exception is the read-only pseudo-property `length` on lists, maps and strings.
+- Property access on a list is an error. Sizes come from Rust's `len()` method (§3.8); RustBlade 0.1's `.length` pseudo-property was replaced by it.
 
 ### 3.6 Missing values and null **[D-3]**
 
@@ -176,13 +176,35 @@ Errors name the template, line and column, and the full path that failed, e.g. `
 ### 3.8 Helper functions and built-in methods
 
 - `name(args)` calls a **registered helper**. Helpers live in their own namespace: a data variable named `url` never shadows the `url(..)` helper, and data values can never be called. Calling an unregistered name is an error that lists the registered helpers.
-- Helpers are registered from Rust (`engine.helper("upper", |s: &str| s.to_uppercase())`). They receive values, not engine internals.
+- Helpers are registered from Rust (`Builder::helper("money", |args: &[Value]| …)`). They receive values, not engine internals.
 - **Methods follow Blade [D-6].** The attribute bag and slots expose Blade's own methods, with Blade's names (camelCase), taken from `Illuminate\View\ComponentAttributeBag`, `ComponentSlot` and the `InteractsWithData` trait:
   - attribute bag: `merge(map)`, `class(list|map)`, `style(list|map)`, `only(name|list)`, `except(name|list)`, `get(name, default?)`, `has(name|list)`, `hasAny(name|list)`, `missing(name)`, `whereStartsWith(prefix|list)`, `whereDoesntStartWith(prefix|list)`, `thatStartWith(prefix|list)` (alias), `first(default?)`, `onlyProps(list)`, `exceptProps(list)`, `isEmpty()`, `isNotEmpty()`, `all()`, `toHtml()`; and calling the bag directly, `attributes({ ... })`, is `merge`;
   - slot: `isEmpty()`, `isNotEmpty()`, `hasActualContent()`, `toHtml()`, and the property `attributes`.
 
-  Not available, because they need PHP closures, mutate state, or rely on PHP's appendable-value objects: `filter(callback)`, `hasActualContent(callable)`, `setAttributes`, `withAttributes`, `prepends`, array-style writes. Blade allows arbitrary PHP method calls on application objects. RustBlade cannot, because the spec forbids executing application methods. `.method()` on application data is therefore a render error that names the value, and there is no reflection.
-- Core helpers that ship with the engine (M2): `json(v)` (returns string), `length(v)`, `lower(s)`, `upper(s)`, and `number_format(number, decimals = 0, decimal_separator = '.', thousands_separator = ',')`. `number_format` is ported from PHP 8.5 and gives PHP's digits, including its rounding (`number_format(1.005, 2)` is `1.01`); `tests/number_format.rs` checks 4,440 cases against PHP's output. It accepts integers, floats and numeric strings such as `"12.50"`; `null` is an error (PHP prints `0` with a deprecation notice), and so are more than 1,000 decimals. Framework helpers (`url`, `route`, `old`, `csrf_token`, `vite`, …) are registered by the adapter (§5.10).
+  Not available, because they need PHP closures, mutate state, or rely on PHP's appendable-value objects: `filter(callback)`, `hasActualContent(callable)`, `setAttributes`, `withAttributes`, `prepends`, array-style writes. Blade allows arbitrary PHP method calls on application objects. RustBlade cannot, because the spec forbids executing application methods, and there is no reflection.
+- **Other values have Rust's standard methods [D-10].** Strings, numbers, lists and maps have a fixed set of Rust std methods, with Rust's names and Rust's behaviour, because each one calls the std method it is named after:
+
+  | Value | Rust type | Methods |
+  |---|---|---|
+  | string | `str` | `len()` (bytes), `is_empty()`, `to_uppercase()`, `to_lowercase()`, `to_ascii_uppercase()`, `to_ascii_lowercase()`, `trim()`, `trim_start()`, `trim_end()`, `contains(s)`, `starts_with(s)`, `ends_with(s)`, `replace(from, to)`, `to_string()` |
+  | integer | `i64` | `abs()`, `pow(n)`, `min(n)`, `max(n)`, `signum()`, `to_string()` |
+  | float | `f64` | `abs()`, `round()`, `floor()`, `ceil()`, `trunc()`, `fract()`, `min(x)`, `max(x)`, `signum()`, `to_string()` |
+  | list | `Vec` | `len()`, `is_empty()`, `first()`, `last()`, `get(i)`, `contains(x)`, `join(sep)` (a list of strings) |
+  | map | map | `len()`, `is_empty()`, `contains_key(k)`, `get(k)` |
+
+  - An `Option` result (`first()`, `get(..)`) is null when Rust would give `None`, so `items.first() ?? 'none'` works.
+  - What Rust wouldn't compile is a render error: `round()` on an integer, `min` between an i64 and an f64, `join` on a list of numbers.
+  - Overflow is an error, not a panic or wrap (`i64::MIN.abs()`).
+  - Methods take no closures, so there is no `map`/`filter`; compute those in Rust.
+  - An unknown method is an error that lists the type's methods.
+- Core helpers that ship with the engine: `json(v)` (returns a string) and `format(spec, args…)`.
+  - **`format` is Rust's `format!` at render time [D-10]**, for example `format('{:.2}', price)` or `format('{:>8} {}', qty, unit)`.
+  - It supports positional `{}` and `{0}`, fill and alignment, `+`, `#`, `0`, width, precision, and the types `x X o b e E`.
+  - The value is formatted by std with the same flags, so the output is what `format!` prints: `tests/format.rs` checks every form against the macro.
+  - Not supported: named or inline arguments, `width$` and `.*`, and `{:?}`. Width and precision are limited to 1,000.
+  - Like `format!`, an unused argument is an error. Null is an error too: Rust has no null, so give a default with `??`.
+- RustBlade 0.1's helpers `upper`, `lower`, `length` and `number_format` became `to_uppercase()`, `to_lowercase()`, `len()` and `format` in 0.2. Calling an old name is an error that names its replacement.
+- Framework helpers (`url`, `asset`, `config`, `old`, `csrf_token`, `vite`, …) are registered by the adapter (§5.10).
 
 ---
 
@@ -553,3 +575,4 @@ Every parse and render error carries the template name, file path (or embedded p
 | D-7 | `@switch` fall-through | **None**; adjacent empty cases share a body |
 | D-8 | Whitespace | Remove lines that hold only structural directives |
 | D-9 | Prop naming | **As in Blade**: kebab-case attributes → camelCase props (`user-id` → `userId`) |
+| D-10 | Functions on values (2026-12-03) | **Rust's**: Rust std methods on strings, numbers, lists and maps, and `format` as Rust's `format!`; no PHP-named helpers in the engine. Migration converts PHP functions to the Rust form, warning where Rust's behaviour differs and marking a TODO where Rust std has no equivalent |

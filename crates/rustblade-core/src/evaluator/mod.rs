@@ -105,10 +105,6 @@ fn article(type_name: &str) -> String {
     }
 }
 
-fn length(len: usize) -> Value {
-    Value::Int(i64::try_from(len).unwrap_or(i64::MAX))
-}
-
 struct Evaluator<'a> {
     env: Env<'a>,
 }
@@ -178,7 +174,17 @@ impl Evaluator<'_> {
                     None => {
                         let mut names = self.env.functions.names();
                         names.sort();
-                        let help = if names.is_empty() {
+                        // Helpers that RustBlade 0.1 had and Rust std methods replaced (D-10).
+                        let replaced = match name.as_str() {
+                            "upper" => Some("`value.to_uppercase()`"),
+                            "lower" => Some("`value.to_lowercase()`"),
+                            "length" => Some("`value.len()` (bytes for a str)"),
+                            "number_format" => Some("`format(\"{:.2}\", value)`"),
+                            _ => None,
+                        };
+                        let help = if let Some(method) = replaced {
+                            format!("`{name}` was replaced by the Rust form {method} in RustBlade 0.2")
+                        } else if names.is_empty() {
                             "no helpers are registered".to_owned()
                         } else {
                             format!("the registered helpers are {}", names.join(", "))
@@ -195,23 +201,39 @@ impl Evaluator<'_> {
                 span,
             } => {
                 let receiver = self.eval(object, lenient)?;
-                if !matches!(receiver, Value::Attributes(_) | Value::Slot(_)) {
-                    return Err(Diagnostic::render(
-                        format!("`{object}` has no method `{name}`"),
-                        *span,
-                    )
-                    .with_help(
-                        "only RustBlade's own values, such as component attributes and slots, have methods; compute the value in Rust and pass it in the context",
-                    ));
-                }
                 let args = args
                     .iter()
                     .map(|arg| self.eval(arg, lenient))
                     .collect::<Result<Vec<_>, _>>()?;
                 let result = match &receiver {
+                    // Blade's own methods, with Blade's names (D-6).
                     Value::Attributes(bag) => bag.call(name, &args),
                     Value::Slot(slot) => slot.call(name, &args),
-                    _ => unreachable!("checked above"),
+                    // Rust std methods on plain values (D-10).
+                    other => match crate::std_methods::call(other, name, &args) {
+                        Some(result) => result,
+                        None => {
+                            let methods = crate::std_methods::names(other);
+                            let help = if methods.is_empty() {
+                                "values of this type have no methods; compute the value in Rust and pass it in the context".to_owned()
+                            } else {
+                                format!(
+                                    "its Rust std methods here are {}; anything else is computed in Rust and passed in the context",
+                                    methods.join(", ")
+                                )
+                            };
+                            let kind = match crate::std_methods::rust_type(other) {
+                                "null" => "null".to_owned(),
+                                kind @ ("i64" | "f64") => format!("an {kind}"),
+                                kind => format!("a {kind}"),
+                            };
+                            return Err(Diagnostic::render(
+                                format!("`{object}` is {kind}, which has no method `{name}`"),
+                                *span,
+                            )
+                            .with_help(help));
+                        }
+                    },
                 };
                 result.map_err(|message| {
                     Diagnostic::render(format!("`{object}.{name}(…)` failed: {message}"), *span)
@@ -264,7 +286,6 @@ impl Evaluator<'_> {
         match value {
             Value::Map(map) => match map.get(key) {
                 Some(found) => Ok(found.clone()),
-                None if key == "length" => Ok(length(map.len())),
                 None => Self::missing(
                     lenient,
                     Diagnostic::render(format!("`{object}` has no key `{key}`"), span)
@@ -282,8 +303,14 @@ impl Evaluator<'_> {
             Value::Slot(slot) if key == "attributes" => {
                 Ok(Value::Attributes(Arc::new(slot.attributes().clone())))
             }
-            Value::List(list) if key == "length" => Ok(length(list.len())),
-            Value::Str(text) if key == "length" => Ok(length(text.chars().count())),
+            // RustBlade 0.1's `.length` pseudo-property became Rust's `.len()` (D-10).
+            Value::List(_) | Value::Str(_) if key == "length" => Err(Diagnostic::render(
+                format!("`{object}` has no `length`"),
+                span,
+            )
+            .with_help(format!(
+                "use Rust's `{object}.len()` (for a str, that counts bytes, as Rust does)"
+            ))),
             Value::Null => Self::missing(
                 lenient,
                 Diagnostic::render(
@@ -508,10 +535,24 @@ mod tests {
     }
 
     #[test]
-    fn length_is_a_pseudo_property() {
-        assert_eq!(eval("users.length").unwrap(), Value::Int(2));
-        assert_eq!(eval("user.length").unwrap(), Value::Int(4));
-        assert_eq!(eval("title.length").unwrap(), Value::Int(5));
+    fn len_is_rusts_and_length_points_to_it() {
+        assert_eq!(eval("users.len()").unwrap(), Value::Int(2));
+        assert_eq!(eval("user.len()").unwrap(), Value::Int(4));
+        // `str::len` counts bytes, as in Rust.
+        let Value::Str(title) = eval("title").unwrap() else {
+            panic!("title is a str")
+        };
+        assert_eq!(
+            eval("title.len()").unwrap(),
+            Value::Int(i64::try_from(title.len()).unwrap())
+        );
+        assert!(
+            eval("users.length")
+                .unwrap_err()
+                .help
+                .unwrap()
+                .contains("users.len()")
+        );
     }
 
     #[test]
@@ -645,8 +686,8 @@ mod tests {
             message("upper(1)"),
             "`upper(…)` failed: expected one string"
         );
-        let error = eval("lower(user.name)").unwrap_err();
-        assert_eq!(error.message, "unknown helper `lower`");
+        let error = eval("shout(user.name)").unwrap_err();
+        assert_eq!(error.message, "unknown helper `shout`");
         assert_eq!(
             error.help.as_deref(),
             Some("the registered helpers are upper")
@@ -654,9 +695,13 @@ mod tests {
     }
 
     #[test]
-    fn application_data_has_no_methods() {
+    fn plain_values_have_only_rust_std_methods() {
         let error = eval("user.name.toUpperCase()").unwrap_err();
-        assert_eq!(error.message, "`user.name` has no method `toUpperCase`");
+        assert_eq!(
+            error.message,
+            "`user.name` is a str, which has no method `toUpperCase`"
+        );
+        assert!(error.help.as_deref().unwrap().contains("to_uppercase"));
     }
 
     #[test]

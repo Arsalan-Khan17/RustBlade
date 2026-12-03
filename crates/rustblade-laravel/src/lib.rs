@@ -24,8 +24,8 @@
 //! `csrf_token()`, `csrf_field()`, `old(name, default)`, `session(key)`, `url(path)`,
 //! `asset(path)`, `vendor_asset(namespace, path)`, `vite_react_refresh()`, `csp_nonce()`,
 //! `head()`, `app_name()`, `app_url()` and `config(key, default)`, which reads `app.name`,
-//! `app.url`, `app.env` and `app.debug` only. RustBlade's own helpers, such as
-//! `number_format`, are available too.
+//! `app.url`, `app.env` and `app.debug` only. RustBlade's own `format` and `json`,
+//! and Rust std methods on values, are available too.
 
 mod engine;
 mod helpers;

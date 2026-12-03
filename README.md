@@ -52,7 +52,7 @@ One example for each feature. Each shows the template, the data, and the exact o
 | Feature | Example |
 |---|---|
 | Output | [Escaped output, raw output, comments](#escaped-output-raw-output-comments) |
-| Expressions | [`??`, `?.`, indexing, built-in helpers](#expressions) · [your own helpers](#your-own-helpers) |
+| Expressions | [`??`, `?.`, indexing, Rust methods, `format`](#expressions) · [your own helpers](#your-own-helpers) |
 | Control flow | [Conditionals and `@switch`](#conditionals-and-switch) · [Loops](#loops) |
 | Attributes | [`@class`, `@style`, `@checked`, `@disabled`](#conditional-attributes) · [`@method`](#forms) |
 | Data for JavaScript | [`@json`, `@js`](#json-and-js) · [`@@`, `@{{ }}`, `@verbatim`](#escaping-blade-syntax) |
@@ -87,20 +87,20 @@ Data: `title => "Tom & Jerry <3"`, `body => Html::trusted("<em>Trusted</em> mark
 ```blade
 <p>{{ user.nickname ?? 'Guest' }}</p>
 <p>{{ user.address?.city ?? 'No city' }}</p>
-<p>{{ upper(user.name) }} wrote {{ length(user.posts) }} posts; the latest is {{ user.posts[-1] }}.</p>
-<p>{{ user.posts.length > 2 && !user.banned }}</p>
+<p>{{ user.name.to_uppercase() }} wrote {{ user.posts.len() }} posts; the latest is {{ user.posts[-1] }}.</p>
+<p>{{ user.posts.len() > 2 && !user.banned }} {{ format('{:.2}', user.score) }} {{ user.score.round() }}</p>
 ```
 
-Data: `user => { name: "Ada", address: null, posts: ["One", "Two", "Three"], banned: false }` (no `nickname` key).
+Data: `user => { name: "Ada", address: null, posts: ["One", "Two", "Three"], banned: false, score: 4.567 }` (no `nickname` key).
 
 ```html
 <p>Guest</p>
 <p>No city</p>
 <p>ADA wrote 3 posts; the latest is Three.</p>
-<p>true</p>
+<p>true 4.57 5</p>
 ```
 
-A missing key is an error unless `??` or `?.` handles it. There is no arithmetic or string concatenation; compute such values in Rust.
+Values have Rust's standard methods, with Rust's names and behaviour: `to_uppercase()`, `len()`, `trim()`, `contains(..)`, `round()`, `join(..)` and more (`docs/SYNTAX.md` §3.8). `format(spec, …)` is Rust's `format!` at render time. A missing key is an error unless `??` or `?.` handles it. There is no arithmetic or string concatenation; compute such values in Rust.
 
 <!-- example: conditionals -->
 ### Conditionals and `@switch`
@@ -578,7 +578,7 @@ Data: `total => 123456`.
 <p>Total: $1234.56</p>
 ```
 
-Helpers are the only functions templates can call. The engine ships `upper`, `lower`, `length`, `json` and `number_format` (PHP's, checked against PHP 8.5: `{{ number_format(total, 2) }}` prints `1,234.50`). `rustblade-laravel` adds framework helpers such as `url(..)`, `asset(..)`, `config('app.name')` and `vite(..)`.
+Helpers are the functions templates can call. The engine ships `format` and `json`; `rustblade-laravel` adds framework helpers such as `url(..)`, `asset(..)`, `config('app.name')` and `vite(..)`. Everything else is a Rust std method on the value, or computed in Rust.
 
 <!-- example: migrate -->
 ### Migrating a Blade view
@@ -601,7 +601,7 @@ Helpers are the only functions templates can call. The engine ships `upper`, `lo
 ```blade
 <h1>{{ title ?? 'Home' }}</h1>
 @if(user.active && user.role == 'admin')
-    <p>{{ length(items) }} items for {{ user.name }}</p>
+    <p>{{ items.len() }} items for {{ user.name }}</p>
 @endif
 @foreach(items as item)
     <x-item :item="item" class="row" />

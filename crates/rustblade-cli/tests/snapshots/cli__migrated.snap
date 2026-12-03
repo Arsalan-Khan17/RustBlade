@@ -27,7 +27,7 @@ expression: migrated
         $total = $orders->sum('amount');
     @endphp
 
-    <h1>{{-- RUSTBLADE-TODO: the PHP function `__()` has no RustBlade helper; compute the value in Rust, or register a helper --}}{{ __('Welcome back') }}, {{-- RUSTBLADE-TODO: string concatenation (`.`) has no RustBlade equivalent (decision D-2) --}}{{ $user->first_name . ' ' . $user->last_name }}</h1>
+    <h1>{{-- RUSTBLADE-TODO: the PHP function `__()` has no Rust std equivalent or RustBlade helper; compute the value in Rust, or register a helper --}}{{ __('Welcome back') }}, {{-- RUSTBLADE-TODO: string concatenation (`.`) has no RustBlade equivalent (decision D-2) --}}{{ $user->first_name . ' ' . $user->last_name }}</h1>
     <p>Joined @datetime($user->created_at)</p>
 
     {!! user.bio_html !!}
@@ -70,9 +70,9 @@ expression: migrated
 </html>
 ==== partials/account.blade.rs ====
 {{-- RUSTBLADE-TODO: authorization directives aren't supported; compute a boolean in Rust and use `@if` --}}@auth
-    <p>Signed in as {{-- RUSTBLADE-TODO: the PHP function `auth()` has no RustBlade helper; compute the value in Rust, or register a helper --}}{{ auth()->user()->name }}</p>
+    <p>Signed in as {{-- RUSTBLADE-TODO: the PHP function `auth()` has no Rust std equivalent or RustBlade helper; compute the value in Rust, or register a helper --}}{{ auth()->user()->name }}</p>
 @else
-    <a href="{{-- RUSTBLADE-TODO: the PHP function `route()` has no RustBlade helper; compute the value in Rust, or register a helper --}}{{ route('login') }}">Sign in</a>
+    <a href="{{-- RUSTBLADE-TODO: the PHP function `route()` has no Rust std equivalent or RustBlade helper; compute the value in Rust, or register a helper --}}{{ route('login') }}">Sign in</a>
 {{-- RUSTBLADE-TODO: authorization directives aren't supported; compute a boolean in Rust and use `@if` --}}@endauth
 ==== partials/footer-links.blade.rs ====
 <nav class="links">
@@ -99,8 +99,8 @@ expression: migrated
                 {{ user['name'] }}
                 @if(user['role'] == 'admin')
                     <x-badge tone="warn">admin</x-badge>
-                @elseif(length(user['teams']) > 1)
-                    <x-badge>{{ length(user['teams']) }} teams</x-badge>
+                @elseif(user['teams'].len() > 1)
+                    <x-badge>{{ user['teams'].len() }} teams</x-badge>
                 @endif
                 @unless(user['verified'])
                     <em>unverified</em>

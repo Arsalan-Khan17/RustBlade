@@ -3,7 +3,7 @@
     @unless(compact ?? false)
     <p>{{ member.bio ?? 'No bio yet.' }}</p>
     @endunless
-    @if(member.replies.length > 0)
+    @if(!member.replies.is_empty())
     <ul class="thread">
         @foreach(member.replies as reply)
         @include('partials.reply')

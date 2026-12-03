@@ -143,18 +143,21 @@ fn framework_directives_without_their_helpers_say_what_is_missing() {
 #[test]
 fn request_helpers_override_engine_helpers_for_one_render() {
     let engine = RustBlade::builder()
-        .loader(MemoryLoader::new().with("page", "{{ upper('a') }}"))
+        .loader(MemoryLoader::new().with("page", "{{ json('a') }}"))
         .build();
-    assert_eq!(engine.render("page", &context! {}).unwrap(), "A");
+    assert_eq!(
+        engine.render("page", &context! {}).unwrap(),
+        "&quot;a&quot;"
+    );
     let html = engine
         .render_with(
-            RenderRequest::view("page").helper("upper", |_: &[Value]| Ok(Value::from("override"))),
+            RenderRequest::view("page").helper("json", |_: &[Value]| Ok(Value::from("override"))),
         )
         .unwrap();
     assert_eq!(html, "override");
     assert_eq!(
         engine.render("page", &context! {}).unwrap(),
-        "A",
+        "&quot;a&quot;",
         "only that render"
     );
 }

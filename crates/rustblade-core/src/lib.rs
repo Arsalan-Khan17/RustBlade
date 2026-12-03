@@ -17,6 +17,7 @@ pub mod lexer;
 pub mod parser;
 #[cfg(feature = "serde")]
 mod serde_impls;
+mod std_methods;
 mod value;
 
 pub use diagnostics::{Diagnostic, DiagnosticKind, Location, Span};

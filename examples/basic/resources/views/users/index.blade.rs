@@ -3,7 +3,7 @@
 @section('title', 'Members')
 
 @section('content')
-<h1>Members ({{ members.length }})</h1>
+<h1>Members ({{ members.len() }})</h1>
 @forelse(members as member)
 @include('partials.user-card', { compact: true })
 @empty

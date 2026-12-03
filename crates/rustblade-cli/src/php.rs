@@ -151,12 +151,10 @@ fn quote(value: &str) -> String {
     out
 }
 
-/// PHP functions with a RustBlade helper of the same meaning.
+/// Helpers with the same name and meaning: RustBlade's `json` and the framework helpers the
+/// Laravel Rust adapter registers.
 fn helper(name: &str) -> Option<&'static str> {
     Some(match name.to_ascii_lowercase().as_str() {
-        "count" => "length",
-        "strtoupper" | "mb_strtoupper" => "upper",
-        "strtolower" | "mb_strtolower" => "lower",
         "json_encode" => "json",
         "url" => "url",
         "old" => "old",
@@ -165,9 +163,148 @@ fn helper(name: &str) -> Option<&'static str> {
         "session" => "session",
         "vite" => "vite",
         "csp_nonce" => "csp_nonce",
-        "number_format" => "number_format",
         "asset" => "asset",
         "config" => "config",
+        _ => return None,
+    })
+}
+
+thread_local! {
+    /// Warnings from the last translation: it converted, but Rust's method differs from PHP's
+    /// function on some inputs. `migrate` reports them at the construct.
+    static WARNINGS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn warn(message: impl Into<String>) {
+    WARNINGS.with(|warnings| warnings.borrow_mut().push(message.into()));
+}
+
+/// Takes the warnings recorded since the last call.
+pub(crate) fn take_warnings() -> Vec<String> {
+    WARNINGS.with(|warnings| std::mem::take(&mut *warnings.borrow_mut()))
+}
+
+/// `expr` as a method receiver: parenthesised unless it is a plain path such as `user.name`.
+fn receiver(expr: &str) -> String {
+    let plain = !expr.is_empty()
+        && !expr.starts_with('-')
+        && expr.chars().all(|c| {
+            c.is_alphanumeric() || matches!(c, '_' | '.' | '[' | ']' | '\'' | '?' | '(' | ')')
+        });
+    if plain {
+        expr.to_owned()
+    } else {
+        format!("({expr})")
+    }
+}
+
+/// A PHP string literal's translation, `'text'`, as its text.
+fn literal_text(expr: &str) -> Option<&str> {
+    expr.strip_prefix('\'')
+        .and_then(|rest| rest.strip_suffix('\''))
+        .filter(|text| !text.contains(['\\', '\'']))
+}
+
+/// PHP functions with a Rust std method or `format!` of the same meaning (decision D-10).
+/// `None`: no Rust equivalent.
+fn rust_equivalent(name: &str, args: &[String]) -> Option<Result<String, Refusal>> {
+    let lower = name.to_ascii_lowercase();
+    let one = |method: &str| -> Result<String, Refusal> {
+        match args {
+            [arg] => Ok(format!("{}.{method}()", receiver(arg))),
+            _ => Err(format!(
+                "`{name}()` with {} arguments has no Rust std equivalent",
+                args.len()
+            )),
+        }
+    };
+    let two = |method: &str| -> Result<String, Refusal> {
+        match args {
+            [subject, argument] => Ok(format!("{}.{method}({argument})", receiver(subject))),
+            _ => Err(format!(
+                "`{name}()` takes 2 arguments here, not {}",
+                args.len()
+            )),
+        }
+    };
+    const NOT_FOR_INTEGERS: &str = "Rust's `round`, `floor` and `ceil` are f64 methods: if the value is an integer, the template fails with an error";
+    Some(match lower.as_str() {
+        // Exact equivalents.
+        "count" | "strlen" => one("len"),
+        "strtoupper" => one("to_ascii_uppercase"),
+        "strtolower" => one("to_ascii_lowercase"),
+        "mb_strtoupper" => one("to_uppercase"),
+        "mb_strtolower" => one("to_lowercase"),
+        "str_contains" => two("contains"),
+        "str_starts_with" => two("starts_with"),
+        "str_ends_with" => two("ends_with"),
+        "str_replace" => match args {
+            [search, replace, subject] if literal_text(search).is_some_and(|t| !t.is_empty()) => {
+                Ok(format!("{}.replace({search}, {replace})", receiver(subject)))
+            }
+            [_, _, _] => Err(
+                "`str_replace()` with arrays or a computed search string has no exact Rust equivalent (Rust's `replace` treats an empty search differently); replace in Rust".to_owned(),
+            ),
+            _ => Err(format!("`str_replace()` with {} arguments has no Rust equivalent", args.len())),
+        },
+        // Equivalent on most inputs: converted, with a warning.
+        "trim" | "ltrim" | "rtrim" => {
+            let method = match lower.as_str() {
+                "trim" => "trim",
+                "ltrim" => "trim_start",
+                _ => "trim_end",
+            };
+            if args.len() == 2 {
+                return Some(Err(format!(
+                    "`{name}()` with a character list has no Rust std equivalent; trim in Rust"
+                )));
+            }
+            let result = one(method);
+            if result.is_ok() {
+                warn(format!("PHP's `{name}` removes spaces, tabs, line breaks, NUL and vertical tabs; Rust's `{method}` removes all Unicode white space (also non-breaking spaces) but not NUL"));
+            }
+            result
+        }
+        "implode" | "join" => match args {
+            [separator, list] => {
+                warn("Rust's `join` needs a list of str; PHP also joined numbers");
+                Ok(format!("{}.join({separator})", receiver(list)))
+            }
+            [list] => {
+                warn("Rust's `join` needs a list of str; PHP also joined numbers");
+                Ok(format!("{}.join('')", receiver(list)))
+            }
+            _ => Err(format!("`{name}()` with {} arguments has no Rust equivalent", args.len())),
+        },
+        "abs" => one("abs"),
+        "round" | "floor" | "ceil" => {
+            if lower == "round" && args.len() == 2 {
+                return Some(Err("`round()` to a number of places has no Rust std method; print it with `format(\"{:.2}\", x)`, or round in Rust".to_owned()));
+            }
+            let result = one(&lower);
+            if result.is_ok() {
+                warn(NOT_FOR_INTEGERS);
+            }
+            result
+        }
+        "max" | "min" => {
+            let result = two(&lower);
+            if result.is_ok() {
+                warn(format!("Rust's `{lower}` compares two values of the same type (two i64 or two f64); PHP also compared mixed types"));
+            }
+            result
+        }
+        "number_format" => match args {
+            [number, decimals, point, thousands]
+                if literal_text(point) == Some(".")
+                    && literal_text(thousands) == Some("")
+                    && decimals.parse::<u16>().is_ok() =>
+            {
+                warn("Rust's `format!` rounds the exact binary value, halves to even: 2.675 prints 2.67 and 2.5 prints 2 with `{:.0}` (PHP: 2.68 and 3)");
+                Ok(format!("format('{{:.{decimals}}}', {number})"))
+            }
+            _ => Err("`number_format()` adds thousands separators (`1,234.50`), and Rust's `format!` has none: format the number in Rust or with a registered helper, or use `format('{:.2}', x)` if the value never reaches 1,000".to_owned()),
+        },
         _ => return None,
     })
 }
@@ -453,12 +590,15 @@ impl Parser {
                             "the constant `{word}` reaches PHP, which RustBlade can't"
                         ));
                     }
+                    let args = self.arguments()?;
+                    if let Some(translation) = rust_equivalent(&word, &args) {
+                        return Ok((translation?, None));
+                    }
                     let Some(helper) = helper(&word) else {
                         return Err(format!(
-                            "the PHP function `{word}()` has no RustBlade helper; compute the value in Rust, or register a helper"
+                            "the PHP function `{word}()` has no Rust std equivalent or RustBlade helper; compute the value in Rust, or register a helper"
                         ));
                     };
-                    let args = self.arguments()?;
                     (format!("{helper}({})", args.join(", ")), None)
                 }
             },
@@ -649,7 +789,7 @@ mod tests {
             ("$role === 'admin'", "role == 'admin'"),
             ("$x !== null", "x != null"),
             ("$x <> 1", "x != 1"),
-            ("count($items) > 0", "length(items) > 0"),
+            ("count($items) > 0", "items.len() > 0"),
             ("TRUE", "true"),
             ("-1", "-1"),
             ("['a' => 1, 'b' => $c]", "{ 'a': 1, 'b': c }"),
@@ -663,7 +803,6 @@ mod tests {
             ("\"plain \\\"text\\\"\"", "'plain \"text\"'"),
             ("'it\\'s'", "'it\\'s'"),
             ("old('email', $user->email)", "old('email', user.email)"),
-            ("number_format($total, 2)", "number_format(total, 2)"),
             ("asset('images/logo.svg')", "asset('images/logo.svg')"),
             (
                 "config('app.name', 'Laravel')",
@@ -701,6 +840,52 @@ mod tests {
     }
 
     #[test]
+    fn php_functions_become_rust_std_methods() {
+        for (php, rust, warns) in [
+            ("count($user->posts)", "user.posts.len()", false),
+            ("strlen($name)", "name.len()", false),
+            ("strtoupper($name)", "name.to_ascii_uppercase()", false),
+            ("mb_strtolower($name)", "name.to_lowercase()", false),
+            (
+                "strtoupper(trim($name))",
+                "name.trim().to_ascii_uppercase()",
+                true,
+            ),
+            (
+                "str_contains($title, 'Rust')",
+                "title.contains('Rust')",
+                false,
+            ),
+            (
+                "str_starts_with($path, '/')",
+                "path.starts_with('/')",
+                false,
+            ),
+            (
+                "str_replace('-', ' ', $slug)",
+                "slug.replace('-', ' ')",
+                false,
+            ),
+            ("implode(', ', $tags)", "tags.join(', ')", true),
+            ("abs($delta)", "delta.abs()", false),
+            ("round($price)", "price.round()", true),
+            ("max($a, $b)", "a.max(b)", true),
+            ("count($a ?? [])", "(a ?? []).len()", false),
+            (
+                "number_format($total, 2, '.', '')",
+                "format('{:.2}', total)",
+                true,
+            ),
+            ("json_encode($data)", "json(data)", false),
+            ("asset('logo.svg')", "asset('logo.svg')", false),
+        ] {
+            take_warnings();
+            assert_eq!(translate(php).as_deref(), Ok(rust), "{php}");
+            assert_eq!(!take_warnings().is_empty(), warns, "{php}: warnings");
+        }
+    }
+
+    #[test]
     fn refuses_what_has_no_equivalent() {
         for (php, reason) in [
             ("'Hello ' . $name", "string concatenation"),
@@ -711,8 +896,17 @@ mod tests {
             ("Str::upper($x)", "static access"),
             ("\"Hi $name\"", "interpolation"),
             ("(int) $x", "casts"),
-            ("route('home')", "`route()` has no RustBlade helper"),
-            ("__('Welcome')", "`__()` has no RustBlade helper"),
+            (
+                "route('home')",
+                "`route()` has no Rust std equivalent or RustBlade helper",
+            ),
+            ("__('Welcome')", "`__()` has no Rust std equivalent"),
+            ("number_format($total, 2)", "thousands separators"),
+            ("number_format($total)", "thousands separators"),
+            ("round($x, 2)", "number of places"),
+            ("trim($s, '/')", "character list"),
+            ("str_replace($a, $b, $s)", "computed search"),
+            ("ucfirst($s)", "no Rust std equivalent"),
             ("$this->title", "`$this`"),
             ("fn($x) => $x", "`fn`"),
             ("$attributes->get('x')->merge([])", "method call"),

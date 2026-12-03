@@ -120,6 +120,7 @@ fn setup(id: &str, builder: Builder) -> (Builder, Context) {
                     address => None::<String>,
                     posts => ["One", "Two", "Three"],
                     banned => false,
+                    score => 4.567,
                 },
             },
         ),

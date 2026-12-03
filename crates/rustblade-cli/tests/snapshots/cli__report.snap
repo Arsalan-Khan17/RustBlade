@@ -30,7 +30,7 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
           "column": 9,
           "severity": "manual",
           "construct": "{{ __('Welcome back') }}",
-          "message": "the PHP function `__()` has no RustBlade helper; compute the value in Rust, or register a helper"
+          "message": "the PHP function `__()` has no Rust std equivalent or RustBlade helper; compute the value in Rust, or register a helper"
         },
         {
           "line": 12,
@@ -125,14 +125,14 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
           "column": 21,
           "severity": "manual",
           "construct": "{{ auth()->user()->name }}",
-          "message": "the PHP function `auth()` has no RustBlade helper; compute the value in Rust, or register a helper"
+          "message": "the PHP function `auth()` has no Rust std equivalent or RustBlade helper; compute the value in Rust, or register a helper"
         },
         {
           "line": 4,
           "column": 14,
           "severity": "manual",
           "construct": "{{ route('login') }}",
-          "message": "the PHP function `route()` has no RustBlade helper; compute the value in Rust, or register a helper"
+          "message": "the PHP function `route()` has no Rust std equivalent or RustBlade helper; compute the value in Rust, or register a helper"
         },
         {
           "line": 5,

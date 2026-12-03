@@ -1,5 +1,53 @@
 # RustBlade Progress Log
 
+## Decision D-10: Rust features instead of PHP functions
+
+**Date:** 2026-12-03
+**Status:** Done, unreleased (in `[Unreleased]` for 0.2, because it breaks 0.1 templates).
+
+**Owner's decisions:**
+- templates use Rust std methods (`name.to_uppercase()`, `items.len()`);
+- `number_format` migrates to Rust's `format('{:.2}', x)` with a warning;
+- PHP functions with no Rust std equivalent become TODOs.
+
+**Evidence that drove the warning.** Before deciding, I compared Rust's `{:.N}` with PHP's `number_format` on the 4,440 PHP 8.5 results:
+- 38 of 2,243 comparable float cases (1.7%) print different digits, among them `2.675` → `2.67` (PHP `2.68`) and `2.5` → `2` (PHP `3`);
+- Rust std has no thousands separator.
+
+**What changed:**
+- `rustblade-core/src/std_methods.rs`: each method calls the std method it is named after.
+  - Unit tests compare each method with the std call on the same input.
+  - What Rust wouldn't compile, such as `round()` on an i64, is a render error.
+- `rustblade/src/format.rs`: `format(spec, args…)`. `tests/format.rs` compares more than 400 spec and value pairs with the real `format!` macro.
+  - The test found one wrong assumption of mine: std zero-pads NaN and infinity (`00000NaN`).
+- Removed:
+  - the 0.1 helpers `upper`, `lower`, `length` and `number_format`;
+  - the `.length` pseudo-property;
+  - the PHP `number_format` port and its fixture.
+
+  Old names fail with an error that names the replacement.
+- `rustblade migrate`: PHP functions map to Rust methods only where the meaning matches.
+  - `strtoupper` maps to `to_ascii_uppercase()`, since it changes only ASCII letters since PHP 8.2; `mb_strtoupper` maps to `to_uppercase()`.
+  - Warnings are reported at the construct for `number_format(x, d, '.', '')`, `trim`, `round`/`floor`/`ceil`, `min`/`max` and `implode`.
+
+**Checks:**
+- 317 Rust tests pass.
+- The Laravel conformance run (17 pages):
+  - the new `strings` page, with PHP string functions converted to Rust methods and Unicode input, is byte-identical with Laravel 13.45;
+  - `numbers` is identical;
+  - `rounding` shows the documented difference (`1.01 2.68 3` in Laravel, `1.00 2.67 2` in RustBlade).
+
+**Effect on real views:**
+
+| Views | Before | After |
+|---|---|---|
+| laravel.io | 1,132 convert, 794 manual | 1,133 convert, 793 manual |
+| owner's project A | 61 convert, 31 manual | 49 convert, 43 manual |
+
+Project A's `number_format($x, 2)` calls use thousands separators, so they are TODOs now, as decided.
+
+---
+
 ## Release 0.1.0
 
 **Date:** 2026-12-03

@@ -15,6 +15,7 @@ KNOWN = {
     "echo": "`{{ true }}` prints `true`, not `1` (D-4)",
     "json": "`@json` doesn't escape `/`; `@js` uses Laravel Rust's JSON.parse(`...`) form for strings",
     "prop-escaping": "an echo inside a quoted component attribute is escaped once; Blade escapes it twice when the prop is printed",
+    "rounding": "Rust's format! rounds the exact binary value, halves to even (D-10); `rustblade migrate` warns at each number_format it converts",
 }
 
 

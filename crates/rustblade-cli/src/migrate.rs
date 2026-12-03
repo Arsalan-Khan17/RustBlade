@@ -5,7 +5,7 @@
 //! silently dropped. `rustblade check` then points at what is left.
 
 use crate::blade::{Piece, Range, is_built_in, looks_like_custom, scan};
-use crate::php::{split_arguments, translate, translate_arguments, translate_css};
+use crate::php::{split_arguments, take_warnings, translate, translate_arguments, translate_css};
 
 /// How much attention an item needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
@@ -236,6 +236,7 @@ impl Migrator<'_> {
     }
 
     fn run(&mut self, pieces: Vec<Piece>) {
+        take_warnings();
         for piece in pieces {
             match piece {
                 Piece::Text(range) | Piece::Comment(range) | Piece::Verbatim(range) => {
@@ -248,6 +249,7 @@ impl Migrator<'_> {
                 Piece::Echo { raw, inner, span } => match translate(&self.source[inner]) {
                     Ok(expr) => {
                         self.converted += 1;
+                        self.translation_warnings(&span);
                         if raw {
                             self.output.push_str(&format!("{{!! {expr} !!}}"));
                             self.issue(
@@ -259,7 +261,10 @@ impl Migrator<'_> {
                             self.output.push_str(&format!("{{{{ {expr} }}}}"));
                         }
                     }
-                    Err(reason) => self.manual(&span, &reason),
+                    Err(reason) => {
+                        take_warnings();
+                        self.manual(&span, &reason);
+                    }
                 },
                 Piece::Tag {
                     name,
@@ -340,8 +345,12 @@ impl Migrator<'_> {
             Ok(text) => {
                 self.converted += 1;
                 self.output.push_str(&text);
+                self.translation_warnings(span);
             }
-            Err(reason) => self.manual(span, &reason),
+            Err(reason) => {
+                take_warnings();
+                self.manual(span, &reason);
+            }
         }
     }
 
@@ -354,8 +363,20 @@ impl Migrator<'_> {
             Ok(rewritten) => {
                 self.converted += 1;
                 self.output.push_str(&rewritten);
+                self.translation_warnings(span);
             }
-            Err(reason) => self.manual(span, &reason),
+            Err(reason) => {
+                take_warnings();
+                self.manual(span, &reason);
+            }
+        }
+    }
+
+    /// Reports where a converted construct uses a Rust method that differs from the PHP
+    /// function on some inputs.
+    fn translation_warnings(&mut self, span: &Range) {
+        for warning in take_warnings() {
+            self.issue(span, Severity::Warning, warning);
         }
     }
 }
@@ -556,7 +577,7 @@ mod tests {
             output(
                 "<h1>{{ $user->name }}</h1>@if($user->active && $user->role === 'admin') A @elseif (count($items) > 0) B @else C @endif"
             ),
-            "<h1>{{ user.name }}</h1>@if(user.active && user.role == 'admin') A @elseif(length(items) > 0) B @else C @endif"
+            "<h1>{{ user.name }}</h1>@if(user.active && user.role == 'admin') A @elseif(items.len() > 0) B @else C @endif"
         );
         assert_eq!(
             output(

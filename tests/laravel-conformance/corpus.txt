@@ -246,10 +246,19 @@
 === data/prop-escaping.json
 {"v": "A&B <i>"}
 === views/cases/numbers.blade.php
-<p>{{ number_format($total, 2) }}</p>
-<p>{{ number_format($big) }}</p>
-<p>{{ number_format($price, 2, ',', '.') }}</p>
-<p>{{ number_format($decimal, 1) }}</p>
-<p>{{ number_format($tricky, 2) }} {{ number_format($negative, 2) }} {{ number_format($count, -2) }}</p>
+<p>{{ number_format($total, 2, '.', '') }} {{ number_format($price, 2, '.', '') }} {{ number_format($small, 3, '.', '') }}</p>
+<p>{{ abs($delta) }} {{ round($ratio) }} {{ floor($ratio) }} {{ ceil($ratio) }} {{ max($a, $b) }}</p>
 === data/numbers.json
-{"total": 1234.5, "big": 9876543210, "price": 1234567.891, "decimal": "12.45", "tricky": 1.005, "negative": -0.004, "count": 1250}
+{"total": 1234.5, "price": 1234567.891, "small": 0.1234, "delta": -7, "ratio": 2.4, "a": 3, "b": 9}
+=== views/cases/rounding.blade.php
+<p>{{ number_format($a, 2, '.', '') }} {{ number_format($b, 2, '.', '') }} {{ number_format($c, 0, '.', '') }}</p>
+=== data/rounding.json
+{"a": 1.005, "b": 2.675, "c": 2.5}
+=== views/cases/strings.blade.php
+<p>{{ strtoupper($name) }}|{{ mb_strtoupper($name) }}|{{ strtolower($code) }}|{{ mb_strtolower($code) }}</p>
+<p>{{ strlen($name) }}|{{ count($tags) }}|{{ implode(', ', $tags) }}|{{ trim($padded) }}|{{ rtrim($padded) }}</p>
+@if(str_contains($title, 'Rust') && str_starts_with($path, '/') && str_ends_with($path, '.html'))
+<p>{{ str_replace('-', ' ', $slug) }}</p>
+@endif
+=== data/strings.json
+{"name": "Straße Ünal", "code": "ÀBC-Def", "tags": ["php", "rust"], "padded": "  hello  ", "title": "Blade in Rust", "path": "/docs/index.html", "slug": "hello-big-world"}

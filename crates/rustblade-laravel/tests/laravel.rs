@@ -454,21 +454,21 @@ async fn vite_and_url_helpers() {
 }
 
 #[tokio::test]
-async fn asset_config_and_number_format_helpers() {
+async fn asset_config_and_format_helpers() {
     let root = Root::new(
         "asset-config",
         &[(
             "resources/views/footer.blade.rs",
-            "{{ asset('images/logo.svg') }}|{{ asset('/css/app.css') }}|{{ asset('https://cdn.test/x.js') }}|{{ config('app.name') }}|{{ config('app.url') }}|{{ config('app.env') }}|{{ config('app.debug') }}|{{ config('lio.ads', 'none') }}|{{ number_format(total, 2) }}",
+            "{{ asset('images/logo.svg') }}|{{ asset('/css/app.css') }}|{{ asset('https://cdn.test/x.js') }}|{{ config('app.name') }}|{{ config('app.url') }}|{{ config('app.env') }}|{{ config('app.debug') }}|{{ config('lio.ads', 'none') }}|{{ format('{:.2}', total) }}",
         )],
     );
     let app = configure(&root, false).create();
-    let html = render(&app, view("footer", data! { total => "1234.5" }))
+    let html = render(&app, view("footer", data! { total => 1234.5 }))
         .await
         .unwrap();
     assert_eq!(
         html,
-        "https://acme.test/images/logo.svg|https://acme.test/css/app.css|https://cdn.test/x.js|Acme|https://acme.test|production|false|none|1,234.50"
+        "https://acme.test/images/logo.svg|https://acme.test/css/app.css|https://cdn.test/x.js|Acme|https://acme.test|production|false|none|1234.50"
     );
 
     // Anything else, and secrets in particular, isn't readable.

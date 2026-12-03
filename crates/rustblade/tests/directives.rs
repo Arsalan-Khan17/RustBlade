@@ -352,10 +352,13 @@ fn expressions_in_directives() {
         "no"
     );
     assert_eq!(
-        check("@if(tags.length == 2 && tags[-1] == 'y') yes @endif"),
+        check("@if(tags.len() == 2 && tags[-1] == 'y') yes @endif"),
         "yes"
     );
-    assert_eq!(check("{{ user?.nickname?.first ?? upper(name) }}"), "ADA");
+    assert_eq!(
+        check("{{ user?.nickname?.first ?? name.to_uppercase() }}"),
+        "ADA"
+    );
     assert_eq!(
         check("@if([1, 2] == [1, 2] && { a: 1 } != { a: 2 }) eq @endif"),
         "eq"
@@ -394,10 +397,7 @@ fn custom_helpers() {
     let error = engine.render_source("{{ shout(name) }}", &ctx).unwrap_err();
     assert_eq!(error.message(), "unknown helper `shout`");
     assert!(
-        error
-            .help()
-            .unwrap()
-            .contains("bold, json, length, lower, money, number_format, upper"),
+        error.help().unwrap().contains("bold, format, json, money"),
         "{error}"
     );
 }
@@ -409,30 +409,48 @@ fn helper_names_must_be_identifiers() {
 }
 
 #[test]
-fn built_in_helpers() {
-    let ctx = context! { name => "Ada", items => vec![1, 2, 3] };
+fn rust_std_methods() {
+    let ctx = context! { name => " Ada Ünal ", items => vec![1, 2, 3], price => 2.675 };
     assert_eq!(
         render(
-            "{{ upper(name) }} {{ lower(name) }} {{ length(items) }} {{ length(name) }}",
+            "{{ name.trim().to_uppercase() }}|{{ name.to_ascii_lowercase() }}|{{ items.len() }}|{{ name.len() }}|{{ items.first() }}|{{ price.round() }}|{{ format('{:.2}', price) }}",
             &ctx
         ),
-        "ADA ada 3 3"
+        // Each value as Rust computes it: `len()` of a str counts bytes, and `{:.2}` rounds
+        // the exact binary value of 2.675 (2.67499…), giving 2.67.
+        format!(
+            "{}|{}|{}|{}|1|{}|{:.2}",
+            " Ada Ünal ".trim().to_uppercase(),
+            " Ada Ünal ".to_ascii_lowercase(),
+            3,
+            " Ada Ünal ".len(),
+            2.675f64.round(),
+            2.675f64
+        )
     );
     assert_eq!(
-        fail("{{ upper(1) }}", &ctx).message(),
-        "`upper(…)` failed: `upper` expects a string, not int"
+        fail("{{ items.len(1) }}", &ctx).message(),
+        "`items.len(…)` failed: `len` takes 0 arguments, not 1"
     );
     assert_eq!(
-        fail("{{ upper() }}", &ctx).message(),
-        "`upper(…)` failed: `upper` takes 1 argument, not 0"
+        fail("{{ items.len().round() }}", &ctx).message(),
+        "`items.len()` is an i64, which has no method `round`"
+    );
+    let error = fail("{{ upper(name) }}", &ctx);
+    assert!(
+        error.help().unwrap().contains("value.to_uppercase()"),
+        "{error}"
     );
 }
 
 #[test]
-fn methods_on_application_data_are_errors() {
+fn methods_that_rust_std_lacks_are_errors() {
     let error = fail("{{ name.toUpperCase() }}", &context! { name => "Ada" });
     assert_eq!(error.kind(), ErrorKind::Render);
-    assert_eq!(error.message(), "`name` has no method `toUpperCase`");
+    assert_eq!(
+        error.message(),
+        "`name` is a str, which has no method `toUpperCase`"
+    );
 }
 
 #[test]

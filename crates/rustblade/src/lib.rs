@@ -28,9 +28,9 @@ mod components;
 mod context;
 mod engine;
 mod error;
+mod format;
 mod helpers;
 mod loader;
-mod number_format;
 mod renderer;
 
 pub use cache::DEFAULT_CACHE_CAPACITY;
