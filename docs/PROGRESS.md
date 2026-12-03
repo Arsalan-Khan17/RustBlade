@@ -1,5 +1,30 @@
 # RustBlade Progress Log
 
+## 0.2 work (unreleased)
+
+**Date:** 2026-12-03
+**Status:** Done; not published. The version is 0.2.0 in the manifests. The owner chose to wait and release 0.2 as a whole.
+
+**Work, as planned in `docs/ROADMAP.md` 0.2:**
+- D-10 (above);
+- `Map` as RustBlade's own type;
+- `docs/API.md` with generated listings checked in CI;
+- `cargo semver-checks` in CI;
+- a publish dry run in CI;
+- a `Release` workflow;
+- scheduled conformance and fuzzing;
+- `RELEASING.md`;
+- decisions R-3, R-4 and R-5 (ARCHITECTURE A9–A13);
+- issue templates.
+
+**Checks:**
+- **CI** [run 47075294532](https://github.com/Arsalan-Khan17/RustBlade/actions/runs/47075294532): all 16 jobs passed, including the new semver, public-API and publish-dry-run jobs.
+- **Scheduled workflow, started by hand** [run 47075761192](https://github.com/Arsalan-Khan17/RustBlade/actions/runs/47075761192): the Laravel conformance run and all six fuzz targets (10 minutes each) passed on GitHub's runners.
+- **`cargo semver-checks` against 0.1.0** reports no Rust API break for `rustblade`. A probe on a scratch copy, renaming a public method, was detected, so the tool works. The `Map` change is invisible to it, because it was a type alias before, so the changelog lists it by hand.
+- **Not yet run:** the `Release` workflow. It runs when the `v0.2.0` tag is pushed.
+
+---
+
 ## Decision D-10: Rust features instead of PHP functions
 
 **Date:** 2026-12-03
