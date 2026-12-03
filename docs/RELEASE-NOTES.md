@@ -1,6 +1,6 @@
-# RustBlade 0.1.0 — release notes (draft)
+# RustBlade 0.1.0 — release notes
 
-**Status: draft, not released.** Nothing has been published to crates.io yet. The items under "Before publishing" must be done first. This is a 0.x release: the public API may still change, and it is **not** 1.0 (see "Stability").
+**Released 2026-12-03** to crates.io. This is a 0.x release: the public API may still change, and it is **not** 1.0 (see "Stability").
 
 ## What RustBlade is
 
@@ -20,6 +20,7 @@ A Blade-inspired template engine for Rust. Templates use the `.blade.rs` extensi
   - `rustblade-laravel`: Laravel Rust's `ViewFinder`, data layers, session, CSRF, Vite and debug page;
   - `rustblade-axum` and `rustblade-actix`.
 - **Migration tool:** `rustblade report`, `migrate` and `check` for moving `.blade.php` views to `.blade.rs` (`docs/MIGRATION.md`).
+- **Checked against Laravel:** the same views rendered by Laravel 13.45 and by RustBlade give the same page, apart from three documented differences (`docs/COMPATIBILITY.md` §4a). `number_format` matches PHP 8.5 on 4,440 cases.
 
 ## Crates
 
@@ -59,14 +60,20 @@ A Blade-inspired template engine for Rust. Templates use the `.blade.rs` extensi
 - the AST and helper APIs reviewed for stability;
 - feedback from real use.
 
-## Before publishing (owner actions)
+## Installing
 
-1. **Security contact:** done. GitHub private vulnerability reporting is enabled and `SECURITY.md` points to it.
-2. **Version and changelog:** move `[Unreleased]` in `CHANGELOG.md` to `[0.1.0]` with the release date.
-3. **Publish in dependency order:**
-   1. `rustblade-core`;
-   2. `rustblade`;
-   3. then `rustblade-axum`, `rustblade-actix`, `rustblade-laravel` and `rustblade-cli`.
+```toml
+[dependencies]
+rustblade = "0.1"
+# or, for a framework: rustblade-laravel, rustblade-axum or rustblade-actix
+```
 
-   Each must have passed `cargo publish --dry-run` (or `cargo package`) on its own.
-4. **Crate names:** confirm that the names are still free on crates.io.
+```sh
+cargo install rustblade-cli    # the `rustblade` command
+```
+
+## How it was published
+
+- Published in dependency order: `rustblade-core`, then `rustblade`, then `rustblade-axum`, `rustblade-actix`, `rustblade-laravel` and `rustblade-cli`.
+- Before uploading, `cargo package` built each crate from its packaged files.
+- GitHub private vulnerability reporting is enabled, and `SECURITY.md` points to it.

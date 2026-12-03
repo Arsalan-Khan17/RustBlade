@@ -4,6 +4,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-03
+
+The first release.
+
 ### Added
 
 - `@extends('layout', { … })`: Blade's data argument for the layout.
@@ -90,3 +94,6 @@ Found by running RustBlade on laravel.io's views and comparing the output with L
 ### Fixed (earlier milestones)
 
 - The parser's directive dispatch grew in Milestone 5 enough that nesting at the limit overflowed a 1 MiB stack in some builds. It is now a thin dispatcher, measured at 751 KiB (debug) at the limit.
+
+[Unreleased]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Arsalan-Khan17/RustBlade/releases/tag/v0.1.0
