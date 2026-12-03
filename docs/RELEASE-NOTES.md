@@ -1,3 +1,48 @@
+# RustBlade 0.2.0 — release notes
+
+**Released 2026-12-03** to crates.io. Still 0.x: the API may change before 1.0 (`docs/ROADMAP.md`).
+
+## What's new
+
+- **Rust features in templates (D-10).**
+  - Values have Rust's std methods: `name.to_uppercase()`, `items.len()`, `title.trim()`, `price.round()`, `tags.join(', ')` and more (`docs/SYNTAX.md` §3.8).
+  - `format(spec, …)` is Rust's `format!` at render time.
+  - Each method calls the std method it is named after, and `format` is checked against the `format!` macro on 478 cases.
+- **Migration to the Rust form.** `rustblade migrate` turns PHP functions into their Rust equivalents (`strtoupper` → `to_ascii_uppercase()`, `count` → `len()`, …).
+  - It warns where Rust behaves differently, such as `number_format(x, 2, '.', '')` → `format('{:.2}', x)`, which rounds halves to even.
+  - It marks a TODO where Rust std has no equivalent, such as thousands separators.
+- **A reviewed public API.**
+  - `docs/API.md` says what each crate promises, and `docs/api/` lists every public item; CI keeps the lists current.
+  - `cargo semver-checks` runs in CI.
+  - `Map` is RustBlade's own type.
+- **Release and scheduled checks.**
+  - The comparison with real Laravel runs weekly.
+  - Fuzzing runs nightly and opens an issue on a crash.
+  - Publishing follows `RELEASING.md`.
+
+## Upgrading from 0.1
+
+**Templates.** Each old form fails with an error naming its replacement.
+
+| 0.1 | 0.2 |
+|---|---|
+| `upper(x)`, `lower(x)` | `x.to_uppercase()`, `x.to_lowercase()` |
+| `length(x)`, `x.length` | `x.len()`. **For a string this counts bytes**, as Rust does; 0.1 counted characters. |
+| `number_format(x, 2)` | `format('{:.2}', x)`, with no thousands separator; halves round to even (`2.675` → `2.67`). For separators, format the number in Rust. |
+| `{{ attributes … }}`, `@props`, components | unchanged |
+
+`rustblade check` can't find them, because it only parses, and an unknown helper is a render-time error. Search your views instead: `grep -rnE "(upper|lower|length|number_format)\(|\.length" resources/views`.
+
+**Rust code.** `Map` is no longer `indexmap::IndexMap`.
+- Use `map.insert("key", value)`, not `"key".into()`, which is now ambiguous.
+- Methods such as `entry` and `get_index` are gone. Use `get`, `get_mut`, `insert` and `remove`, which keeps the order.
+
+Nothing else in `rustblade`'s Rust API changed (`cargo semver-checks` against 0.1.0).
+
+**Laravel Rust.** `asset(path)` and `config(key, default)` are unchanged. `number_format` is replaced as above.
+
+---
+
 # RustBlade 0.1.0 — release notes
 
 **Released 2026-12-03** to crates.io. This is a 0.x release: the public API may still change, and it is **not** 1.0 (see "Stability").
