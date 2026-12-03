@@ -1,3 +1,9 @@
+# RustBlade 0.2.1 — release notes
+
+**Released 2026-12-03.** Documentation only: each crate has its own README on crates.io, with examples that are compiled and tested, and the `rustblade` crate docs are current. Nothing changed in the API or in templates, so no upgrade steps are needed from 0.2.0.
+
+---
+
 # RustBlade 0.2.0 — release notes
 
 **Released 2026-12-03** to crates.io. Still 0.x: the API may change before 1.0 (`docs/ROADMAP.md`).

@@ -13,7 +13,7 @@ keywords = ["template", "blade", "actix", "html"]
 categories = ["template-engine", "web-programming"]
 
 [dependencies]
-rustblade = { path = "../rustblade", version = "0.2.0" }
+rustblade = { path = "../rustblade", version = "0.2.1" }
 # Without default features: compression codecs (zstd builds C code) aren't needed here.
 actix-web = { version = "4.20", default-features = false }
 serde.workspace = true
