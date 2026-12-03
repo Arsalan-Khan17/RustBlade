@@ -503,8 +503,10 @@ impl Parser<'_> {
             ));
         }
         self.extends = true;
+        let mut args = self.arguments(token, 1, 2)?.into_iter();
         Ok(Node::Extends {
-            name: self.arguments(token, 1, 1)?.remove(0),
+            name: args.next().expect("checked"),
+            data: args.next(),
             span: token.span,
         })
     }

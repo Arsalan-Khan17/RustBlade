@@ -186,8 +186,9 @@ impl AttributeBag {
     }
 
     /// The attributes as HTML, as Blade prints `{{ $attributes }}`: `name="value"` with each
-    /// value escaped (trusted HTML only has its `"` escaped); `true` prints `name="name"`
-    /// (`name=""` for `x-data` and `wire:` attributes); `false` and `null` are left out.
+    /// value escaped (trusted HTML only has its `"` escaped) and, as in Blade, trimmed;
+    /// `true` prints `name="name"` (`name=""` for `x-data` and `wire:` attributes); `false`
+    /// and `null` are left out.
     ///
     /// # Errors
     ///
@@ -218,7 +219,8 @@ impl AttributeBag {
             }
             out.push_str(name);
             out.push_str("=\"");
-            out.push_str(&rendered);
+            // PHP's `trim`, which Blade applies to every value it prints.
+            out.push_str(rendered.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0B']));
             out.push('"');
         }
         Ok(Html::trusted(out))

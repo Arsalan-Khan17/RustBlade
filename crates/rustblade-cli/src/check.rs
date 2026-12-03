@@ -75,18 +75,50 @@ fn directive_like(source: &str, start: usize, end: usize) -> Vec<(usize, &str)> 
     found
 }
 
+/// Whether an echo that follows `before` is an unquoted attribute value, as in
+/// `<a href={{ url }}>`: `before` ends with `name=` inside a tag (its last `<` comes after its
+/// last `>`). Text such as `<p>{{ key }}={{ value }}</p>` doesn't count.
+fn unquoted_attribute_value(before: &str) -> bool {
+    let Some(rest) = before.trim_end_matches([' ', '\t']).strip_suffix('=') else {
+        return false;
+    };
+    let names_an_attribute = rest
+        .trim_end_matches([' ', '\t'])
+        .chars()
+        .next_back()
+        .is_some_and(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | ':' | '.' | '@'));
+    let in_tag = match (rest.rfind('<'), rest.rfind('>')) {
+        (Some(open), Some(close)) => open > close,
+        (Some(_), None) => true,
+        (None, _) => false,
+    };
+    names_an_attribute && in_tag
+}
+
 /// Checks one template's source. `file` is left empty.
 #[must_use]
 pub fn check_source(source: &str) -> Vec<Finding> {
     let nodes = match parse(source) {
         Ok(nodes) => nodes,
         Err(error) => {
+            // A parse error on a line `rustblade migrate` marked is that TODO, not a new problem.
+            let start = source[..error.span.start]
+                .rfind('\n')
+                .map_or(0, |at| at + 1);
+            let end = source[error.span.start..]
+                .find('\n')
+                .map_or(source.len(), |at| error.span.start + at);
+            let help = if source[start..end].contains("RUSTBLADE-TODO") {
+                Some("this line still has a `RUSTBLADE-TODO` from `rustblade migrate`; rewrite the PHP it kept, then remove the comment".to_owned())
+            } else {
+                error.help
+            };
             return vec![finding(
                 source,
                 error.span.start,
                 "error",
                 error.message,
-                error.help,
+                help,
             )];
         }
     };
@@ -96,9 +128,7 @@ pub fn check_source(source: &str) -> Vec<Finding> {
     if let Ok(tokens) = tokenize(source) {
         for token in tokens {
             if matches!(token.kind, TokenKind::Echo | TokenKind::RawEcho)
-                && source[..token.span.start]
-                    .trim_end_matches([' ', '\t'])
-                    .ends_with('=')
+                && unquoted_attribute_value(&source[..token.span.start])
             {
                 findings.push(finding(
                     source,
@@ -181,6 +211,18 @@ mod tests {
             (2, 3, "error")
         );
         assert!(check_source("@if(a) x @endif").is_empty());
+
+        let findings =
+            check_source("<p>\n{{-- RUSTBLADE-TODO: arithmetic --}}{{ $total + 1 }}\n</p>");
+        assert_eq!(findings.len(), 1);
+        assert!(
+            findings[0]
+                .help
+                .as_deref()
+                .unwrap()
+                .contains("RUSTBLADE-TODO"),
+            "{findings:?}"
+        );
     }
 
     #[test]
@@ -193,6 +235,11 @@ mod tests {
         let findings = check_source("<a href={{ url }}>x</a> <b class=\"{{ c }}\">");
         assert_eq!(findings.len(), 1);
         assert!(findings[0].message.contains("unquoted"));
+
+        // Text between tags is not an attribute (a false warning found on real views).
+        assert!(check_source("<p>{{ key }}={{ value }}</p> a = {{ b }}").is_empty());
+        let findings = check_source("<input\n    value = {!! v !!}>");
+        assert_eq!(findings.len(), 1, "{findings:?}");
 
         let findings =
             check_source("@extends('app')\nlost {{ x }}\n@section('a') kept @endsection\n");

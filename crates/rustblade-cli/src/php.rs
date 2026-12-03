@@ -172,6 +172,21 @@ fn helper(name: &str) -> Option<&'static str> {
 /// Variables whose methods RustBlade has, with Blade's names.
 const RECEIVERS: &[&str] = &["attributes", "slot"];
 
+/// Attribute-bag methods that return a bag, so a chain such as
+/// `$attributes->class([...])->merge([...])` continues on the bag.
+const BAG_RETURNING: &[&str] = &[
+    "merge",
+    "class",
+    "style",
+    "only",
+    "except",
+    "onlyProps",
+    "exceptProps",
+    "whereStartsWith",
+    "whereDoesntStartWith",
+    "thatStartWith",
+];
+
 struct Parser {
     tokens: Vec<Tok>,
     pos: usize,
@@ -354,11 +369,14 @@ impl Parser {
                         let args = self.arguments();
                         self.css_arrays = css;
                         expr = format!("{expr}.{name}({})", args?.join(", "));
+                        receiver = (receiver.as_deref() == Some("attributes")
+                            && BAG_RETURNING.contains(&name.as_str()))
+                        .then(|| "attributes".to_owned());
                     } else {
                         let dot = if arrow == "?->" { "?." } else { "." };
                         expr = format!("{expr}{dot}{name}");
+                        receiver = None;
                     }
-                    receiver = None;
                 }
                 Some("[") => {
                     self.pos += 1;
@@ -403,9 +421,25 @@ impl Parser {
                     return Err(format!("`{word}` has no RustBlade equivalent"));
                 }
                 "isset" | "empty" => {
-                    return Err(format!(
-                        "`{word}(…)` inside an expression has no RustBlade equivalent; use `@{word}` or `??`"
-                    ));
+                    self.expect("(")?;
+                    let args = self.arguments()?;
+                    if args.is_empty() {
+                        return Err(format!("`{word}()` needs an argument"));
+                    }
+                    if word.eq_ignore_ascii_case("empty") {
+                        // `@empty`'s test: missing, null or falsy.
+                        let [arg] = args.as_slice() else {
+                            return Err("`empty()` takes one argument".into());
+                        };
+                        (format!("!({arg} ?? null)"), None)
+                    } else {
+                        // Defined and not null, for each argument.
+                        let tests: Vec<String> = args
+                            .iter()
+                            .map(|arg| format!("({arg} ?? null) != null"))
+                            .collect();
+                        (format!("({})", tests.join(" && ")), None)
+                    }
                 }
                 _ => {
                     if self.punct() == Some("::") {
@@ -582,7 +616,8 @@ pub(crate) fn split_arguments(source: &str) -> Result<Vec<String>, Refusal> {
     if quote.is_some() {
         return Err("an unterminated string".into());
     }
-    if !current.trim().is_empty() || !parts.is_empty() {
+    // PHP allows a trailing comma (`[ 'a', 'b', ]`, `f($a, )`): it adds no entry.
+    if !current.trim().is_empty() {
         parts.push(current);
     }
     Ok(parts
@@ -626,6 +661,23 @@ mod tests {
             ("'it\\'s'", "'it\\'s'"),
             ("old('email', $user->email)", "old('email', user.email)"),
             ("($a ?? $b) && $c", "(a ?? b) && c"),
+            ("isset($x)", "((x ?? null) != null)"),
+            ("!isset($x->y)", "!((x.y ?? null) != null)"),
+            (
+                "isset($a, $b) && $a",
+                "((a ?? null) != null && (b ?? null) != null) && a",
+            ),
+            ("empty($items)", "!(items ?? null)"),
+            ("['a', 'b',]", "['a', 'b']"),
+            ("old('email', )", "old('email')"),
+            (
+                "$attributes->class(['a', 'b' => $on])->merge(['role' => 'alert'])",
+                "attributes.class({ 'a': true, 'b': on }).merge({ 'role': 'alert' })",
+            ),
+            (
+                "$attributes->only(['a'])->merge(['x' => 1])->get('x')",
+                "attributes.only(['a']).merge({ 'x': 1 }).get('x')",
+            ),
         ] {
             assert_eq!(translate(php).as_deref(), Ok(rust), "{php}");
         }
@@ -654,7 +706,7 @@ mod tests {
             ("__('Welcome')", "`__()` has no RustBlade helper"),
             ("$this->title", "`$this`"),
             ("fn($x) => $x", "`fn`"),
-            ("isset($x) && $x", "@isset"),
+            ("$attributes->get('x')->merge([])", "method call"),
             ("PHP_EOL", "constant"),
             ("['a', 'b' => 1]", "mixing keyed"),
             ("$x = 1", "assignment"),
@@ -671,5 +723,6 @@ mod tests {
             ["'a'", "['x' => 'y, z']", "foo(1, 2)"]
         );
         assert_eq!(split_arguments("").unwrap(), Vec::<String>::new());
+        assert_eq!(split_arguments("'a', 'b',\n").unwrap(), ["'a'", "'b'"]);
     }
 }

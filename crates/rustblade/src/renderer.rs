@@ -57,10 +57,10 @@ impl Compiled {
         Error::from_diagnostic(diagnostic, &self.name, self.path.as_deref(), &self.source)
     }
 
-    /// The layout this template extends, if any.
-    fn extends(&self) -> Option<(&Expr, Span)> {
+    /// The layout this template extends, if any, and the data passed to it.
+    fn extends(&self) -> Option<(&Expr, Option<&Expr>, Span)> {
         self.nodes.iter().find_map(|node| match node {
-            Node::Extends { name, span } => Some((name, *span)),
+            Node::Extends { name, data, span } => Some((name, data.as_ref(), *span)),
             _ => None,
         })
     }
@@ -447,7 +447,7 @@ impl Renderer<'_> {
     }
 
     fn view_body(&mut self, template: &Arc<Compiled>) -> Result<(), Error> {
-        let Some((layout, span)) = template.extends() else {
+        let Some((layout, data, span)) = template.extends() else {
             self.nodes(&template.nodes)?;
             return Ok(());
         };
@@ -469,8 +469,28 @@ impl Renderer<'_> {
         }
         let layout = self.load(&name, span)?;
         let child = template.name.clone();
-        self.view(layout)
-            .map_err(|error| error.with_note(format!("the layout of `{child}`")))
+
+        // `@extends('layout', { … })`: the data is evaluated after the child, in its scope,
+        // and sits over the child's variables in the layout, as in Blade.
+        let base = self.scopes.bindings.len();
+        if let Some(expr) = data {
+            let Value::Map(map) = self.eval(expr)? else {
+                return Err(self.error(
+                    format!(
+                        "a layout's data must be a map like `{{ title: title }}`, but `{expr}` isn't"
+                    ),
+                    expr.span(),
+                ));
+            };
+            for (key, value) in map.iter() {
+                self.scopes.bindings.push((Arc::clone(key), value.clone()));
+            }
+        }
+        let result = self
+            .view(layout)
+            .map_err(|error| error.with_note(format!("the layout of `{child}`")));
+        self.scopes.bindings.truncate(base);
+        result
     }
 
     fn nodes(&mut self, nodes: &[Node]) -> Result<Flow, Error> {
@@ -879,7 +899,7 @@ impl Renderer<'_> {
                 .with_kind(ErrorKind::NotFound));
         };
 
-        if let Some((_, extends)) = template.extends() {
+        if let Some((_, _, extends)) = template.extends() {
             return Err(template
                 .error(Diagnostic::render(
                     format!(
@@ -908,34 +928,61 @@ impl Renderer<'_> {
         result.map_err(|error| error.with_note(format!("included from {caller}")))
     }
 
-    /// The text of a literal attribute value: text and `{{ }}` echoes, unescaped here because
-    /// the attribute bag escapes when it prints.
-    fn interpolate(&self, parts: &[Interp]) -> Result<String, Error> {
-        let mut value = String::new();
+    /// A quoted attribute value on a component tag: literal text and `{{ }}` echoes.
+    ///
+    /// As in Blade, the literal text is template markup and only the echoes are escaped, so
+    /// `title="Tom &amp; Jerry"` prints as written and a trusted-HTML echo isn't escaped. A value
+    /// whose literal text has no `&` and whose echoes are all plain values prints the same
+    /// either way, so it stays a string (escaped when the bag prints); any other value becomes
+    /// trusted HTML.
+    fn interpolate(&self, parts: &[Interp]) -> Result<Value, Error> {
+        let mut text = String::new();
+        let mut markup = String::new();
+        let mut is_markup = false;
         for part in parts {
             match part {
-                Interp::Text(span) => value.push_str(&self.template.source[span.start..span.end]),
-                Interp::Echo(expr) => match self.eval(expr)? {
-                    Value::Null => {}
-                    Value::Str(text) => value.push_str(&text),
-                    Value::Html(html) => value.push_str(html.as_str()),
-                    Value::Slot(slot) => value.push_str(slot.html().as_str()),
-                    Value::Int(number) => value.push_str(&number.to_string()),
-                    Value::Float(number) => value.push_str(&number.to_string()),
-                    Value::Bool(flag) => value.push_str(if flag { "true" } else { "false" }),
-                    other => {
-                        return Err(self.error(
-                            format!(
-                                "can't print `{expr}` in an attribute, which is {}",
-                                article(other.type_name())
-                            ),
-                            expr.span(),
-                        ));
+                Interp::Text(span) => {
+                    let literal = &self.template.source[span.start..span.end];
+                    is_markup |= literal.contains('&');
+                    text.push_str(literal);
+                    markup.push_str(literal);
+                }
+                Interp::Echo(expr) => {
+                    let (plain, trusted) = match self.eval(expr)? {
+                        Value::Null => continue,
+                        Value::Str(value) => (value.to_string(), false),
+                        Value::Html(html) => (html.as_str().to_owned(), true),
+                        Value::Slot(slot) => (slot.html().as_str().to_owned(), true),
+                        Value::Int(number) => (number.to_string(), false),
+                        Value::Float(number) => (number.to_string(), false),
+                        Value::Bool(flag) => {
+                            ((if flag { "true" } else { "false" }).to_owned(), false)
+                        }
+                        other => {
+                            return Err(self.error(
+                                format!(
+                                    "can't print `{expr}` in an attribute, which is {}",
+                                    article(other.type_name())
+                                ),
+                                expr.span(),
+                            ));
+                        }
+                    };
+                    if trusted {
+                        is_markup = true;
+                        markup.push_str(&plain);
+                    } else {
+                        escape_html_into(&mut markup, &plain);
                     }
-                },
+                    text.push_str(&plain);
+                }
             }
         }
-        Ok(value)
+        Ok(if is_markup {
+            Value::Html(Html::trusted(markup))
+        } else {
+            Value::from(text)
+        })
     }
 
     /// Evaluates a tag's attributes, in the caller's scope.
@@ -946,7 +993,7 @@ impl Renderer<'_> {
                 Attr::Literal { name, value, .. } => {
                     let value = match value {
                         None => Value::Bool(true),
-                        Some(parts) => Value::from(self.interpolate(parts)?),
+                        Some(parts) => self.interpolate(parts)?,
                     };
                     bag.insert(name.clone(), value);
                 }
@@ -1071,7 +1118,7 @@ impl Renderer<'_> {
             }
             None => self.component_view(name, span)?,
         };
-        if let Some((_, extends)) = template.extends() {
+        if let Some((_, _, extends)) = template.extends() {
             return Err(template.error(Diagnostic::render(
                 format!(
                     "the component view `{}` extends a layout, which components can't",

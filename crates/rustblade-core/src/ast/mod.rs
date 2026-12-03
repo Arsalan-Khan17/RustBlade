@@ -106,10 +106,13 @@ pub enum Node {
         /// The directive.
         span: Span,
     },
-    /// `@extends('layout')`. Only at the top level of a template, at most once.
+    /// `@extends('layout')` or `@extends('layout', { data })`. Only at the top level of a
+    /// template, at most once.
     Extends {
         /// The layout's name.
         name: Expr,
+        /// Data for the layout, over the child's variables, as in Blade.
+        data: Option<Expr>,
         /// The directive.
         span: Span,
     },

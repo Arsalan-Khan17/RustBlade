@@ -115,7 +115,7 @@ fn with_arguments(lower: &str) -> Option<(&'static str, usize, usize)> {
         "stack" => ("stack", 1, 1),
         "yield" => ("yield", 1, 2),
         "section" => ("section", 1, 2),
-        "extends" => ("extends", 1, 1),
+        "extends" => ("extends", 1, 2),
         "include" => ("include", 1, 2),
         "includeif" => ("includeIf", 1, 2),
         "includewhen" => ("includeWhen", 2, 3),
@@ -646,6 +646,27 @@ mod tests {
 
     /// Regression test (found by the `migrate` fuzz target): a vertical tab in a component tag
     /// counted as a separator in one check and not in the other, and the loop never advanced.
+    #[test]
+    fn converts_what_laravel_io_uses() {
+        // Found by running `rustblade report` on laravel.io's views.
+        assert_eq!(
+            output("@props([\n    'article',\n    'mode' => null,\n])"),
+            "@props(['article'], { 'mode': null })"
+        );
+        assert_eq!(
+            output("@extends('layouts.default', ['hasShadow' => true])"),
+            "@extends('layouts.default', { 'hasShadow': true })"
+        );
+        assert_eq!(
+            output("@if (isset($mode) && $mode == 'edit') E @endif"),
+            "@if(((mode ?? null) != null) && mode == 'edit') E @endif"
+        );
+        assert_eq!(
+            output("<div {{ $attributes->class(['a'])->merge(['role' => 'alert']) }}>"),
+            "<div {{ attributes.class({ 'a': true }).merge({ 'role': 'alert' }) }}>"
+        );
+    }
+
     #[test]
     fn tags_with_unusual_whitespace_terminate() {
         let tab = char::from(11u8);

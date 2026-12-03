@@ -434,3 +434,30 @@ fn nesting_at_the_depth_limit_renders_on_a_small_stack() {
         .join()
         .unwrap();
 }
+
+// --- Found by comparing with Laravel 13 ------------------------------------------------------
+
+#[test]
+fn extends_passes_data_to_the_layout_over_the_childs_variables() {
+    // Blade: `@extends('layouts.default', ['hasShadow' => true])` (laravel.io).
+    let templates = [
+        (
+            "page",
+            "@extends('layout', { shadow: true, title: 'From extends' })\n@section('body')<p>{{ title }}</p>@endsection",
+        ),
+        (
+            "layout",
+            "<main @class({ 'shadow': shadow })><h1>{{ title }}</h1>@yield('body')</main>",
+        ),
+    ];
+    assert_eq!(
+        render(&templates, "page", &context! { title => "From data" }),
+        "<main class=\"shadow\"><h1>From extends</h1><p>From data</p></main>"
+    );
+    let error = fail(
+        &[("page", "@extends('layout', 'x')"), ("layout", "")],
+        "page",
+        &context! {},
+    );
+    assert!(error.message().contains("must be a map"), "{error}");
+}

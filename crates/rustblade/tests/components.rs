@@ -481,3 +481,43 @@ fn deeply_nested_components_stop_at_the_depth_limit_on_a_small_stack() {
         .join()
         .unwrap();
 }
+
+// --- Found by comparing with Laravel 13 ------------------------------------------------------
+
+#[test]
+fn literal_attribute_text_is_markup_as_in_blade() {
+    // Laravel prints a component attribute's literal text as written and escapes only its
+    // echoes, and trims every value it prints.
+    let templates = [
+        (
+            "page",
+            "<x-dyn title=\"Tom &amp; Jerry\" data-b=\"{{ v }} &amp; more\" :data-c=\"v\" data-h=\"{{ h }}\" class=\"  padded  \" />",
+        ),
+        ("components.dyn", "<span {{ attributes }}></span>"),
+    ];
+    let html = rustblade::Html::trusted("<b>bold</b>");
+    assert_eq!(
+        render(&templates, &context! { v => "A&B <i>", h => html }),
+        "<span title=\"Tom &amp; Jerry\" data-b=\"A&amp;B &lt;i&gt; &amp; more\" data-c=\"A&amp;B &lt;i&gt;\" data-h=\"<b>bold</b>\" class=\"padded\"></span>"
+    );
+}
+
+#[test]
+fn attribute_values_used_as_props_are_escaped_once() {
+    // Blade escapes an echo inside a quoted attribute twice when the prop is echoed
+    // (`A&amp;amp;B`); RustBlade escapes it once (docs/COMPATIBILITY.md).
+    let templates = [
+        (
+            "page",
+            "<x-echo title=\"Tom &amp; Jerry\" sub=\"{{ v }} x\" />",
+        ),
+        (
+            "components.echo",
+            "@props({ title: null, sub: null })\n<b>{{ title }}</b><i>{{ sub }}</i>",
+        ),
+    ];
+    assert_eq!(
+        render(&templates, &context! { v => "A&B <i>" }),
+        "<b>Tom &amp; Jerry</b><i>A&amp;B &lt;i&gt; x</i>"
+    );
+}
