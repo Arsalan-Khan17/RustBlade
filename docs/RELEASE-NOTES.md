@@ -57,12 +57,11 @@ A Blade-inspired template engine for Rust. Templates use the `.blade.rs` extensi
 0.x: breaking changes are possible between minor versions and are listed in `CHANGELOG.md`. A 1.0 needs, at least:
 - the compatibility matrix settled;
 - the AST and helper APIs reviewed for stability;
-- the security contact in place;
 - feedback from real use.
 
 ## Before publishing (owner actions)
 
-1. **Security contact:** put the private reporting channel in `SECURITY.md`.
+1. **Security contact:** done. GitHub private vulnerability reporting is enabled and `SECURITY.md` points to it.
 2. **Version and changelog:** move `[Unreleased]` in `CHANGELOG.md` to `[0.1.0]` with the release date.
 3. **Publish in dependency order:**
    1. `rustblade-core`;

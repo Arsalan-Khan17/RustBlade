@@ -148,4 +148,4 @@ Each area of this document was checked against the code, not against the earlier
 
 ## 14. Reporting vulnerabilities
 
-See the root `SECURITY.md`. The private reporting channel is **pending**: the project owner must supply it before the first release.
+See the root `SECURITY.md`. Reports go through GitHub's private vulnerability reporting, enabled on the repository on 2026-12-03.

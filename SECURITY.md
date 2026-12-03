@@ -8,7 +8,7 @@ RustBlade is in early development (0.x) and has not been released yet. Security 
 
 Please **do not** open a public issue for a security problem.
 
-> **Pending: the project owner must supply the private reporting channel before the first release.** Until then, use GitHub's private vulnerability reporting ("Report a vulnerability" on the repository's Security tab) if the owner has enabled it, or contact the repository owner privately through GitHub.
+Report it privately through GitHub: open the repository's **Security** tab and choose **Report a vulnerability** (<https://github.com/Arsalan-Khan17/RustBlade/security/advisories/new>). Only the maintainers can see the report. We can discuss it there, and publish an advisory once a fix is released.
 
 Please include:
 

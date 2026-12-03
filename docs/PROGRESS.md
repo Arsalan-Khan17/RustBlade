@@ -95,10 +95,9 @@ nightly 2026-12-01, `-O`, 120 s per target.
 
 ### Owner actions before release
 
-1. Supply the private security contact for `SECURITY.md`.
-2. Enable private vulnerability reporting on GitHub, if wanted.
-3. Date the changelog.
-4. Publish in dependency order (`docs/RELEASE-NOTES.md`).
+1. ~~Supply the private security contact~~ and ~~enable private vulnerability reporting~~: done 2026-12-03. Reporting is enabled on the repository, and `SECURITY.md` points to it.
+2. Date the changelog.
+3. Publish in dependency order (`docs/RELEASE-NOTES.md`).
 
 ---
 
