@@ -3,7 +3,7 @@
 ## Trial on real Laravel views
 
 **Date:** 2026-12-03
-**Status:** Done. The owner asked to try RustBlade on a real Laravel project before publishing.
+**Status:** Done. The owner asked to try RustBlade on a real Laravel project before publishing. All 13 CI jobs passed on the fixes ([run 47061215282](https://github.com/Arsalan-Khan17/RustBlade/actions/runs/47061215282)).
 
 **What was run.**
 
