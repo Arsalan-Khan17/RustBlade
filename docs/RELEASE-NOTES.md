@@ -1,3 +1,43 @@
+# RustBlade 0.3.0 — release notes
+
+**Released 2026-12-04.** Still 0.x: the API may change before 1.0 (`docs/ROADMAP.md`). Nothing from 0.2 changes or breaks; everything new is opt-in.
+
+## What's new: compiled templates
+
+Blade allows any PHP inside `{{ }}`, because Blade compiles the template to PHP. RustBlade 0.3 does the same at build time. With the `derive` feature, a template is turned into Rust when your crate builds, so `{{ }}` and directive arguments take **any Rust expression**, including your own types' methods, and the compiler checks them.
+
+```toml
+rustblade = { version = "0.3", features = ["derive"] }
+```
+
+```rust
+// resources/views/users/index.blade.rs:
+//   @foreach(users as user)<li>{{ user.full_name() }}</li>@endforeach
+let html = rustblade::view!("users.index", users = &users);
+```
+
+- **Two ways in.** `view!` works like Blade's `view('users.index', compact('users'))`: variable types are inferred and no struct is needed. `#[derive(Template)]` is the typed alternative.
+- **What compiles:**
+  - expressions and conditions, including `if let`;
+  - `@switch`, where cases are Rust patterns;
+  - loops with `loop`, includes and layouts;
+  - stacks and `@once`, `@class`/`@style`, `@json`/`@js`, and fragments;
+  - components with props, attribute bags, and named and optional slots.
+- **Checked by the compiler:**
+  - `{!! !!}` only compiles for trusted HTML;
+  - a component can't read the caller's variables;
+  - template errors name the file, line and column.
+- **Tested against the runtime engine:** equivalence tests render the same pages both ways and require byte-identical HTML.
+- **Runtime templates stay the default,** for hot reload and Laravel Rust's view loading. A compiled template needs a rebuild when it changes.
+
+The full guide is `docs/COMPILED.md`. The framework READMEs show how to return a compiled view from Axum, Actix Web and Laravel Rust handlers.
+
+## Upgrading from 0.2
+
+No changes are needed. To use compiled templates, enable the `derive` feature. The new crate `rustblade-macros` comes with it; don't depend on it directly.
+
+---
+
 # RustBlade 0.2.1 — release notes
 
 **Released 2026-12-03.** Documentation only: each crate has its own README on crates.io, with examples that are compiled and tested, and the `rustblade` crate docs are current. Nothing changed in the API or in templates, so no upgrade steps are needed from 0.2.0.

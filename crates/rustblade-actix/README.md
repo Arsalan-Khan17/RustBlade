@@ -4,8 +4,8 @@
 
 ```toml
 [dependencies]
-rustblade = "0.2"
-rustblade-actix = "0.2"
+rustblade = "0.3"
+rustblade-actix = "0.3"
 ```
 
 ## Example
@@ -39,11 +39,27 @@ async fn main() -> std::io::Result<()> {
 
 The repository's `examples/actix` serves a small site, and its tests check that every page is byte-identical to a direct render.
 
+## Compiled templates
+
+`Views` renders runtime templates. A compiled template (`rustblade::view!`, feature `derive`) is already a `String` of HTML, so send it as the body:
+
+```rust,no_run
+use actix_web::HttpResponse;
+
+async fn receipt() -> HttpResponse {
+    let total = 1650;
+    // Usually a file: rustblade::view!("orders.receipt", total)
+    let html = rustblade::view!(source = "<p>{{ total / 100 }}.{{ format!(\"{:02}\", total % 100) }}</p>", total);
+    HttpResponse::Ok().content_type("text/html; charset=utf-8").body(html)
+}
+```
+
 ## Versions
 
 | rustblade-actix | actix-web | Rust |
 |---|---|---|
-| 0.2 | 4.20+ | 1.89+ (actix-web's own minimum) |
+| 0.3 | 4.20+ | 1.89+ (actix-web's own minimum) |
+| 0.2 | 4.20+ | 1.89+ |
 
 This crate follows Actix Web's breaking releases, so its version can move independently of `rustblade` after 1.0.
 

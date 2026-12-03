@@ -1,12 +1,16 @@
 # rustblade-macros
 
-The `#[derive(Template)]` macro for [RustBlade](https://crates.io/crates/rustblade)'s compiled templates.
+The `view!` and `#[derive(Template)]` macros for [RustBlade](https://crates.io/crates/rustblade)'s compiled templates. They turn a `.blade.rs` template into Rust at build time, so `{{ }}` takes any Rust expression.
 
-**Use it through `rustblade`**, with its `derive` feature, which re-exports the macro next to the `Template` trait:
+**Use them through `rustblade`**, with its `derive` feature, which re-exports them next to the `Template` trait and the runtime support they call:
 
 ```toml
 [dependencies]
-rustblade = { version = "0.2", features = ["derive"] }
+rustblade = { version = "0.3", features = ["derive"] }
+```
+
+```rust,ignore
+let html = rustblade::view!("users.index", users = &users);
 ```
 
 See [`docs/COMPILED.md`](https://github.com/Arsalan-Khan17/RustBlade/blob/main/docs/COMPILED.md) for what compiled templates support.

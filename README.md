@@ -18,11 +18,13 @@ RustBlade is a planned Rust-native, Blade-inspired template engine. Templates us
 
 ## Status
 
-**0.2.1, released 2026-12-03** on crates.io ([release notes](docs/RELEASE-NOTES.md)). This is an early 0.x release, and the API may still change before 1.0 ([roadmap](docs/ROADMAP.md)).
+**0.3.0, released 2026-12-04** on crates.io ([release notes](docs/RELEASE-NOTES.md)). This is an early 0.x release, and the API may still change before 1.0 ([roadmap](docs/ROADMAP.md)).
 
 ```toml
 [dependencies]
-rustblade = "0.2"
+rustblade = "0.3"
+# For compiled templates, with any Rust expression in {{ }}:
+# rustblade = { version = "0.3", features = ["derive"] }
 ```
 
 RustBlade renders `.blade.rs` templates with:
@@ -31,7 +33,8 @@ RustBlade renders `.blade.rs` templates with:
 - conditionals, loops with Blade's `loop` metadata, `@class`, `@style`, `@json` and `@js`;
 - includes, layout inheritance (`@extends`, `@section`, `@yield`, `@parent`) and stacks (`@push`, `@stack`, `@once`);
 - Blade-style components: `<x-alert type="success">`, `@props`, named slots, attribute bags with `merge`/`class`, `@aware`, and Rust-backed components;
-- a small Rust-native expression language with `??`, `?.` and registered helpers.
+- a small Rust-native expression language with `??`, `?.`, Rust's std methods on values (`name.to_uppercase()`, `items.len()`) and `format(..)`;
+- **compiled templates** (opt-in): `rustblade::view!("users.index", users = &users)` compiles a template at build time, so `{{ }}` takes any Rust expression ([below](#compiled-templates-any-rust-in-)).
 
 Parsed templates are cached, with optional development reload. `.blade.rs` views work in [Laravel Rust](https://github.com/laravel/rust-framework) through `rustblade-laravel` (below); `docs/COMPATIBILITY.md` shows exactly what is supported and tested. Escaping is verified in Chromium, Firefox and WebKit (`tests/browser`). See `examples/basic` for a small multi-page site (`cargo run -p rustblade-example-basic -- users.index`).
 

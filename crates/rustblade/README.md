@@ -7,7 +7,7 @@
 
 ```toml
 [dependencies]
-rustblade = "0.2"
+rustblade = "0.3"
 ```
 
 ## Example
@@ -104,7 +104,7 @@ fn main() -> Result<(), rustblade::Error> {
 Blade allows any PHP in `{{ }}` because PHP runs the compiled template. With the `derive` feature, RustBlade does the same at build time: `view!` turns a template into Rust code, so `{{ }}` takes **any Rust expression**, including your own types' methods, and the compiler checks it. Variables are passed like Blade's `view('…', compact(…))`, with their types inferred:
 
 ```toml
-rustblade = { version = "0.2", features = ["derive"] }
+rustblade = { version = "0.3", features = ["derive"] }
 ```
 
 ```rust
@@ -139,6 +139,7 @@ Compiled templates support layouts, includes, components, stacks, `@switch` (wit
 | [`rustblade-axum`](https://crates.io/crates/rustblade-axum) | Axum handlers |
 | [`rustblade-actix`](https://crates.io/crates/rustblade-actix) | Actix Web handlers |
 | [`rustblade-cli`](https://crates.io/crates/rustblade-cli) | the `rustblade` command: check templates, and migrate Laravel `.blade.php` views |
+| [`rustblade-macros`](https://crates.io/crates/rustblade-macros) | `view!` and `#[derive(Template)]`; use them through this crate's `derive` feature |
 
 ## Documentation
 

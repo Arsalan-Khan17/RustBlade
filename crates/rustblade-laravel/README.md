@@ -4,7 +4,7 @@
 
 ```toml
 [dependencies]
-rustblade-laravel = "0.2"
+rustblade-laravel = "0.3"
 ```
 
 ## Setup
@@ -80,6 +80,21 @@ impl ServiceProvider for Views {
 }
 ```
 
+## Compiled templates
+
+`view("…")` renders runtime `.blade.rs` views, with hot reload and Laravel Rust's view finder. For a view whose `{{ }}` should hold any Rust expression, compile it with `rustblade::view!` (add `rustblade = { version = "0.3", features = ["derive"] }`) and return it as Laravel Rust's `Html`:
+
+```rust,no_run
+use laravel::view::Html;
+
+fn receipt(total: u32) -> Html {
+    // Usually a file: rustblade::view!("orders.receipt", total)
+    Html::raw(rustblade::view!(source = "<p>{{ total / 100 }}.{{ format!(\"{:02}\", total % 100) }}</p>", total))
+}
+```
+
+Laravel's helpers (`@csrf`, `url(..)`, `old(..)` …) come from the runtime adapter, so compiled templates don't have them; pass the values in as variables.
+
 ## Moving from PHP Laravel
 
 The [`rustblade-cli`](https://crates.io/crates/rustblade-cli) command reports on your `.blade.php` views and converts what has an exact equivalent.
@@ -88,7 +103,8 @@ The [`rustblade-cli`](https://crates.io/crates/rustblade-cli) command reports on
 
 | rustblade-laravel | laravel-rust | Rust |
 |---|---|---|
-| 0.2 | 0.1.4+ | 1.99+ (Laravel Rust's own minimum) |
+| 0.3 | 0.1.4+ | 1.99+ (Laravel Rust's own minimum) |
+| 0.2 | 0.1.4+ | 1.99+ |
 
 This crate follows Laravel Rust's breaking releases, so its version can move independently of `rustblade` after 1.0.
 

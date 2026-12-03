@@ -4,8 +4,8 @@
 
 ```toml
 [dependencies]
-rustblade = "0.2"
-rustblade-axum = "0.2"
+rustblade = "0.3"
+rustblade-axum = "0.3"
 ```
 
 ## Example
@@ -37,10 +37,25 @@ async fn main() {
 
 The repository's `examples/axum` serves a small site, and its tests check that every page is byte-identical to a direct render.
 
+## Compiled templates
+
+`Views` renders runtime templates. A compiled template (`rustblade::view!`, feature `derive`) is already a `String` of HTML, so return it in Axum's `Html`:
+
+```rust,no_run
+use axum::response::Html;
+
+async fn receipt() -> Html<String> {
+    let total = 1650;
+    // Usually a file: rustblade::view!("orders.receipt", total)
+    Html(rustblade::view!(source = "<p>{{ total / 100 }}.{{ format!(\"{:02}\", total % 100) }}</p>", total))
+}
+```
+
 ## Versions
 
 | rustblade-axum | axum | Rust |
 |---|---|---|
+| 0.3 | 0.8 | 1.85+ |
 | 0.2 | 0.8 | 1.85+ |
 
 This crate follows Axum's breaking releases (its API uses `axum::response::Html`), so its version can move independently of `rustblade` after 1.0.
