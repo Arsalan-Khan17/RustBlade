@@ -53,7 +53,23 @@ The helpers are:
 The directives are `@csrf`, `@method`, `@error … @enderror`, `@session … @endsession` and `@vite`.
 
 - `config` reads only `app.name`, `app.url`, `app.env` and `app.debug`. Laravel Rust's configuration also holds secrets such as `APP_KEY`, which templates can't reach.
-- `route('name')` isn't available: Laravel Rust doesn't expose route lookup by name to other engines. Pass URLs from Rust, or use `url(..)`.
+- `route('name', parameters, absolute)` builds Laravel's URLs for the route names you register (0.4, unreleased; below). Laravel Rust names routes by their handlers and keeps that lookup internal, so Blade's names are registered here.
+
+## Named routes
+
+```rust,no_run
+use rustblade::Routes;
+
+let engine = rustblade_laravel::BladeEngine::new().routes(
+    Routes::new()
+        .add("articles", "/articles")
+        .add("articles.show", "/articles/{article:slug}"),
+);
+// {{ route('articles', { 'tag': tag }) }}   → https://your.host/articles?tag=rust
+// {{ route('articles.show', [article]) }}   → https://your.host/articles/hello-world
+```
+
+Register the engine in your own provider, as in the next section. URLs follow Laravel's rules, checked against Laravel 13.45.
 
 ## Your own helpers and components
 

@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::{Arc, PoisonError, RwLock, Weak};
 
 use laravel::view::{Engine, Html, Template, TemplateError, ViewFinder};
-use rustblade::{Builder, Escape, RenderRequest, RustBlade, Value};
+use rustblade::{Builder, Escape, RenderRequest, Routes, RustBlade, Value};
 
 use crate::helpers;
 use crate::views::{FinderLoader, map_from_json};
@@ -31,6 +31,7 @@ struct Prepared {
 /// [`RustBladeServiceProvider`]: crate::RustBladeServiceProvider
 pub struct BladeEngine {
     configure: Option<Configure>,
+    routes: Option<Arc<Routes>>,
     prepared: RwLock<Vec<Prepared>>,
 }
 
@@ -40,6 +41,7 @@ impl BladeEngine {
     pub fn new() -> Self {
         Self {
             configure: None,
+            routes: None,
             prepared: RwLock::default(),
         }
     }
@@ -68,6 +70,27 @@ impl BladeEngine {
         self
     }
 
+    /// Laravel's `route()` helper for these named routes (decision R-7). Absolute URLs start
+    /// with the current request's scheme and host, as Laravel's do:
+    ///
+    /// ```no_run
+    /// use rustblade::Routes;
+    ///
+    /// let engine = rustblade_laravel::BladeEngine::new().routes(
+    ///     Routes::new()
+    ///         .add("articles", "/articles")
+    ///         .add("articles.show", "/articles/{article:slug}"),
+    /// );
+    /// ```
+    ///
+    /// Laravel Rust names routes by their handlers (`posts::show`) and doesn't share its route
+    /// table, so the names Blade views use (`articles.show`) are registered here.
+    #[must_use]
+    pub fn routes(mut self, routes: Routes) -> Self {
+        self.routes = Some(Arc::new(routes));
+        self
+    }
+
     fn engine_for(&self, template: &Template<'_>) -> Arc<RustBlade> {
         let finder = template.finder();
         let extension = template.extension();
@@ -91,6 +114,12 @@ impl BladeEngine {
         let mut builder = RustBlade::builder();
         if let Some(configure) = &self.configure {
             builder = configure(builder);
+        }
+        if let Some(routes) = &self.routes {
+            let routes = Arc::clone(routes);
+            builder = builder.helper("route", move |args: &[Value]| {
+                routes.call(&laravel::url::to("/"), args)
+            });
         }
         let mut builder = builder.loader(FinderLoader {
             finder: Arc::downgrade(finder),

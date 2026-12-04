@@ -259,6 +259,23 @@ impl Evaluator<'_> {
                 }
             }
             Expr::Binary { op, lhs, rhs, span } => self.binary(*op, lhs, rhs, lenient, *span),
+            // PHP's conditional: only the chosen branch is evaluated.
+            Expr::Conditional {
+                condition,
+                then,
+                otherwise,
+                ..
+            } => {
+                let value = self.eval(condition, lenient)?;
+                if value.is_truthy() {
+                    match then {
+                        Some(then) => self.eval(then, lenient),
+                        None => Ok(value),
+                    }
+                } else {
+                    self.eval(otherwise, lenient)
+                }
+            }
             Expr::List { items, .. } => Ok(Value::from(
                 items
                     .iter()

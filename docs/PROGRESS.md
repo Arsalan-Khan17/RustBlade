@@ -1,5 +1,51 @@
 # RustBlade Progress Log
 
+## 0.4, step 2: `route()` (R-7) and the conditional operator (R-2)
+
+**Date:** 2026-12-04
+**Status:** Done, unreleased. The owner asked to continue 0.4 and to keep everything as close to Laravel Blade as possible.
+
+**`route()` (R-7):**
+- `rustblade::Routes` holds named routes in Laravel's URI syntax.
+  - `Builder::routes` registers the `route(name, parameters = [], absolute = true)` helper.
+  - `BladeEngine::routes` does the same in the Laravel Rust adapter, with absolute URLs on the request's origin (`laravel::url::to`).
+- **The URL generation is a port of Laravel 13.45's `RouteUrlGenerator`,** function by function: `formatParameters`, `replaceNamedParameters`, `replaceRouteParameters`, `getRouteQueryString` (`http_build_query`, RFC 3986), `rawurlencode` plus `$dontEncode`, and the error messages.
+  - Porting it exactly kept one quirk. `getOptionalParameterNames()` returns null values, so `isset` is false and optional parameters count as required when positional values are matched. That's why `/archive/{year?}/{month?}` with `[2024]` gives `/archive/2024`.
+- **Why a registered route map:** Laravel Rust names routes by handler (`posts::show`) and keeps its name lookup `pub(crate)`. Laravel Rust 0.1.4's source shows this: `RouteTable::destination_named` is crate-private.
+- **Checked against Laravel:** `crates/rustblade/tests/routes` has 10 routes and 43 cases, covering named, positional, optional and `{name:field}` parameters, models, query strings, encoding, relative URLs and errors. `laravel.php` asks Laravel 13.45 for each, and all 43 match.
+- **Adapter test:** a real Laravel Rust app renders `route()`, both outside a request (`APP_URL`) and in one.
+- **Documented differences** (`docs/COMPATIBILITY.md` §4, item 11):
+  - a model passed directly goes in a list (`[article]`), which `migrate` writes;
+  - a map inside the parameters is read as a model, so a nested query array must be a list or flat keys;
+  - domain routes, `URL::defaults` and signed URLs aren't supported.
+
+**The conditional operator (R-2):**
+- `a ? b : c` and `a ?: b` (also `? :`) in runtime templates, as a new `Expr::Conditional`. This is an addition: `Expr` is `non_exhaustive`.
+- **PHP 8's rules:**
+  - looser than `??`;
+  - the middle operand may be any expression;
+  - `?:` chains;
+  - `a ? b : c ? d : e` is an error that asks for parentheses.
+- Only the chosen branch is evaluated.
+- **Checked against Laravel:** a new conformance page (`ternary`) with nested, short and `??`-mixed forms is **byte-identical** with Laravel 13.45. The full run is 18 pages: 6 identical, 5 equal apart from whitespace, 3 equal as parsed HTML, and 4 known differences, the same as before.
+
+**Migration:**
+- `route()` and PHP's conditional now convert in runtime migration.
+  - `route('x', $model)` becomes `route('x', [model])`, following `Arr::wrap`.
+  - `report` warns where the wrapped value is a variable, in case it holds an array of parameters.
+- **laravel.io, runtime `report`:** 793 manual items at 0.3.0, 719 with `route()`, and **688** with the conditional. Most remaining `route()` calls pass a method result (`$article->slug()`), which runtime templates don't run (D-6).
+
+**Checks:**
+- 363 Rust tests pass, 0 fail;
+- fmt and clippy (`-D warnings`, all features) are clean;
+- the MSRV checks pass on 1.85;
+- the public-API listings were regenerated, and every change is an addition.
+- A test-only fix: in the full workspace, another crate enables serde_json's `arbitrary_precision`, so the route test reads JSON numbers in that form too.
+
+**Open for R-6 (custom directives):** laravel.io's own `Blade::directive`s don't print anything. `@title` (29 uses), `@canonical` (5) and `@shareImage` (1) each set a PHP variable for the layout (`<?php $title = … ?>`), so "map `@name(args)` to a helper" wouldn't cover them. This needs the owner's decision.
+
+---
+
 ## 0.4, step 1: migration to compiled templates (R-9)
 
 **Date:** 2026-12-04

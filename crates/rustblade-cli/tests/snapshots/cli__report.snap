@@ -111,7 +111,7 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
     },
     {
       "file": "partials/account.blade.php",
-      "converted": 1,
+      "converted": 2,
       "issues": [
         {
           "line": 1,
@@ -126,13 +126,6 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
           "severity": "manual",
           "construct": "{{ auth()->user()->name }}",
           "message": "the PHP function `auth()` has no Rust std equivalent or RustBlade helper; compute the value in Rust, or register a helper"
-        },
-        {
-          "line": 4,
-          "column": 14,
-          "severity": "manual",
-          "construct": "{{ route('login') }}",
-          "message": "the PHP function `route()` has no Rust std equivalent or RustBlade helper; compute the value in Rust, or register a helper"
         },
         {
           "line": 5,
@@ -154,7 +147,7 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
       "issues": []
     }
   ],
-  "converted": 68,
-  "manual": 14,
+  "converted": 69,
+  "manual": 13,
   "warnings": 2
 }

@@ -516,6 +516,15 @@ impl Builder {
         self
     }
 
+    /// Registers Laravel's `route()` helper for these named routes (decision R-7):
+    /// `{{ route('articles.show', [article]) }}` gives the URL Laravel gives. See [`Routes`].
+    ///
+    /// [`Routes`]: crate::Routes
+    #[must_use]
+    pub fn routes(self, routes: crate::Routes) -> Self {
+        self.helper("route", crate::routes::helper(Arc::new(routes)))
+    }
+
     /// Builds the engine.
     #[must_use]
     pub fn build(self) -> RustBlade {

@@ -48,9 +48,9 @@ Performance is **not** a 1.0 criterion. It is a goal with measured targets (0.5)
 | R-5 | MSRV policy | **Six months of stable Rust**, raised only in minor releases. | **done in 0.2** (A11) |
 | R-8 | Arbitrary Rust in `{{ }}`, as Blade allows any PHP | **Compiled templates, opt-in.** The owner added `view!` as the Blade-like way in. | **decided by the owner, shipped in 0.3.0** (A14) |
 | R-1 | Arithmetic and string concatenation in runtime templates | **Leave them out for now**: across the three codebases, arithmetic appears 0 times and concatenation 6 times. Compiled templates already have both. | open; review at 0.4 |
-| R-2 | The ternary `a ? b : c` in runtime templates (42 uses) | **Add it in 0.4**, with PHP's precedence. Compiled templates use Rust's `if … { } else { }` expression. | open; 0.4 |
+| R-2 | The ternary `a ? b : c` in runtime templates (42 uses) | **Add it in 0.4**, with PHP's precedence. Compiled templates use Rust's `if … { } else { }` expression. | **done** for 0.4 (unreleased) |
 | R-6 | Custom directives (`Blade::directive`, 47 uses in laravel.io) | **In 0.4, limited:** a directive registered in Rust maps `@name(args)` to a helper or a component, in both modes. | open; 0.4 |
-| R-7 | `route('name')` (145 uses); Laravel Rust keeps route-name lookup internal | **Both:** let applications register a route map with the adapter in 0.4, and ask Laravel Rust upstream for a public lookup. | open; 0.4 |
+| R-7 | `route('name')` (145 uses); Laravel Rust keeps route-name lookup internal | **Both:** let applications register a route map with the adapter in 0.4, and ask Laravel Rust upstream for a public lookup. | route map **done** for 0.4 (unreleased); upstream issue not filed yet |
 | R-9 | Should `rustblade migrate` produce compiled templates? Method calls on models (256 uses) and class components (111) are the biggest blockers, and compiled templates can call methods. | **Yes, as an option:** `rustblade migrate --compiled` keeps method calls (`$user->fullName()` → `user.full_name()`) and leaves checking them to the compiler. Runtime output stays the default. | **decided by the owner, 2026-12-04; done** for 0.4 (unreleased) |
 
 ## 4. Releases
@@ -75,9 +75,10 @@ Performance is **not** a 1.0 criterion. It is a goal with measured targets (0.5)
 
 The goal is to cut the "manual work" count on real views. The baseline is laravel.io: 793 manual items.
 
-- **Language** (R-2): the ternary operator in runtime templates, which `rustblade migrate` converts. Review R-1 against any real-use evidence.
+- **Language** (R-2): **done, unreleased.** `a ? b : c` and `a ?: b` with PHP 8's rules; `rustblade migrate` converts them; the Laravel conformance page is byte-identical. Review R-1 against any real-use evidence.
 - **Custom directives** (R-6), in both modes, with `rustblade migrate` mapping registered ones.
-- **`route()`** (R-7): `rustblade-laravel` accepts a route-name map, and `route('name', params)` builds URLs from it. An upstream issue is filed with Laravel Rust.
+- **`route()`** (R-7): **done, unreleased**, except the upstream issue. `Routes` in `rustblade` (any framework) and `BladeEngine::routes` in the adapter; a port of Laravel's `RouteUrlGenerator`, matching Laravel 13.45 on 43 cases.
+  - Measured on laravel.io: runtime `report` went from 793 manual items (0.3.0) to 719 with `route()`, and 688 with the conditional too. Most of the remaining `route()` calls pass a method call (`$article->slug()`), which runtime templates don't run (D-6).
 - **Migration to compiled templates** (R-9): **done, unreleased.** `rustblade migrate --compiled` and `report --compiled` write templates for `view!`: method calls, arithmetic, concatenation, the ternary operator and `@isset` convert to Rust (`docs/MIGRATION.md`).
   - Measured on laravel.io: 793 manual items with `report`, **573** with `report --compiled`. The largest remaining groups are `route()` (154) and class components (111).
   - Validated end to end: `crates/rustblade/tests/migrated` converts Blade views, renders them with `view!`, and matches Laravel 13.45's HTML apart from whitespace.

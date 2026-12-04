@@ -325,6 +325,7 @@ fn helper(name: &str) -> Option<&'static str> {
         "csp_nonce" => "csp_nonce",
         "asset" => "asset",
         "config" => "config",
+        "route" => "route",
         _ => return None,
     })
 }
@@ -668,8 +669,8 @@ impl Parser {
             "==" | "===" => ("==", 4),
             "!=" | "!==" | "<>" => ("!=", 4),
             "<" | "<=" | ">" | ">=" => (op, 5),
-            "." | "+" | "-" | "*" | "/" | "%" | "**" | "?" | "?:" | "=" | "<=>" | "&" | "|"
-            | "^" | "instanceof" => (op, 6),
+            "." | "+" | "-" | "*" | "/" | "%" | "**" | "=" | "<=>" | "&" | "|" | "^"
+            | "instanceof" => (op, 6),
             _ => return None,
         })
     }
@@ -695,8 +696,25 @@ impl Parser {
             let rhs = self.expression(next)?;
             lhs = format!("{lhs} {op} {rhs}");
         }
-        if let Some(op @ ("?" | "?:")) = self.punct() {
-            return Err(Self::refuse_operator(op));
+        // PHP's conditional (decision R-2), looser than `??`. RustBlade's parser applies PHP 8's
+        // rule that `a ? b : c ? d : e` needs parentheses when `finish` checks the result.
+        if min <= 1 {
+            // `?:`, or `? :` with a space, which PHP also reads as the short form.
+            let spaced = self.punct() == Some("?")
+                && self.tokens.get(self.pos + 1) == Some(&Tok::Punct(":"));
+            if spaced {
+                self.pos += 2;
+            }
+            if spaced || self.eat("?:") {
+                let otherwise = self.expression(1)?;
+                return Ok(format!("{lhs} ?: {otherwise}"));
+            }
+            if self.eat("?") {
+                let then = self.expression(1)?;
+                self.expect(":")?;
+                let otherwise = self.expression(1)?;
+                return Ok(format!("{lhs} ? {then} : {otherwise}"));
+            }
         }
         Ok(lhs)
     }
@@ -945,6 +963,25 @@ impl Parser {
                             "the PHP function `{word}()` has no Rust std equivalent or RustBlade helper; compute the value in Rust, or register a helper"
                         ));
                     };
+                    let mut args = args;
+                    // `route('name', $model)`: Laravel wraps a value that isn't an array
+                    // (`Arr::wrap`), and RustBlade takes a list for positional parameters.
+                    if helper == "route"
+                        && args
+                            .get(1)
+                            .is_some_and(|arg| !arg.starts_with('[') && !arg.starts_with('{'))
+                    {
+                        let literal = args[1].starts_with('\'')
+                            || args[1]
+                                .chars()
+                                .all(|c| c.is_ascii_digit() || c == '.' || c == '-');
+                        if !literal {
+                            warn(
+                                "`route()`'s parameters: a value that isn't an array literal is one parameter, such as a model or an id, as in Laravel; if it holds an array of parameters, remove the `[ ]` around it",
+                            );
+                        }
+                        args[1] = format!("[{}]", args[1]);
+                    }
                     (format!("{helper}({})", args.join(", ")), None)
                 }
             },
@@ -1285,6 +1322,29 @@ mod tests {
             ("$x !== null", "x != null"),
             ("$x <> 1", "x != 1"),
             ("count($items) > 0", "items.len() > 0"),
+            ("route('home')", "route('home')"),
+            ("$a ? 'x' : 'y'", "a ? 'x' : 'y'"),
+            ("$a ?: 'x'", "a ?: 'x'"),
+            ("$a ? : 'x'", "a ?: 'x'"),
+            ("$n > 1 ? 'many' : 'one'", "n > 1 ? 'many' : 'one'"),
+            ("$a ?? $b ? 'x' : 'y'", "a ?? b ? 'x' : 'y'"),
+            ("$a ? ($b ? 1 : 2) : 3", "a ? (b ? 1 : 2) : 3"),
+            (
+                "route('articles', ['tag' => $tag])",
+                "route('articles', { 'tag': tag })",
+            ),
+            (
+                "route('articles.show', $article)",
+                "route('articles.show', [article])",
+            ),
+            (
+                "route('articles.show', 5, false)",
+                "route('articles.show', [5], false)",
+            ),
+            (
+                "route('users.posts', [$user, $post])",
+                "route('users.posts', [user, post])",
+            ),
             ("TRUE", "true"),
             ("-1", "-1"),
             ("['a' => 1, 'b' => $c]", "{ 'a': 1, 'b': c }"),
@@ -1385,15 +1445,14 @@ mod tests {
         for (php, reason) in [
             ("'Hello ' . $name", "string concatenation"),
             ("$a + 1", "arithmetic"),
-            ("$a ? 'x' : 'y'", "ternary"),
-            ("$a ?: 'x'", "ternary"),
             ("$user->fullName()", "method call"),
             ("Str::upper($x)", "static access"),
             ("\"Hi $name\"", "interpolation"),
             ("(int) $x", "casts"),
+            ("$a ? 1 : $b ? 2 : 3", "needs parentheses"),
             (
-                "route('home')",
-                "`route()` has no Rust std equivalent or RustBlade helper",
+                "now()",
+                "`now()` has no Rust std equivalent or RustBlade helper",
             ),
             ("__('Welcome')", "`__()` has no Rust std equivalent"),
             ("number_format($total, 2)", "thousands separators"),
@@ -1479,7 +1538,8 @@ mod compiled_tests {
             ("$a ?? 'x'", "`??` has no Rust operator"),
             ("$a ?: 'x'", "`?:` has no Rust operator"),
             ("$user?->name", "`?->`"),
-            ("route('home')", "has no Rust std equivalent"),
+            ("route('home')", "exists only in runtime templates"),
+            ("now()", "has no Rust std equivalent"),
             ("url('/')", "exists only in runtime templates"),
             ("Str::limit($a, 3)", "static access"),
             ("$this->title", "`$this`"),

@@ -262,3 +262,14 @@
 @endif
 === data/strings.json
 {"name": "Straße Ünal", "code": "ÀBC-Def", "tags": ["php", "rust"], "padded": "  hello  ", "title": "Blade in Rust", "path": "/docs/index.html", "slug": "hello-big-world"}
+=== views/cases/ternary.blade.php
+<p>{{ $count > 1 ? 'many' : 'one' }} {{ $name ?: 'Anonymous' }} {{ $nick ? : 'none' }}</p>
+<p>{{ $user->admin ? 'Admin' : ($user->editor ? 'Editor' : 'Reader') }}</p>
+<p>{{ $user->admin ? 'Admin' : $user->name ?? 'nobody' }}</p>
+<p>{{ $missing ?? null ? 'set' : 'unset' }} {{ $zero ? 'truthy' : 'falsy' }} {{ $count ? $count > 2 ? 'big' : 'small' : 'none' }}</p>
+<p class="{{ $active ? 'on' : 'off' }}">{{ $tags ? implode(', ', $tags) : 'untagged' }}</p>
+@if ($count > 1 ? $user->editor : false)
+<p>editor of many</p>
+@endif
+=== data/ternary.json
+{"count": 3, "name": "", "nick": null, "user": {"admin": false, "editor": true, "name": "Ada <L>"}, "zero": 0, "active": true, "tags": ["php", "rust"]}

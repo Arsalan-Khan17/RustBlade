@@ -1,0 +1,12 @@
+[
+  ["home", "/"],
+  ["articles", "/articles"],
+  ["articles.show", "/articles/{article}"],
+  ["articles.slug", "/posts/{article:slug}"],
+  ["articles.page", "/articles/{article}/page/{page?}"],
+  ["users.posts", "/users/{user}/posts/{post}"],
+  ["archive", "/archive/{year?}/{month?}"],
+  ["search", "/search"],
+  ["files", "/files/{path}"],
+  ["teams.members", "/teams/{team:slug}/members/{member}"]
+]

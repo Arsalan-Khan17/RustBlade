@@ -145,6 +145,7 @@ pub fn rustblade::Builder::namespace(self, impl core::convert::Into<alloc::strin
 pub const fn rustblade::Builder::raw_output(self, rustblade::RawOutput) -> Self
 pub const fn rustblade::Builder::reload(self, bool) -> Self
 pub fn rustblade::Builder::root(self, impl core::convert::Into<std::path::PathBuf>) -> Self
+pub fn rustblade::Builder::routes(self, rustblade::Routes) -> Self
 pub fn rustblade::Builder::share<T: serde_core::ser::Serialize + ?core::marker::Sized>(self, &str, &T) -> Self
 pub struct rustblade::Context
 impl rustblade::Context
@@ -202,6 +203,18 @@ pub fn rustblade::RenderRequest::source(impl core::convert::Into<alloc::string::
 pub fn rustblade::RenderRequest::view(impl core::convert::Into<alloc::string::String>) -> Self
 impl core::fmt::Debug for rustblade::RenderRequest
 pub fn rustblade::RenderRequest::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct rustblade::Routes
+impl rustblade::Routes
+pub fn rustblade::Routes::add(self, impl core::convert::Into<alloc::string::String>, &str) -> Self
+pub fn rustblade::Routes::call(&self, &str, &[rustblade_core::value::Value]) -> core::result::Result<rustblade_core::value::Value, alloc::string::String>
+pub fn rustblade::Routes::has(&self, &str) -> bool
+pub fn rustblade::Routes::new() -> Self
+pub fn rustblade::Routes::root(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rustblade::Routes::root_url(&self) -> &str
+pub fn rustblade::Routes::url(&self, &str, &rustblade_core::value::Value, bool) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rustblade::Routes::url_from(&self, &str, &str, &rustblade_core::value::Value, bool) -> core::result::Result<alloc::string::String, alloc::string::String>
+impl core::default::Default for rustblade::Routes
+pub fn rustblade::Routes::default() -> Self
 pub struct rustblade::RustBlade
 impl rustblade::RustBlade
 pub fn rustblade::RustBlade::builder() -> rustblade::Builder

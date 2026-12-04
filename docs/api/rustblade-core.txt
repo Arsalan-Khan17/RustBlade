@@ -261,6 +261,11 @@ pub rustblade_core::expression::Expr::Call
 pub rustblade_core::expression::Expr::Call::args: alloc::vec::Vec<rustblade_core::expression::Expr>
 pub rustblade_core::expression::Expr::Call::name: alloc::string::String
 pub rustblade_core::expression::Expr::Call::span: rustblade_core::diagnostics::Span
+pub rustblade_core::expression::Expr::Conditional
+pub rustblade_core::expression::Expr::Conditional::condition: alloc::boxed::Box<rustblade_core::expression::Expr>
+pub rustblade_core::expression::Expr::Conditional::otherwise: alloc::boxed::Box<rustblade_core::expression::Expr>
+pub rustblade_core::expression::Expr::Conditional::span: rustblade_core::diagnostics::Span
+pub rustblade_core::expression::Expr::Conditional::then: core::option::Option<alloc::boxed::Box<rustblade_core::expression::Expr>>
 pub rustblade_core::expression::Expr::Get
 pub rustblade_core::expression::Expr::Get::key: alloc::string::String
 pub rustblade_core::expression::Expr::Get::object: alloc::boxed::Box<rustblade_core::expression::Expr>

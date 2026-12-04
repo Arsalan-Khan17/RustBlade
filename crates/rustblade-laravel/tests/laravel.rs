@@ -579,3 +579,70 @@ async fn errors_point_at_the_failing_template_file_and_line() {
         .assert_see("broken.blade.rs:2")
         .assert_see("{{ nmae }}");
 }
+
+// --- route() (decision R-7) -----------------------------------------------------------------
+
+struct RoutesProvider;
+
+impl ServiceProvider for RoutesProvider {
+    fn register(&self, app: &mut Registrar) {
+        app.views().engine(
+            "blade.rs",
+            BladeEngine::new().routes(
+                rustblade::Routes::new()
+                    .add("articles", "/articles")
+                    .add("articles.show", "/articles/{article:slug}"),
+            ),
+        );
+    }
+}
+
+#[tokio::test]
+async fn route_builds_laravels_urls_on_the_request_origin() {
+    let root = Root::new(
+        "routes",
+        &[(
+            "resources/views/links.blade.rs",
+            "{{ route('articles', { 'tag': 'rust' }) }} {{ route('articles.show', [article], false) }}",
+        )],
+    );
+    let app = configure(&root, false)
+        .with_providers(|providers| {
+            providers.add(RoutesProvider);
+        })
+        .with_routing(|routing, _| {
+            routing.routes(|route: &mut Router| {
+                route.get("/links", || async {
+                    #[derive(Serialize)]
+                    struct Article {
+                        id: u32,
+                        slug: &'static str,
+                    }
+                    view(
+                        "links",
+                        data! { article => Article { id: 1, slug: "hello" } },
+                    )
+                });
+            });
+        })
+        .create();
+
+    // Outside a request the root is `APP_URL`, as in Laravel's console.
+    let html = render(
+        &app,
+        view(
+            "links",
+            data! { article => serde_json::json!({ "id": 1, "slug": "hello" }) },
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(html, "https://acme.test/articles?tag=rust /articles/hello");
+
+    // In a request it's the request's scheme and host, from `laravel::url::to`; the test client
+    // sends its requests to `APP_URL`.
+    app.get("/links")
+        .await
+        .assert_ok()
+        .assert_see_html("https://acme.test/articles?tag=rust /articles/hello");
+}

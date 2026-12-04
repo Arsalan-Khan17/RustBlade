@@ -1,7 +1,9 @@
 //! The expression language (`docs/SYNTAX.md` §3).
 //!
 //! ```text
-//! expression = coalesce
+//! expression = conditional
+//! conditional = coalesce ( "?" expression ":" coalesce | "?" ":" coalesce )*
+//!              PHP 8's rules: `a ?: b ?: c` chains; `a ? b : c ? d : e` needs parentheses
 //! coalesce   = or ( "??" coalesce )?            right-associative
 //! or         = and ( "||" and )*
 //! and        = equality ( "&&" equality )*
@@ -13,7 +15,7 @@
 //! ```
 //!
 //! There is no arithmetic or string concatenation (decision D-2), no assignment, and calls are
-//! limited to registered helpers.
+//! limited to registered helpers. The conditional operator follows PHP's (decision R-2).
 
 use std::fmt;
 
@@ -166,6 +168,18 @@ pub enum Expr {
         /// The whole expression.
         span: Span,
     },
+    /// The conditional operator: `condition ? then : otherwise`, or `condition ?: otherwise`
+    /// (`then` is `None`: the condition's value when it is truthy), as in PHP.
+    Conditional {
+        /// The condition.
+        condition: Box<Expr>,
+        /// The value when the condition is truthy; `None` for `?:`.
+        then: Option<Box<Expr>>,
+        /// The value when it isn't.
+        otherwise: Box<Expr>,
+        /// The whole expression.
+        span: Span,
+    },
     /// A list literal, `[a, b]`.
     List {
         /// The items.
@@ -195,6 +209,7 @@ impl Expr {
             | Self::Method { span, .. }
             | Self::Unary { span, .. }
             | Self::Binary { span, .. }
+            | Self::Conditional { span, .. }
             | Self::List { span, .. }
             | Self::Map { span, .. } => *span,
         }
@@ -212,7 +227,7 @@ fn write_list(f: &mut fmt::Formatter<'_>, items: &[Expr]) -> fmt::Result {
 }
 
 fn write_operand(f: &mut fmt::Formatter<'_>, expr: &Expr) -> fmt::Result {
-    if matches!(expr, Expr::Binary { .. }) {
+    if matches!(expr, Expr::Binary { .. } | Expr::Conditional { .. }) {
         write!(f, "({expr})")
     } else {
         write!(f, "{expr}")
@@ -262,6 +277,19 @@ impl fmt::Display for Expr {
                 write!(f, " {} ", op.symbol())?;
                 write_operand(f, rhs)
             }
+            Self::Conditional {
+                condition,
+                then,
+                otherwise,
+                ..
+            } => {
+                write_operand(f, condition)?;
+                match then {
+                    Some(then) => write!(f, " ? {then} : ")?,
+                    None => f.write_str(" ?: ")?,
+                }
+                write_operand(f, otherwise)
+            }
             Self::List { items, .. } => {
                 f.write_str("[")?;
                 write_list(f, items)?;
@@ -296,10 +324,10 @@ enum Tok {
 /// Punctuation, longest first so that `==` is not read as `=`.
 const PUNCTUATION: &[&str] = &[
     "??", "?.", "==", "!=", "<=", ">=", "&&", "||", "=>", "<", ">", "!", "-", ".", ",", ":", "(",
-    ")", "[", "]", "{", "}",
+    ")", "[", "]", "{", "}", "?",
 ];
 
-const UNSUPPORTED: &[&str] = &["+", "*", "/", "%", "?", "=", "~", "|", "&"];
+const UNSUPPORTED: &[&str] = &["+", "*", "/", "%", "=", "~", "|", "&"];
 
 struct Lexer<'a> {
     source: &'a str,
@@ -524,7 +552,6 @@ impl Parser {
             "+" | "*" | "/" | "%" | "~" => {
                 "RustBlade expressions have no arithmetic or string concatenation"
             }
-            "?" => "RustBlade has no `? :` conditional; use `@if` or `??`",
             "=" => "RustBlade expressions can't assign; did you mean `==`?",
             "|" | "&" => "did you mean `||` or `&&`?",
             _ => "RustBlade doesn't have this operator",
@@ -559,9 +586,50 @@ impl Parser {
 
     fn expression(&mut self) -> Result<Expr, Diagnostic> {
         self.enter()?;
-        let expr = self.coalesce();
+        let expr = self.conditional();
         self.depth -= 1;
         expr
+    }
+
+    /// `a ? b : c` and `a ?: b`, with PHP 8's associativity: `?:` chains to the left, the
+    /// middle operand may be any expression, and a conditional as the last operand of another
+    /// needs parentheses (PHP: "Unparenthesized `a ? b : c ? d : e` is not supported").
+    fn conditional(&mut self) -> Result<Expr, Diagnostic> {
+        let mut expr = self.coalesce()?;
+        let mut previous: Option<bool> = None;
+        while self.eat("?").is_some() {
+            let elvis = self.eat(":").is_some();
+            if let Some(previous_elvis) = previous {
+                // PHP allows `a ?: b ?: c`; any other unparenthesised chain is an error.
+                if !(previous_elvis && elvis) {
+                    return Err(Diagnostic::syntax(
+                        "a conditional (`? :`) directly after another needs parentheses, as in PHP 8",
+                        self.here(),
+                    )
+                    .with_help("write `a ? b : (c ? d : e)`"));
+                }
+            }
+            let then = if elvis {
+                None
+            } else {
+                let then = self.expression()?;
+                self.expect(":")?;
+                Some(Box::new(then))
+            };
+            self.enter()?;
+            let otherwise = self.coalesce();
+            self.depth -= 1;
+            let otherwise = otherwise?;
+            let span = expr.span().join(otherwise.span());
+            expr = Expr::Conditional {
+                condition: Box::new(expr),
+                then,
+                otherwise: Box::new(otherwise),
+                span,
+            };
+            previous = Some(elvis);
+        }
+        Ok(expr)
     }
 
     fn binary(op: BinaryOp, lhs: Expr, rhs: Expr) -> Expr {
@@ -799,7 +867,7 @@ impl Parser {
             Tok::Str(value) => literal(Literal::Str(value)),
             Tok::Punct("(") => {
                 self.enter()?;
-                let inner = self.coalesce();
+                let inner = self.conditional();
                 self.depth -= 1;
                 let inner = inner?;
                 self.expect(")")?;
@@ -834,7 +902,7 @@ impl Parser {
                     span: open.join(close),
                 });
             }
-            items.push(self.coalesce()?);
+            items.push(self.conditional()?);
             if let Some(close) = self.eat("]") {
                 return Ok(Expr::List {
                     items,
@@ -867,7 +935,7 @@ impl Parser {
                 }
             };
             self.expect(":")?;
-            entries.push((key, self.coalesce()?));
+            entries.push((key, self.conditional()?));
             if let Some(close) = self.eat("}") {
                 return Ok(Expr::Map {
                     entries,
@@ -1065,6 +1133,31 @@ mod tests {
     }
 
     #[test]
+    fn conditionals_follow_php() {
+        assert_eq!(shown("a ? b : c"), "a ? b : c");
+        assert_eq!(shown("a ?: b"), "a ?: b");
+        assert_eq!(shown("a ? : b"), "a ?: b");
+        // Looser than `??` and `||`, as in PHP.
+        assert_eq!(shown("a ?? b ? c : d"), "(a ?? b) ? c : d");
+        assert_eq!(shown("a || b ? c ?? d : e"), "(a || b) ? c ?? d : e");
+        // `?:` chains to the left; the middle operand may be a conditional.
+        assert_eq!(shown("a ?: b ?: c"), "(a ?: b) ?: c");
+        assert_eq!(shown("a ? b ? c : d : e"), "a ? b ? c : d : e");
+        assert_eq!(shown("a ? b : (c ? d : e)"), "a ? b : (c ? d : e)");
+        // PHP 8 rejects these without parentheses.
+        for source in ["a ? b : c ? d : e", "a ?: b ? c : d", "a ? b : c ?: d"] {
+            let error = parse(source).unwrap_err();
+            assert!(
+                error.message.contains("needs parentheses"),
+                "{source}: {error:?}"
+            );
+        }
+        assert!(parse("a ? b").is_err());
+        // `?.` is still optional access.
+        assert_eq!(shown("a?.b ? 1 : 2"), "a?.b ? 1 : 2");
+    }
+
+    #[test]
     fn precedence_follows_the_specification() {
         // Tightest first: postfix, unary, comparison, equality, &&, ||, ??.
         assert_eq!(shown("!a.b"), "!a.b");
@@ -1110,10 +1203,6 @@ mod tests {
             (
                 "'a' ~ b",
                 "`~` is not supported: RustBlade expressions have no arithmetic or string concatenation",
-            ),
-            (
-                "a ? b : c",
-                "`?` is not supported: RustBlade has no `? :` conditional; use `@if` or `??`",
             ),
             (
                 "a = 1",

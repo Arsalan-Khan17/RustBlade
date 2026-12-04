@@ -10,6 +10,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
   - An end-to-end test converts Blade views, renders them with `view!`, and compares the HTML with Laravel 13.45's.
   - Library: `migrate_with`, `migrate_dir_with`, `report_dir_with` and `Target` in `rustblade-cli`.
 
+- **`route()` (decision R-7).** `Builder::routes(Routes::new().add("articles.show", "/articles/{article:slug}"))` registers Laravel's `route(name, parameters, absolute)` helper; `BladeEngine::routes` does it in the Laravel Rust adapter, with absolute URLs on the request's origin. The URL generation is a port of Laravel's `RouteUrlGenerator`, and 43 cases are checked against Laravel 13.45's output. `rustblade migrate` converts `route()` calls.
+- **The conditional operator in runtime templates (decision R-2):** `a ? b : c` and `a ?: b`, with PHP 8's precedence and associativity; a new `Expr::Conditional`. `rustblade migrate` converts PHP's. The Laravel conformance page for it is byte-identical with Laravel's output.
+- On laravel.io, runtime `report` now lists 688 items needing manual work (793 at 0.3.0).
+
 ### Fixed
 
 - **Compiled templates:** a `@push`, `@prepend` or other code outside the sections of a template that uses `@extends` was dropped. The template now runs in source order before its layout, as in Blade and the runtime engine.

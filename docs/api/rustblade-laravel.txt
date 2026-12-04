@@ -3,6 +3,7 @@ pub struct rustblade_laravel::BladeEngine
 impl rustblade_laravel::BladeEngine
 pub fn rustblade_laravel::BladeEngine::configure(self, impl core::ops::function::Fn(rustblade::engine::Builder) -> rustblade::engine::Builder + core::marker::Send + core::marker::Sync + 'static) -> Self
 pub fn rustblade_laravel::BladeEngine::new() -> Self
+pub fn rustblade_laravel::BladeEngine::routes(self, rustblade::routes::Routes) -> Self
 impl core::default::Default for rustblade_laravel::BladeEngine
 pub fn rustblade_laravel::BladeEngine::default() -> Self
 impl core::fmt::Debug for rustblade_laravel::BladeEngine

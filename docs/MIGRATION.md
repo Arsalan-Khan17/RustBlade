@@ -85,16 +85,20 @@ These PHP functions become their Rust std equivalent, which behaves differently 
 
 `number_format` with thousands separators (the default, `number_format($x, 2)`), `round` to a number of places, `trim` with a character list and `str_replace` with arrays have no Rust std equivalent: they are marked for manual work.
 
+### `route()` and the conditional operator (0.4)
+
+- `$a ? 'x' : 'y'` and `$a ?: 'x'` convert as written (R-2). PHP 8's error for an unparenthesised nested conditional (`a ? b : c ? d : e`) is RustBlade's too, so such an expression stays as a TODO.
+- `route('name', …)` converts (R-7): `['tag' => $tag]` becomes `{ 'tag': tag }`, and a single value that isn't an array, such as `$article` or `5`, goes in a list, `[article]`, as Laravel's `Arr::wrap` does. Where that value is a variable, `report` warns: if it holds an array of parameters rather than a model or an id, remove the `[ ]`. Register the route names with `Routes` (`docs/SYNTAX.md` §5.10).
+
 ## What needs manual work, and why
 
 | Construct | Why it isn't converted | What to do |
 |---|---|---|
 | `.` concatenation, arithmetic | no operators for them (decision D-2) | compute in Rust, or write `{{ a }} {{ b }}` |
-| `?:` ternaries | not in the expression language | `@if`, or `??` for defaults |
 | method calls on application data, `->count()` | they run PHP code (decision D-6 keeps only Blade's own methods) | pass the value from Rust |
 | `Class::method()`, constants, `new`, closures, `$this` | they reach PHP classes | pass the value from Rust; class components become Rust `Component`s |
 | `"…$var…"` interpolation, casts, `@` suppression | not in the expression language | — |
-| PHP functions without a helper (`__()`, `route()`, `auth()`, `now()` …) | no RustBlade helper of the same meaning | register a helper, or pass the value |
+| PHP functions without a helper (`__()`, `auth()`, `now()` …) | no RustBlade helper of the same meaning | register a helper, or pass the value |
 | `@php`, `<?php ?>`, `@inject`, `@use`, `@unset` | they run PHP | move the logic to Rust |
 | `@for`, `@while` | templates can't loop without bound | `@foreach` over a list from Rust |
 | `@auth`, `@guest`, `@can` … | authorisation isn't a template concern here | compute a boolean in Rust, use `@if` |
@@ -185,6 +189,6 @@ View, section and stack names keep Blade's quotes (`@include('rows.user')`). Eac
 
 ### Measured
 
-- **laravel.io** (136 views, commit `8a95a7a`): `report` lists 793 items needing manual work; `report --compiled` lists **573**, with 1,353 constructs converting automatically instead of 1,133. Of the 573, `route()` accounts for 154 and probable class components for 111.
+- **laravel.io** (136 views, commit `8a95a7a`): `report --compiled` lists **573** items needing manual work, with 1,353 constructs converting automatically. Of the 573, `route()` accounts for 154 (it's a Laravel helper, so compiled templates take the URL as a value) and probable class components for 111. For comparison, runtime `report` listed 793 at 0.3.0 and lists 688 with `route()` and the conditional operator (0.4).
 - **End to end:** `crates/rustblade/tests/migrated` holds Blade views (a layout, a partial, a component, a page with method calls, a ternary, concatenation, arithmetic, `@isset`, `@switch`, `@csrf` and `@method`). `rustblade migrate --compiled` converts them with no TODO, and `tests/migrated.rs` renders the result with `view!` and Rust types mirroring the PHP classes. The HTML equals what Laravel 13.45 renders from the originals, apart from whitespace (D-8, as in the Laravel conformance suite).
 - **What the compiler then asks for** in that test: Rust types for the data, and `@switch` on a `&str` (a `String` field needs `@switch(team.plan.as_str())`).

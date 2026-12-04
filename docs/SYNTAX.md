@@ -89,7 +89,8 @@ RustBlade expressions are deliberately small. They read data; they cannot change
 ### 3.1 Grammar
 
 ```ebnf
-expression  = coalesce ;
+expression  = conditional ;
+conditional = coalesce , { "?" , ( expression , ":" | ":" ) , coalesce } ;   (* PHP 8's rules, below *)
 coalesce    = or_expr , { "??" , or_expr } ;              (* right-associative *)
 or_expr     = and_expr , { "||" , and_expr } ;
 and_expr    = equality , { "&&" , equality } ;
@@ -125,12 +126,19 @@ ident       = ( letter | "_" ) , { letter | digit | "_" } ;
 | 5 | `&&` | left |
 | 6 | `\|\|` | left |
 | 7 | `??` | right |
+| 8 | `? :`, `?:` | see below |
 
-`??` binds loosest, so `a ?? b || c` means `a ?? (b || c)`.
+`??` binds tighter than the conditional and looser than everything else, so `a ?? b || c` means `a ?? (b || c)`, and `a ?? b ? c : d` means `(a ?? b) ? c : d`, as in PHP.
+
+**[R-2] The conditional operator, as PHP 8 has it** (0.4):
+- `cond ? a : b` evaluates only the chosen branch; the condition uses RustBlade's truthiness (§3.7, D-5).
+- `value ?: fallback` (also written `? :`) gives `value` when it's truthy, else `fallback`.
+- The middle operand may be any expression, including a conditional: `a ? (b ? c : d) : e` and `a ? b ? c : d : e`.
+- `a ?: b ?: c` chains. Any other conditional directly after another, such as `a ? b : c ? d : e`, is a syntax error that asks for parentheses, as PHP 8's is.
 
 ### 3.3 Evaluation order
 
-Evaluation is strictly left to right. `&&`, `||` and `??` short-circuit. Expressions have no side effects, except helper calls, which hosts must keep side-effect free (documented contract).
+Evaluation is strictly left to right. `&&`, `||`, `??` and the conditional short-circuit. Expressions have no side effects, except helper calls, which hosts must keep side-effect free (documented contract).
 
 ### 3.4 Values and types
 
@@ -422,9 +430,14 @@ The directives call helpers by name. `rustblade-laravel` registers the helpers f
 | `asset(path)` | the path's URL | `laravel::url::to`: Laravel Rust serves `public/` at the root and has no `ASSET_URL`, so this is Laravel's `asset()` without `ASSET_URL` |
 | `config(key, default?)` | `app.name`, `app.url`, `app.env` (string) or `app.debug` (bool); for any other key, the default, or an error without one | `Template::config()`. Only these keys: the configuration also holds secrets such as `APP_KEY` |
 
+**`route(name, parameters = [], absolute = true)` [R-7]** (0.4): Laravel's URL for a named route. Laravel Rust names routes by their handlers (`posts::show`) and keeps that lookup internal, so the names Blade views use are registered with the engine: `Builder::routes(Routes::new().add("articles.show", "/articles/{article:slug}"))`, or `BladeEngine::routes(..)` in the Laravel Rust adapter, where absolute URLs start with the request's scheme and host.
+- The URL generation is a port of Laravel 13.45's `RouteUrlGenerator`: `{name}`, `{name?}` and `{name:field}` placeholders, named parameters, positional parameters filling the remaining placeholders, the query string for the rest (`http_build_query`, RFC 3986), the same encoding, relative URLs with `absolute = false`, and Laravel's error messages (`Route [x] not defined.`, `Missing required parameter for …`).
+- Parameters: a list is positional, a map is named (PHP's array), and a scalar is one positional parameter (`Arr::wrap`). A map *inside* the parameters is a model: its `id` fills the placeholder, or the field `{name:field}` names. A model passed directly goes in a list, `route('articles.show', [article])`, which is what `rustblade migrate` writes for `route('…', $model)`.
+- Not supported: domain routes, `URL::defaults`, route keys other than `id` (except through `{name:field}`), signed URLs.
+- `crates/rustblade/tests/routes.rs` checks 43 cases against Laravel's output.
+
 **Not available in the adapter:**
 
-- `route('name', …)`: Laravel Rust's public `url::route` takes a handler function, and lookup by route name is internal to the framework (its MiniJinja engine has it, an outside engine can't). Pass URLs in from Rust, or use `url(path)`.
 - `feature(..)`, `date`/`for_humans` filters: not offered yet.
 
 A framework directive whose helper isn't registered (for example `@csrf` standalone) is a render error that names the missing helper.

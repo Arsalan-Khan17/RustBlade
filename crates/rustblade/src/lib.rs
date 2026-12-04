@@ -46,6 +46,7 @@ mod format;
 mod helpers;
 mod loader;
 mod renderer;
+pub(crate) mod routes;
 
 pub use cache::DEFAULT_CACHE_CAPACITY;
 pub use components::Component;
@@ -60,6 +61,7 @@ pub use loader::{
     DEFAULT_MAX_TEMPLATE_BYTES, EXTENSION, FileSystemLoader, InvalidName, LoadError, Loader,
     MemoryLoader, Source, Stamp, ViewName,
 };
+pub use routes::Routes;
 pub use rustblade_core::component::{AttributeBag, Slot};
 pub use rustblade_core::{Html, Map, MapIntoIter, MapIter, Value, escape_html};
 
