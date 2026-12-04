@@ -46,6 +46,13 @@
 - `cargo deny` is clean;
 - the public-API listings are current.
 
+**Published:**
+- **CI:** green on the release commit `9f7ff68`, all 16 jobs, including semver, public-api and publish-dry-run.
+- **Scheduled run:** dispatched before the release, it ran the Laravel conformance comparison and all 6 fuzz targets for 10 minutes each, 7 jobs, all green.
+- **crates.io:** all seven crates at 0.4.0, in dependency order. `rustblade-core` and `rustblade-axum` each needed one retry after the usual TLS "unexpected eof"; each time, crates.io was checked before retrying.
+- **Checked from outside the repository:** a fresh project with `rustblade = "0.4.0"` from crates.io rendered the conditional operator, `@each`, `route()` and `@can` with a `Gate` correctly.
+- **Tag and release:** tag `v0.4.0` points at `9f7ff68`, and the `Release` workflow created the GitHub release.
+
 ---
 
 ## 0.4, step 5: `route()` through Laravel Rust's handlers, `@can`/`@auth`, `@component`
