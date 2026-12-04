@@ -3,7 +3,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::migrate::{Migration, Target, migrate_with};
+use crate::migrate::{Migration, Options, Target, migrate_with};
 
 /// Every file under `root` whose name ends with `suffix`, sorted. Symbolic links aren't followed.
 ///
@@ -122,10 +122,10 @@ pub struct WriteResult {
 ///
 /// Fails if a file can't be read or written.
 pub fn migrate_dir(root: &Path, dry_run: bool, force: bool) -> io::Result<Vec<WriteResult>> {
-    migrate_dir_with(root, dry_run, force, Target::Runtime)
+    migrate_dir_with(root, dry_run, force, &Options::default())
 }
 
-/// Migrates every `.blade.php` file under `root` for `target`.
+/// Migrates every `.blade.php` file under `root` with `options`.
 ///
 /// # Errors
 ///
@@ -134,8 +134,9 @@ pub fn migrate_dir_with(
     root: &Path,
     dry_run: bool,
     force: bool,
-    kind: Target,
+    options: &Options,
 ) -> io::Result<Vec<WriteResult>> {
+    let kind = options.target;
     let mut results = Vec::new();
     for path in find(root, ".blade.php")? {
         let source = std::fs::read_to_string(&path)?;
@@ -144,7 +145,7 @@ pub fn migrate_dir_with(
             issues,
             converted,
             ..
-        } = migrate_with(&source, kind);
+        } = migrate_with(&source, options);
         let target = target(&path);
         // `symlink_metadata` doesn't follow links, so a link at the target (even a dangling
         // one) is never written through to wherever it points.

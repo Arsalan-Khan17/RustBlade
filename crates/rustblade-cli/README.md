@@ -18,6 +18,7 @@ rustblade migrate resources/views --dry-run  # what would be written
 rustblade migrate resources/views            # writes a .blade.rs beside each .blade.php
 rustblade check resources/views              # parses every .blade.rs and reports problems
 
+rustblade report resources/views --directive title  # treat @title(…) as your custom directive
 rustblade report resources/views --compiled  # the same, for compiled templates (view!)
 rustblade migrate resources/views --compiled
 ```

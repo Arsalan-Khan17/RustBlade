@@ -8,7 +8,7 @@
 //! entirely, including their line break (decision D-8 in `docs/SYNTAX.md` §6).
 
 use crate::diagnostics::{Diagnostic, Span};
-use crate::directives::{self, Args};
+use crate::directives::{self, Args, CustomDirectives, CustomKind};
 
 /// What a [`Token`] is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,18 +60,30 @@ impl Token {
 /// Fails on an unclosed echo, comment, string literal, directive argument list or
 /// `@verbatim`, and on a directive that requires arguments but has none.
 pub fn tokenize(source: &str) -> Result<Vec<Token>, Diagnostic> {
+    tokenize_with(source, &CustomDirectives::new())
+}
+
+/// [`tokenize`] with the host's custom directives (decision R-6): `@name` is a directive
+/// when it is one of Blade's or one of `custom`, and text otherwise, as in Blade.
+///
+/// # Errors
+///
+/// As [`tokenize`].
+pub fn tokenize_with(source: &str, custom: &CustomDirectives) -> Result<Vec<Token>, Diagnostic> {
     let tokens = Lexer {
         source,
         bytes: source.as_bytes(),
         tokens: Vec::new(),
         text_start: 0,
+        custom,
     }
     .run()?;
-    Ok(remove_standalone_lines(source, tokens))
+    Ok(remove_standalone_lines(source, tokens, custom))
 }
 
 struct Lexer<'a> {
     source: &'a str,
+    custom: &'a CustomDirectives,
     bytes: &'a [u8],
     tokens: Vec<Token>,
     text_start: usize,
@@ -201,18 +213,22 @@ impl Lexer<'_> {
             return Ok(pos + 1);
         }
         let name = Span::new(pos + 1, self.name_end(pos + 1));
-        let Some(spec) = directives::lookup(&self.source[name.start..name.end]) else {
+        let text = &self.source[name.start..name.end];
+        let (spec_name, spec_args) = match directives::lookup(text) {
+            Some(spec) => (spec.name, spec.args),
+            // A custom directive takes arguments or not, as in Blade.
+            None if self.custom.get(text).is_some() => (text, Args::Optional),
             // Not a directive: CSS `@media`, Alpine `@click`, and so on.
-            return Ok(name.end);
+            None => return Ok(name.end),
         };
 
-        if spec.name == "verbatim" {
+        if spec_name == "verbatim" {
             return self.verbatim(pos, name);
         }
 
         let mut end = name.end;
         let mut args = None;
-        if spec.args != Args::None {
+        if spec_args != Args::None {
             let mut open = name.end;
             while open < self.bytes.len() && matches!(self.bytes[open], b' ' | b'\t') {
                 open += 1;
@@ -221,18 +237,18 @@ impl Lexer<'_> {
                 let opener = Span::new(open, open + 1);
                 let close = find_close(self.source, open + 1, ")").ok_or_else(|| {
                     Diagnostic::syntax(
-                        format!("unclosed `(` after `@{}`: expected `)`", spec.name),
+                        format!("unclosed `(` after `@{spec_name}`: expected `)`"),
                         opener,
                     )
                 })??;
                 args = Some(Span::new(open + 1, close));
                 end = close + 1;
-            } else if spec.args == Args::Required {
+            } else if spec_args == Args::Required {
                 return Err(Diagnostic::syntax(
-                    format!("`@{}` needs arguments in parentheses", spec.name),
+                    format!("`@{spec_name}` needs arguments in parentheses"),
                     Span::new(pos, name.end),
                 )
-                .with_help(format!("write `@{}(…)`", spec.name)));
+                .with_help(format!("write `@{spec_name}(…)`")));
             }
         }
 
@@ -384,10 +400,14 @@ fn skip_string(bytes: &[u8], start: usize, quote: u8) -> Result<usize, Diagnosti
     ))
 }
 
-fn is_structural(source: &str, token: &Token) -> bool {
+fn is_structural(source: &str, token: &Token, custom: &CustomDirectives) -> bool {
     let name = &source[token.inner.start..token.inner.end];
     match token.kind {
-        TokenKind::Directive => directives::lookup(name).is_some_and(|spec| spec.structural),
+        TokenKind::Directive => directives::lookup(name).map_or_else(
+            // An assigning directive prints nothing, like `@section('title', …)`.
+            || custom.get(name) == Some(CustomKind::Assign),
+            |spec| spec.structural,
+        ),
         // Slot tags only mark where a slot starts and ends.
         TokenKind::Tag => name == "slot" || name.starts_with("slot:"),
         _ => false,
@@ -401,11 +421,15 @@ fn is_blank(text: &str) -> bool {
 
 /// Applies decision D-8: a line holding only structural directives, comments and whitespace
 /// disappears, including its line break.
-fn remove_standalone_lines(source: &str, mut tokens: Vec<Token>) -> Vec<Token> {
+fn remove_standalone_lines(
+    source: &str,
+    mut tokens: Vec<Token>,
+    custom: &CustomDirectives,
+) -> Vec<Token> {
     let mut removals: Vec<Span> = Vec::new();
 
     for index in 0..tokens.len() {
-        if !is_structural(source, &tokens[index]) {
+        if !is_structural(source, &tokens[index], custom) {
             continue;
         }
 
@@ -433,7 +457,7 @@ fn remove_standalone_lines(source: &str, mut tokens: Vec<Token>) -> Vec<Token> {
                     }
                 }
                 TokenKind::Comment => {}
-                _ if is_structural(source, token) => {}
+                _ if is_structural(source, token, custom) => {}
                 _ => break,
             }
         }
@@ -464,7 +488,7 @@ fn remove_standalone_lines(source: &str, mut tokens: Vec<Token>) -> Vec<Token> {
                     }
                 }
                 TokenKind::Comment => {}
-                _ if is_structural(source, token) => {}
+                _ if is_structural(source, token, custom) => {}
                 _ => break,
             }
         }

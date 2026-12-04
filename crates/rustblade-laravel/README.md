@@ -71,6 +71,10 @@ let engine = rustblade_laravel::BladeEngine::new().routes(
 
 Register the engine in your own provider, as in the next section. URLs follow Laravel's rules, checked against Laravel 13.45.
 
+## Custom directives
+
+A directive registered with `Blade::directive` is registered in Rust with what it does: `builder.directive("svg", |args| …)` prints a value, and `builder.assign_directive("title", "title")` makes `@title('Articles')` set a variable that the layout reads, as laravel.io's `@title` does. Use `BladeEngine::new().configure(..)`, as in the next section.
+
 ## Your own helpers and components
 
 Register a configured engine in your own provider instead of `RustBladeServiceProvider`:

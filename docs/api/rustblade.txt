@@ -131,9 +131,11 @@ pub rustblade::RawOutput::AllowStrings
 pub rustblade::RawOutput::TrustedOnly
 pub struct rustblade::Builder
 impl rustblade::Builder
+pub fn rustblade::Builder::assign_directive(self, &str, &str) -> Self
 pub fn rustblade::Builder::build(self) -> rustblade::RustBlade
 pub const fn rustblade::Builder::cache_capacity(self, usize) -> Self
 pub fn rustblade::Builder::component(self, &str, impl rustblade::Component) -> Self
+pub fn rustblade::Builder::directive(self, &str, impl core::ops::function::Fn(&[rustblade_core::value::Value]) -> core::result::Result<rustblade_core::value::Value, alloc::string::String> + core::marker::Send + core::marker::Sync + 'static) -> Self
 pub const fn rustblade::Builder::escape(self, rustblade::Escape) -> Self
 pub fn rustblade::Builder::helper(self, &str, impl core::ops::function::Fn(&[rustblade_core::value::Value]) -> core::result::Result<rustblade_core::value::Value, alloc::string::String> + core::marker::Send + core::marker::Sync + 'static) -> Self
 pub fn rustblade::Builder::loader(self, impl rustblade::Loader) -> Self

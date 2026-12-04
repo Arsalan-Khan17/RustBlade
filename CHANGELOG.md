@@ -12,6 +12,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 - **`route()` (decision R-7).** `Builder::routes(Routes::new().add("articles.show", "/articles/{article:slug}"))` registers Laravel's `route(name, parameters, absolute)` helper; `BladeEngine::routes` does it in the Laravel Rust adapter, with absolute URLs on the request's origin. The URL generation is a port of Laravel's `RouteUrlGenerator`, and 43 cases are checked against Laravel 13.45's output. `rustblade migrate` converts `route()` calls.
 - **The conditional operator in runtime templates (decision R-2):** `a ? b : c` and `a ?: b`, with PHP 8's precedence and associativity; a new `Expr::Conditional`. `rustblade migrate` converts PHP's. The Laravel conformance page for it is byte-identical with Laravel's output.
+- **Custom directives (decision R-6).** `Builder::directive(name, fn)` makes `@name(args)` print what the function returns, as `{{ }}` does, and `Builder::assign_directive(name, variable)` makes `@name(value)` set a variable that the layout and later includes see, the two ways applications use `Blade::directive`. As in Blade, an unregistered `@name` stays text. New in `rustblade-core`: `CustomDirectives`, `CustomKind`, `tokenize_with`, `parse_with` and `Node::Custom`. `rustblade report`/`migrate --directive NAME` keep registered directives and translate their arguments. The Laravel conformance page for them matches Laravel apart from whitespace.
 - On laravel.io, runtime `report` now lists 688 items needing manual work (793 at 0.3.0).
 
 ### Fixed

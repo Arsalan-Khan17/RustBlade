@@ -61,6 +61,7 @@ impl Cache {
         name: &ViewName,
         loader: &dyn Loader,
         reload: bool,
+        directives: &rustblade_core::directives::CustomDirectives,
     ) -> Result<Arc<Compiled>, Error> {
         let stamp = if reload { loader.stamp(name) } else { None };
         {
@@ -76,7 +77,12 @@ impl Cache {
         // Load and parse outside the lock; a concurrent render of the same template may parse
         // it too, and the last one stored wins.
         let source = loader.load(name).map_err(load_error)?;
-        let template = Arc::new(Compiled::parse(name.to_string(), source.path, source.text)?);
+        let template = Arc::new(Compiled::parse(
+            name.to_string(),
+            source.path,
+            source.text,
+            directives,
+        )?);
         if self.capacity == 0 {
             return Ok(template);
         }

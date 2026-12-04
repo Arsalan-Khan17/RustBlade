@@ -1,5 +1,49 @@
 # RustBlade Progress Log
 
+## 0.4, step 3: custom directives (R-6)
+
+**Date:** 2026-12-04
+**Status:** Done, unreleased, for runtime templates.
+
+**The decision.** laravel.io's own `Blade::directive`s set a variable for the layout rather than printing:
+- `@title` (29 uses), `@canonical` (5) and `@shareImage` (1) compile to `<?php $title = … ?>`;
+- package directives print (`@svg`, 11 uses).
+
+The owner chose to support both kinds.
+
+**Implemented:**
+- **`rustblade-core`:**
+  - `CustomDirectives` and `CustomKind` (`Output`, `Assign`);
+  - `lexer::tokenize_with` and `parser::parse_with`;
+  - `Node::Custom`.
+
+  As in Blade, `@name` is a directive only when it's registered, and otherwise text; `@@name` escapes it. An assigning directive is structural, so its line is removed (D-8). Blade's own names can't be registered.
+- **`rustblade`:**
+  - `Builder::directive(name, fn)`: `@name(args)` prints the result as `{{ }}` does;
+  - `Builder::assign_directive(name, variable)`: `@name(value)` binds the variable in the current scope.
+
+  The renderer runs a child template before its layout, and includes see the caller's bindings, so the variable reaches both, as in Blade through `get_defined_vars()`.
+- **`rustblade-cli`:**
+  - `report`/`migrate --directive NAME` keep registered directives and translate their arguments;
+  - `Options { target, directives }` replaces the `Target` parameter of the unreleased `*_with` functions.
+
+**Checks:**
+- **Unit and integration tests:** 5 new tests in `tests/custom_directives.rs` (escaping, trusted HTML, no-argument calls, errors, layout plus include visibility, unregistered names staying text, the built-in-name guard), and a migration test.
+- **Laravel conformance:** a new `directives` page. Laravel registers `@title` (assigning) and `@shout` (printing) with `Blade::directive`, and the runner registers the same in Rust. It is equal apart from whitespace (D-8). The full run is 19 pages: 6 identical, 6 whitespace only, 3 equal as parsed HTML, and the same 4 known differences.
+- **laravel.io** with `--directive title --directive canonical --directive shareImage --directive svg`:
+  - 38 of their 46 uses convert, and warnings go from 52 to 6;
+  - manual items go from 688 to 696, because 8 directive uses whose arguments call methods, concatenate or interpolate were warnings before and are now counted as manual work. Before, they would have printed as text.
+- **Full suite:**
+  - 371 Rust tests pass, 0 fail;
+  - fmt and clippy are clean;
+  - MSRV 1.85 passes;
+  - the fuzz targets type-check;
+  - the public-API listings were regenerated. Every change is an addition, except the reworked, unpublished `*_with` signatures.
+
+**Not done:** custom directives in compiled templates (they call Rust functions instead), and `Blade::if`.
+
+---
+
 ## 0.4, step 2: `route()` (R-7) and the conditional operator (R-2)
 
 **Date:** 2026-12-04

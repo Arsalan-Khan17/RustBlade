@@ -273,3 +273,17 @@
 @endif
 === data/ternary.json
 {"count": 3, "name": "", "nick": null, "user": {"admin": false, "editor": true, "name": "Ada <L>"}, "zero": 0, "active": true, "tags": ["php", "rust"]}
+=== views/layouts/titled.blade.php
+<title>{{ $title ?? 'Laravel.io' }}</title>
+<main>@yield('content')</main>
+=== views/partials/titled-heading.blade.php
+<h1>{{ $title }}</h1>
+=== views/cases/directives.blade.php
+@extends('layouts.titled')
+@title('Articles & news')
+@section('content')
+@include('partials.titled-heading')
+<p>@shout($name) @shout('ok')</p>
+@endsection
+=== data/directives.json
+{"name": "a <b> c"}

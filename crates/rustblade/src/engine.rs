@@ -84,6 +84,7 @@ pub struct RustBlade {
     cache: Cache,
     pub(crate) shared: Arc<Map>,
     pub(crate) components: HashMap<String, Arc<dyn Component>>,
+    pub(crate) directives: crate::helpers::Directives,
 }
 
 impl RustBlade {
@@ -148,7 +149,9 @@ impl RustBlade {
                 })?;
                 self.compiled(&view)?
             }
-            Target::Source { name, text } => Arc::new(Compiled::parse(name, None, text)?),
+            Target::Source { name, text } => {
+                Arc::new(Compiled::parse(name, None, text, &self.directives.names)?)
+            }
         };
         render(
             self,
@@ -173,7 +176,12 @@ impl RustBlade {
         source: &str,
         context: &C,
     ) -> Result<String, Error> {
-        let template = Compiled::parse("<inline>".to_owned(), None, source.to_owned())?;
+        let template = Compiled::parse(
+            "<inline>".to_owned(),
+            None,
+            source.to_owned(),
+            &self.directives.names,
+        )?;
         let context = context_map(context)?;
         render(self, Arc::new(template), context, Params::default())
     }
@@ -191,7 +199,12 @@ impl RustBlade {
 
     /// The parsed template `name`, from the cache when it is current.
     pub(crate) fn compiled(&self, name: &ViewName) -> Result<Arc<Compiled>, Error> {
-        self.cache.get(name, &*self.loader, self.options.reload)
+        self.cache.get(
+            name,
+            &*self.loader,
+            self.options.reload,
+            &self.directives.names,
+        )
     }
 }
 
@@ -361,6 +374,7 @@ pub struct Builder {
     helpers: Helpers,
     shared: Map,
     components: HashMap<String, Arc<dyn Component>>,
+    directives: crate::helpers::Directives,
 }
 
 impl Builder {
@@ -516,6 +530,89 @@ impl Builder {
         self
     }
 
+    /// Registers a custom directive that prints, as Laravel's `Blade::directive` does when it
+    /// returns `<?php echo … ?>` (decision R-6). `@name(args)` evaluates the arguments,
+    /// calls `directive`, and prints the result as `{{ }}` does: escaped, unless it is trusted
+    /// HTML. `@name` without parentheses calls it with no arguments.
+    ///
+    /// ```
+    /// use rustblade::{Html, RustBlade, Value, context};
+    ///
+    /// let engine = RustBlade::builder()
+    ///     .directive("svg", |args: &[Value]| match args {
+    ///         [Value::Str(name)] => Ok(Value::Html(Html::trusted(format!(
+    ///             "<svg><use href=\"#{}\"/></svg>",
+    ///             rustblade::escape_html(name)
+    ///         )))),
+    ///         _ => Err("@svg(name) takes an icon name".to_owned()),
+    ///     })
+    ///     .build();
+    /// let html = engine.render_source("@svg('logo')", &context! {})?;
+    /// assert_eq!(html, "<svg><use href=\"#logo\"/></svg>");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When `name` isn't a valid directive name, or is one of Blade's own directives.
+    #[must_use]
+    #[track_caller]
+    pub fn directive(
+        mut self,
+        name: &str,
+        directive: impl Fn(&[Value]) -> Result<Value, String> + Send + Sync + 'static,
+    ) -> Self {
+        if let Err(message) = self
+            .directives
+            .names
+            .insert(name, rustblade_core::directives::CustomKind::Output)
+        {
+            panic!("{message}");
+        }
+        self.directives.assign.remove(name);
+        self.directives
+            .output
+            .insert(name.to_owned(), Arc::new(directive));
+        self
+    }
+
+    /// Registers a custom directive that sets a variable, as
+    /// `Blade::directive('title', fn ($e) => "<?php \$title = $e ?>")` does (decision R-6).
+    /// `@title('Articles')` prints nothing; the rest of the template, its layout, and the views
+    /// it includes afterwards see `title`, as they see a PHP variable in Blade. A line holding
+    /// only the directive is removed (D-8).
+    ///
+    /// ```
+    /// use rustblade::{RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder().assign_directive("title", "title").build();
+    /// let html = engine.render_source("@title('News')\n<h1>{{ title }}</h1>", &context! {})?;
+    /// assert_eq!(html, "<h1>News</h1>");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
+    ///
+    /// A variable set inside `@foreach` lasts until the loop ends; in PHP it would outlive it.
+    ///
+    /// # Panics
+    ///
+    /// When `name` isn't a valid directive name, or is one of Blade's own directives.
+    #[must_use]
+    #[track_caller]
+    pub fn assign_directive(mut self, name: &str, variable: &str) -> Self {
+        if let Err(message) = self
+            .directives
+            .names
+            .insert(name, rustblade_core::directives::CustomKind::Assign)
+        {
+            panic!("{message}");
+        }
+        self.directives.output.remove(name);
+        self.directives
+            .assign
+            .insert(name.to_owned(), Arc::from(variable));
+        self
+    }
+
     /// Registers Laravel's `route()` helper for these named routes (decision R-7):
     /// `{{ route('articles.show', [article]) }}` gives the URL Laravel gives. See [`Routes`].
     ///
@@ -551,6 +648,7 @@ impl Builder {
             cache: Cache::new(self.cache_capacity.unwrap_or(DEFAULT_CACHE_CAPACITY)),
             shared: Arc::new(self.shared),
             components: self.components,
+            directives: self.directives,
         }
     }
 }

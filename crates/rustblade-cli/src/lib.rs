@@ -22,6 +22,6 @@ pub mod project;
 pub mod report;
 
 pub use check::{Finding, check_dir, check_source};
-pub use migrate::{Issue, Migration, Severity, Target, migrate, migrate_with};
+pub use migrate::{Issue, Migration, Options, Severity, Target, migrate, migrate_with};
 pub use project::{Outcome, WriteResult, migrate_dir, migrate_dir_with};
 pub use report::{FileReport, Report, report_dir, report_dir_with};

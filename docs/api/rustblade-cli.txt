@@ -16,6 +16,8 @@ pub rustblade_cli::migrate::Severity::Warning
 pub enum rustblade_cli::migrate::Target
 pub rustblade_cli::migrate::Target::Compiled
 pub rustblade_cli::migrate::Target::Runtime
+impl core::convert::From<rustblade_cli::migrate::Target> for rustblade_cli::migrate::Options
+pub fn rustblade_cli::migrate::Options::from(rustblade_cli::migrate::Target) -> Self
 pub struct rustblade_cli::migrate::Issue
 pub rustblade_cli::migrate::Issue::column: usize
 pub rustblade_cli::migrate::Issue::construct: alloc::string::String
@@ -27,13 +29,18 @@ pub rustblade_cli::migrate::Migration::converted: usize
 pub rustblade_cli::migrate::Migration::issues: alloc::vec::Vec<rustblade_cli::migrate::Issue>
 pub rustblade_cli::migrate::Migration::output: alloc::string::String
 pub rustblade_cli::migrate::Migration::references: alloc::vec::Vec<rustblade_cli::migrate::Reference>
+pub struct rustblade_cli::migrate::Options
+pub rustblade_cli::migrate::Options::directives: alloc::vec::Vec<alloc::string::String>
+pub rustblade_cli::migrate::Options::target: rustblade_cli::migrate::Target
+impl core::convert::From<rustblade_cli::migrate::Target> for rustblade_cli::migrate::Options
+pub fn rustblade_cli::migrate::Options::from(rustblade_cli::migrate::Target) -> Self
 pub struct rustblade_cli::migrate::Reference
 pub rustblade_cli::migrate::Reference::column: usize
 pub rustblade_cli::migrate::Reference::kind: &'static str
 pub rustblade_cli::migrate::Reference::line: usize
 pub rustblade_cli::migrate::Reference::name: alloc::string::String
 pub fn rustblade_cli::migrate::migrate(&str) -> rustblade_cli::migrate::Migration
-pub fn rustblade_cli::migrate::migrate_with(&str, rustblade_cli::migrate::Target) -> rustblade_cli::migrate::Migration
+pub fn rustblade_cli::migrate::migrate_with(&str, &rustblade_cli::migrate::Options) -> rustblade_cli::migrate::Migration
 pub mod rustblade_cli::project
 pub enum rustblade_cli::project::Outcome
 pub rustblade_cli::project::Outcome::SkippedExisting
@@ -51,7 +58,7 @@ pub fn rustblade_cli::project::component_exists(&std::path::Path, &str) -> bool
 pub fn rustblade_cli::project::display(&std::path::Path, &std::path::Path) -> alloc::string::String
 pub fn rustblade_cli::project::find(&std::path::Path, &str) -> core::io::error::Result<alloc::vec::Vec<std::path::PathBuf>>
 pub fn rustblade_cli::project::migrate_dir(&std::path::Path, bool, bool) -> core::io::error::Result<alloc::vec::Vec<rustblade_cli::project::WriteResult>>
-pub fn rustblade_cli::project::migrate_dir_with(&std::path::Path, bool, bool, rustblade_cli::migrate::Target) -> core::io::error::Result<alloc::vec::Vec<rustblade_cli::project::WriteResult>>
+pub fn rustblade_cli::project::migrate_dir_with(&std::path::Path, bool, bool, &rustblade_cli::migrate::Options) -> core::io::error::Result<alloc::vec::Vec<rustblade_cli::project::WriteResult>>
 pub fn rustblade_cli::project::target(&std::path::Path) -> std::path::PathBuf
 pub fn rustblade_cli::project::view_exists(&std::path::Path, &str) -> bool
 pub mod rustblade_cli::report
@@ -65,7 +72,7 @@ pub rustblade_cli::report::Report::files: alloc::vec::Vec<rustblade_cli::report:
 pub rustblade_cli::report::Report::manual: usize
 pub rustblade_cli::report::Report::warnings: usize
 pub fn rustblade_cli::report::report_dir(&std::path::Path) -> core::io::error::Result<rustblade_cli::report::Report>
-pub fn rustblade_cli::report::report_dir_with(&std::path::Path, rustblade_cli::migrate::Target) -> core::io::error::Result<rustblade_cli::report::Report>
+pub fn rustblade_cli::report::report_dir_with(&std::path::Path, &rustblade_cli::migrate::Options) -> core::io::error::Result<rustblade_cli::report::Report>
 pub enum rustblade_cli::Outcome
 pub rustblade_cli::Outcome::SkippedExisting
 pub rustblade_cli::Outcome::SkippedNotAFile
@@ -77,6 +84,8 @@ pub rustblade_cli::Severity::Warning
 pub enum rustblade_cli::Target
 pub rustblade_cli::Target::Compiled
 pub rustblade_cli::Target::Runtime
+impl core::convert::From<rustblade_cli::migrate::Target> for rustblade_cli::migrate::Options
+pub fn rustblade_cli::migrate::Options::from(rustblade_cli::migrate::Target) -> Self
 pub struct rustblade_cli::FileReport
 pub rustblade_cli::FileReport::converted: usize
 pub rustblade_cli::FileReport::file: alloc::string::String
@@ -99,6 +108,11 @@ pub rustblade_cli::Migration::converted: usize
 pub rustblade_cli::Migration::issues: alloc::vec::Vec<rustblade_cli::migrate::Issue>
 pub rustblade_cli::Migration::output: alloc::string::String
 pub rustblade_cli::Migration::references: alloc::vec::Vec<rustblade_cli::migrate::Reference>
+pub struct rustblade_cli::Options
+pub rustblade_cli::Options::directives: alloc::vec::Vec<alloc::string::String>
+pub rustblade_cli::Options::target: rustblade_cli::migrate::Target
+impl core::convert::From<rustblade_cli::migrate::Target> for rustblade_cli::migrate::Options
+pub fn rustblade_cli::migrate::Options::from(rustblade_cli::migrate::Target) -> Self
 pub struct rustblade_cli::Report
 pub rustblade_cli::Report::converted: usize
 pub rustblade_cli::Report::files: alloc::vec::Vec<rustblade_cli::report::FileReport>
@@ -115,7 +129,7 @@ pub fn rustblade_cli::check_dir(&std::path::Path) -> core::io::error::Result<(us
 pub fn rustblade_cli::check_source(&str) -> alloc::vec::Vec<rustblade_cli::check::Finding>
 pub fn rustblade_cli::migrate(&str) -> rustblade_cli::migrate::Migration
 pub fn rustblade_cli::migrate_dir(&std::path::Path, bool, bool) -> core::io::error::Result<alloc::vec::Vec<rustblade_cli::project::WriteResult>>
-pub fn rustblade_cli::migrate_dir_with(&std::path::Path, bool, bool, rustblade_cli::migrate::Target) -> core::io::error::Result<alloc::vec::Vec<rustblade_cli::project::WriteResult>>
-pub fn rustblade_cli::migrate_with(&str, rustblade_cli::migrate::Target) -> rustblade_cli::migrate::Migration
+pub fn rustblade_cli::migrate_dir_with(&std::path::Path, bool, bool, &rustblade_cli::migrate::Options) -> core::io::error::Result<alloc::vec::Vec<rustblade_cli::project::WriteResult>>
+pub fn rustblade_cli::migrate_with(&str, &rustblade_cli::migrate::Options) -> rustblade_cli::migrate::Migration
 pub fn rustblade_cli::report_dir(&std::path::Path) -> core::io::error::Result<rustblade_cli::report::Report>
-pub fn rustblade_cli::report_dir_with(&std::path::Path, rustblade_cli::migrate::Target) -> core::io::error::Result<rustblade_cli::report::Report>
+pub fn rustblade_cli::report_dir_with(&std::path::Path, &rustblade_cli::migrate::Options) -> core::io::error::Result<rustblade_cli::report::Report>

@@ -165,6 +165,70 @@ pub fn lookup(name: &str) -> Option<&'static Spec> {
     DIRECTIVES.iter().find(|spec| spec.name == name)
 }
 
+/// What a directive the host registers does (decision R-6): the two ways applications use
+/// Laravel's `Blade::directive`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CustomKind {
+    /// `@name` or `@name(args)` prints what the host's function returns, as `{{ }}` prints a
+    /// value: escaped, unless it is trusted HTML.
+    Output,
+    /// `@name(value)` sets a variable and prints nothing, as
+    /// `Blade::directive('title', fn ($e) => "<?php \$title = $e ?>")` does. The rest of the
+    /// template, its layout and the views it includes afterwards see the variable.
+    Assign,
+}
+
+/// The directives a host registers, by name.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CustomDirectives {
+    directives: std::collections::BTreeMap<String, CustomKind>,
+}
+
+impl CustomDirectives {
+    /// No custom directives.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Registers `@name`.
+    ///
+    /// # Errors
+    ///
+    /// When `name` isn't a name (a letter or `_`, then letters, digits and `_`, as Blade
+    /// requires `\w+`), or is one of Blade's own directives, which RustBlade knows (`lookup`).
+    pub fn insert(&mut self, name: &str, kind: CustomKind) -> Result<(), String> {
+        let valid = name
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        if !valid {
+            return Err(format!("`{name}` isn't a valid directive name"));
+        }
+        if lookup(name).is_some() {
+            return Err(format!(
+                "`@{name}` is one of Blade's own directives and can't be registered"
+            ));
+        }
+        self.directives.insert(name.to_owned(), kind);
+        Ok(())
+    }
+
+    /// What `@name` does, if it's registered.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<CustomKind> {
+        self.directives.get(name).copied()
+    }
+
+    /// Whether none are registered.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.directives.is_empty()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

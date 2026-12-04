@@ -7,9 +7,9 @@ use crate::ast::{
 };
 use crate::component::camel;
 use crate::diagnostics::{Diagnostic, Span, locate};
-use crate::directives::{self, Support};
+use crate::directives::{self, CustomDirectives, CustomKind, Support};
 use crate::expression::{Expr, parse_arguments, parse_expression, parse_foreach};
-use crate::lexer::{Token, TokenKind, tokenize};
+use crate::lexer::{Token, TokenKind, tokenize_with};
 
 /// The deepest nesting of directive blocks a template may have. Measured: parsing 32 nested
 /// blocks plus a 31-deep expression needs about 735 KiB of stack in a debug build and
@@ -22,9 +22,19 @@ pub const MAX_NESTING: usize = 32;
 ///
 /// Fails with a [syntax](crate::DiagnosticKind::Syntax) diagnostic at the first error.
 pub fn parse(source: &str) -> Result<Vec<Node>, Diagnostic> {
+    parse_with(source, &CustomDirectives::new())
+}
+
+/// [`parse`] with the host's custom directives (decision R-6).
+///
+/// # Errors
+///
+/// As [`parse`].
+pub fn parse_with(source: &str, custom: &CustomDirectives) -> Result<Vec<Node>, Diagnostic> {
     let mut parser = Parser {
         source,
-        tokens: tokenize(source)?,
+        custom,
+        tokens: tokenize_with(source, custom)?,
         pos: 0,
         open: Vec::new(),
         loops: 0,
@@ -46,6 +56,7 @@ pub fn text(source: &str, span: Span) -> &str {
 
 struct Parser<'s> {
     source: &'s str,
+    custom: &'s CustomDirectives,
     tokens: Vec<Token>,
     pos: usize,
     /// The blocks currently open, for messages: the directive's name and span.
@@ -202,8 +213,9 @@ impl Parser<'_> {
     /// function, keeping this frame small. In a debug build a frame holds every arm's locals,
     /// and a fat frame here once overflowed the 1 MiB nesting test.
     fn directive(&mut self, token: &Token, stops: &[&str]) -> Result<Node, Diagnostic> {
-        let spec =
-            directives::lookup(self.name(token)).expect("the lexer only emits known directives");
+        let Some(spec) = directives::lookup(self.name(token)) else {
+            return self.custom_directive(token);
+        };
         if spec.support != Support::Yes {
             return Err(Self::unsupported(spec, token));
         }
@@ -256,6 +268,25 @@ impl Parser<'_> {
 
     /// Directives without a body.
     #[inline(never)]
+    /// A directive the host registered: the lexer only emits Blade's and these.
+    fn custom_directive(&self, token: &Token) -> Result<Node, Diagnostic> {
+        let name = self.name(token);
+        let kind = self
+            .custom
+            .get(name)
+            .expect("the lexer only emits known directives");
+        let args = match kind {
+            CustomKind::Assign => self.arguments(token, 1, 1)?,
+            _ => self.arguments(token, 0, usize::MAX)?,
+        };
+        Ok(Node::Custom {
+            name: name.to_owned(),
+            kind,
+            args,
+            span: token.span,
+        })
+    }
+
     fn leaf(&mut self, token: &Token, name: &'static str) -> Result<Node, Diagnostic> {
         let span = token.span;
         match name {

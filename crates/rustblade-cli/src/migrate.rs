@@ -14,6 +14,26 @@ use crate::php::{
     translate_for, translate_include_data, warn_compiled,
 };
 
+/// How to migrate.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Options {
+    /// What to write.
+    pub target: Target,
+    /// The application's custom directives (`Blade::directive`), registered with RustBlade's
+    /// `Builder::directive` or `Builder::assign_directive` (decision R-6): `@name(args)` keeps
+    /// its name, and its arguments are translated.
+    pub directives: Vec<String>,
+}
+
+impl From<Target> for Options {
+    fn from(target: Target) -> Self {
+        Self {
+            target,
+            directives: Vec::new(),
+        }
+    }
+}
+
 /// What `migrate` writes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -197,6 +217,7 @@ fn unsupported(lower: &str) -> Option<&'static str> {
 struct Migrator<'a> {
     source: &'a str,
     target: Target,
+    directives: &'a [String],
     output: String,
     issues: Vec<Issue>,
     converted: usize,
@@ -299,6 +320,10 @@ impl Migrator<'_> {
         let lower = name.to_ascii_lowercase();
         let args_text = args.clone().map(|range| &self.source[range]);
 
+        if !is_built_in(&lower) && self.directives.iter().any(|d| d == name) {
+            self.custom_directive(name, args_text, span);
+            return;
+        }
         if !is_built_in(&lower) {
             let followed_by_paren = self.source[span.start + 1 + name.len()..].starts_with('(');
             if looks_like_custom(name, args.is_some(), followed_by_paren) {
@@ -367,6 +392,35 @@ impl Migrator<'_> {
             )),
         };
 
+        match result {
+            Ok(text) => {
+                self.converted += 1;
+                self.output.push_str(&text);
+                self.translation_warnings(span);
+            }
+            Err(reason) => {
+                take_warnings();
+                self.manual(span, &reason);
+            }
+        }
+    }
+
+    /// A custom directive the application registers (decision R-6): kept, with its arguments
+    /// translated.
+    fn custom_directive(&mut self, name: &str, args: Option<&str>, span: &Range) {
+        if self.target == Target::Compiled {
+            self.manual(
+                span,
+                "custom directives aren't supported in compiled templates; call a Rust function in `{{ }}`, or pass the value in",
+            );
+            return;
+        }
+        let result = match args {
+            None => Ok(format!("@{name}")),
+            Some(args) => {
+                translate_arguments(args).map(|args| format!("@{name}({})", args.join(", ")))
+            }
+        };
         match result {
             Ok(text) => {
                 self.converted += 1;
@@ -755,15 +809,16 @@ fn rewrite_value(value: &str, target: Target) -> Result<String, String> {
 /// Migrates one template to a runtime template.
 #[must_use]
 pub fn migrate(source: &str) -> Migration {
-    migrate_with(source, Target::Runtime)
+    migrate_with(source, &Options::default())
 }
 
-/// Migrates one template for `target`.
+/// Migrates one template with `options`.
 #[must_use]
-pub fn migrate_with(source: &str, target: Target) -> Migration {
+pub fn migrate_with(source: &str, options: &Options) -> Migration {
     let mut migrator = Migrator {
         source,
-        target,
+        target: options.target,
+        directives: &options.directives,
         output: String::with_capacity(source.len()),
         issues: Vec::new(),
         converted: 0,
@@ -942,7 +997,7 @@ mod compiled_tests {
     use super::*;
 
     fn compiled(source: &str) -> Migration {
-        migrate_with(source, Target::Compiled)
+        migrate_with(source, &Target::Compiled.into())
     }
 
     fn output(source: &str) -> String {
@@ -1086,8 +1141,45 @@ mod compiled_tests {
         let source = "{{ $user->fullName() }} {{ 'a' . $b }}";
         assert_eq!(
             migrate(source).output,
-            migrate_with(source, Target::Runtime).output
+            migrate_with(source, &Target::Runtime.into()).output
         );
         assert!(migrate(source).output.contains("RUSTBLADE-TODO"));
+    }
+}
+
+#[cfg(test)]
+mod directive_tests {
+    use super::*;
+
+    fn with_directives(source: &str, target: Target) -> Migration {
+        migrate_with(
+            source,
+            &Options {
+                target,
+                directives: vec!["title".to_owned(), "svg".to_owned()],
+            },
+        )
+    }
+
+    #[test]
+    fn registered_custom_directives_keep_their_names() {
+        let migration = with_directives(
+            "@title('Edit ' . $x) @title('Articles') @svg('logo', 'w-4') @svg @datetime($at)",
+            Target::Runtime,
+        );
+        assert_eq!(
+            migration.output,
+            "{{-- RUSTBLADE-TODO: string concatenation (`.`) has no RustBlade equivalent (decision D-2) --}}@title('Edit ' . $x) @title('Articles') @svg('logo', 'w-4') @svg @datetime($at)"
+        );
+        assert_eq!(migration.converted, 3);
+        // `@datetime` isn't registered: still the warning.
+        assert!(
+            migration
+                .issues
+                .iter()
+                .any(|i| i.message.contains("`@datetime` isn't a Blade directive"))
+        );
+        let compiled = with_directives("@title('Articles')", Target::Compiled);
+        assert!(compiled.output.contains("RUSTBLADE-TODO"));
     }
 }

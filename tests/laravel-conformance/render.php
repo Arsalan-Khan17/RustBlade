@@ -6,6 +6,10 @@ require "$app_dir/vendor/autoload.php";
 $app = require "$app_dir/bootstrap/app.php";
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 app('view')->addLocation($views);
+// Custom directives (decision R-6), as applications register them; the RustBlade runner
+// registers the same two.
+Illuminate\Support\Facades\Blade::directive('title', fn ($expression) => "<?php \$title = $expression ?>");
+Illuminate\Support\Facades\Blade::directive('shout', fn ($expression) => "<?php echo e(strtoupper($expression) . '!'); ?>");
 @mkdir($out, 0777, true);
 foreach (glob("$data_dir/*.json") as $file) {
     $name = basename($file, '.json');

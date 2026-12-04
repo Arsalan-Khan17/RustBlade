@@ -442,6 +442,21 @@ The directives call helpers by name. `rustblade-laravel` registers the helpers f
 
 A framework directive whose helper isn't registered (for example `@csrf` standalone) is a render error that names the missing helper.
 
+### 5.10a Custom directives [R-6] (0.4)
+
+Laravel applications register directives with `Blade::directive`, whose callback returns PHP code. RustBlade can't run that code, so the application registers what the directive does, in Rust, in one of the two ways applications use `Blade::directive`:
+
+| Laravel | RustBlade | Template |
+|---|---|---|
+| `Blade::directive('svg', fn ($e) => "<?php echo svg($e); ?>")` | `Builder::directive("svg", \|args\| …)` | `@svg('logo', 'w-4')` prints the function's result as `{{ }}` does: escaped, unless it is trusted `Html`. `@svg` without parentheses calls it with no arguments. |
+| `Blade::directive('title', fn ($e) => "<?php \$title = $e ?>")` | `Builder::assign_directive("title", "title")` | `@title('Articles')` sets `title` and prints nothing. The rest of the template, its layout and the views it includes afterwards see it, as they see a PHP variable in Blade. A line holding only it is removed (D-8). |
+
+- As in Blade, `@name` is a directive only when it's registered; otherwise it's text. `@@name` prints `@name`.
+- Names are case-sensitive. Blade's own directive names can't be registered.
+- A variable set inside `@foreach` lasts until the loop ends (in PHP it outlives the loop).
+- Compiled templates don't take custom directives: call a Rust function in `{{ }}` instead.
+- `Blade::if` conditionals aren't supported yet.
+
 ### 5.11 Not supported (by design)
 
 `@php`/`@endphp` and `<?php` are parse errors with a migration hint. Also unsupported: `@inject`, `@use`, `@for`, `@while`, `@auth`/`@can` (use registered helpers with `@if`), and `@lang`/`@choice` (future, through a registered translator). The full list is in COMPATIBILITY.md.

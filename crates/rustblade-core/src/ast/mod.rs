@@ -195,6 +195,19 @@ pub enum Node {
         /// The opening tag.
         span: Span,
     },
+    /// A directive the host registered (decision R-6).
+    Custom {
+        /// Its name, without `@`.
+        name: String,
+        /// What it does.
+        kind: crate::directives::CustomKind,
+        /// The arguments; exactly one for [`CustomKind::Assign`].
+        ///
+        /// [`CustomKind::Assign`]: crate::directives::CustomKind::Assign
+        args: Vec<Expr>,
+        /// The whole directive.
+        span: Span,
+    },
     /// `@props([required], { defaults })`, at the top of a component.
     Props {
         /// Props without defaults, which callers must pass.

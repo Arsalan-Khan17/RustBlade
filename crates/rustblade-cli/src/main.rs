@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use rustblade_cli::{Outcome, Severity, Target, check_dir, migrate_dir_with, report_dir_with};
+use rustblade_cli::{
+    Options, Outcome, Severity, Target, check_dir, migrate_dir_with, report_dir_with,
+};
 
 #[derive(Parser)]
 #[command(name = "rustblade", version, about)]
@@ -31,6 +33,10 @@ enum Command {
         /// Report on migrating to compiled templates (`view!`), whose expressions are Rust.
         #[arg(long)]
         compiled: bool,
+        /// A custom directive your application registers with RustBlade (`Blade::directive`
+        /// in Laravel): `@NAME(args)` is kept and its arguments translated. Repeatable.
+        #[arg(long = "directive", value_name = "NAME")]
+        directives: Vec<String>,
         /// Print JSON instead of text.
         #[arg(long)]
         json: bool,
@@ -49,17 +55,24 @@ enum Command {
         /// Rust: method calls on your data convert, and `cargo build` checks them.
         #[arg(long)]
         compiled: bool,
+        /// A custom directive your application registers with RustBlade (`Blade::directive`
+        /// in Laravel): `@NAME(args)` is kept and its arguments translated. Repeatable.
+        #[arg(long = "directive", value_name = "NAME")]
+        directives: Vec<String>,
         /// Print JSON instead of text.
         #[arg(long)]
         json: bool,
     },
 }
 
-fn target(compiled: bool) -> Target {
-    if compiled {
-        Target::Compiled
-    } else {
-        Target::Runtime
+fn options(compiled: bool, directives: Vec<String>) -> Options {
+    Options {
+        target: if compiled {
+            Target::Compiled
+        } else {
+            Target::Runtime
+        },
+        directives,
     }
 }
 
@@ -115,9 +128,10 @@ fn run(cli: Cli) -> std::io::Result<ExitCode> {
         Command::Report {
             path,
             compiled,
+            directives,
             json: as_json,
         } => {
-            let report = report_dir_with(&path, target(compiled))?;
+            let report = report_dir_with(&path, &options(compiled, directives))?;
             if as_json {
                 println!("{}", json(&report));
             } else {
@@ -160,9 +174,10 @@ fn run(cli: Cli) -> std::io::Result<ExitCode> {
             dry_run,
             force,
             compiled,
+            directives,
             json: as_json,
         } => {
-            let results = migrate_dir_with(&path, dry_run, force, target(compiled))?;
+            let results = migrate_dir_with(&path, dry_run, force, &options(compiled, directives))?;
             if as_json {
                 println!("{}", json(&results));
             } else {

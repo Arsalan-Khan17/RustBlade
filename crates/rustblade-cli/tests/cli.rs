@@ -211,7 +211,7 @@ fn compiled_migration_fixture_is_current() {
                 continue;
             };
             let source = std::fs::read_to_string(&path).unwrap();
-            let migration = migrate_with(&source, Target::Compiled);
+            let migration = migrate_with(&source, &Target::Compiled.into());
             assert!(
                 migration
                     .issues

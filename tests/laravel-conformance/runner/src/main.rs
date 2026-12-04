@@ -6,7 +6,18 @@ fn main() {
     let [_, views, data, out] = args.as_slice() else {
         panic!("usage: rustblade-laravel-conformance <views> <data> <out>");
     };
-    let engine = rustblade::RustBlade::new(views);
+    // The custom directives render.php registers with `Blade::directive` (decision R-6).
+    let engine = rustblade::RustBlade::builder()
+        .root(views)
+        .assign_directive("title", "title")
+        .directive("shout", |args: &[rustblade::Value]| match args {
+            [rustblade::Value::Str(text)] => Ok(rustblade::Value::from(format!(
+                "{}!",
+                text.to_ascii_uppercase()
+            ))),
+            _ => Err("@shout(text)".to_owned()),
+        })
+        .build();
     std::fs::create_dir_all(out).unwrap();
     for entry in std::fs::read_dir(data).unwrap() {
         let path = entry.unwrap().path();

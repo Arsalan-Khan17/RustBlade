@@ -36,8 +36,9 @@ impl Compiled {
         name: String,
         path: Option<PathBuf>,
         source: String,
+        directives: &rustblade_core::directives::CustomDirectives,
     ) -> Result<Self, Error> {
-        match rustblade_core::parser::parse(&source) {
+        match rustblade_core::parser::parse_with(&source, directives) {
             Ok(nodes) => Ok(Self {
                 name,
                 path,
@@ -775,6 +776,9 @@ impl Renderer<'_> {
                     return self.nodes(body);
                 }
             }
+            Node::Custom {
+                name, args, span, ..
+            } => self.custom_directive(name, args, *span)?,
             _ => {
                 return Err(Error::new(ErrorKind::Render, "unsupported template node")
                     .with_template(self.template.name.clone(), self.template.path.as_deref()));
@@ -1368,6 +1372,40 @@ impl Renderer<'_> {
             }
         }
         Ok(())
+    }
+
+    /// A directive the application registered (decision R-6).
+    fn custom_directive(&mut self, name: &str, args: &[Expr], span: Span) -> Result<(), Error> {
+        let directives = &self.engine.directives;
+        if let Some(variable) = directives.assign.get(name) {
+            let variable = Arc::clone(variable);
+            let value = self.eval(&args[0])?;
+            self.scopes.bindings.push((variable, value));
+            return Ok(());
+        }
+        let Some(directive) = directives.output.get(name).map(Arc::clone) else {
+            return Err(self.template.error(Diagnostic::render(
+                format!("`@{name}` isn't registered with this engine"),
+                span,
+            )));
+        };
+        let values = args
+            .iter()
+            .map(|arg| self.eval(arg))
+            .collect::<Result<Vec<_>, _>>()?;
+        let value = directive(&values).map_err(|message| {
+            self.template.error(Diagnostic::render(
+                format!("`@{name}` failed: {message}"),
+                span,
+            ))
+        })?;
+        let expr = Expr::Call {
+            name: format!("@{name}"),
+            args: args.to_vec(),
+            span,
+        };
+        self.write_value(&value, false, &expr)
+            .map_err(|diagnostic| self.template.error(diagnostic))
     }
 
     fn write_value(&mut self, value: &Value, raw: bool, expr: &Expr) -> Result<(), Diagnostic> {

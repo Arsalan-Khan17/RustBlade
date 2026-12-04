@@ -60,6 +60,11 @@ pub rustblade_core::ast::Node::Component::span: rustblade_core::diagnostics::Spa
 pub rustblade_core::ast::Node::Continue
 pub rustblade_core::ast::Node::Continue::span: rustblade_core::diagnostics::Span
 pub rustblade_core::ast::Node::Continue::when: core::option::Option<rustblade_core::expression::Expr>
+pub rustblade_core::ast::Node::Custom
+pub rustblade_core::ast::Node::Custom::args: alloc::vec::Vec<rustblade_core::expression::Expr>
+pub rustblade_core::ast::Node::Custom::kind: rustblade_core::directives::CustomKind
+pub rustblade_core::ast::Node::Custom::name: alloc::string::String
+pub rustblade_core::ast::Node::Custom::span: rustblade_core::diagnostics::Span
 pub rustblade_core::ast::Node::Echo
 pub rustblade_core::ast::Node::Echo::expr: rustblade_core::expression::Expr
 pub rustblade_core::ast::Node::Echo::raw: bool
@@ -206,10 +211,19 @@ pub enum rustblade_core::directives::Args
 pub rustblade_core::directives::Args::None
 pub rustblade_core::directives::Args::Optional
 pub rustblade_core::directives::Args::Required
+#[non_exhaustive] pub enum rustblade_core::directives::CustomKind
+pub rustblade_core::directives::CustomKind::Assign
+pub rustblade_core::directives::CustomKind::Output
 pub enum rustblade_core::directives::Support
 pub rustblade_core::directives::Support::Later
 pub rustblade_core::directives::Support::Never
 pub rustblade_core::directives::Support::Yes
+pub struct rustblade_core::directives::CustomDirectives
+impl rustblade_core::directives::CustomDirectives
+pub fn rustblade_core::directives::CustomDirectives::get(&self, &str) -> core::option::Option<rustblade_core::directives::CustomKind>
+pub fn rustblade_core::directives::CustomDirectives::insert(&mut self, &str, rustblade_core::directives::CustomKind) -> core::result::Result<(), alloc::string::String>
+pub fn rustblade_core::directives::CustomDirectives::is_empty(&self) -> bool
+pub fn rustblade_core::directives::CustomDirectives::new() -> Self
 pub struct rustblade_core::directives::Spec
 pub rustblade_core::directives::Spec::args: rustblade_core::directives::Args
 pub rustblade_core::directives::Spec::name: &'static str
@@ -334,9 +348,11 @@ pub rustblade_core::lexer::Token::inner: rustblade_core::diagnostics::Span
 pub rustblade_core::lexer::Token::kind: rustblade_core::lexer::TokenKind
 pub rustblade_core::lexer::Token::span: rustblade_core::diagnostics::Span
 pub fn rustblade_core::lexer::tokenize(&str) -> core::result::Result<alloc::vec::Vec<rustblade_core::lexer::Token>, rustblade_core::diagnostics::Diagnostic>
+pub fn rustblade_core::lexer::tokenize_with(&str, &rustblade_core::directives::CustomDirectives) -> core::result::Result<alloc::vec::Vec<rustblade_core::lexer::Token>, rustblade_core::diagnostics::Diagnostic>
 pub mod rustblade_core::parser
 pub const rustblade_core::parser::MAX_NESTING: usize
 pub fn rustblade_core::parser::parse(&str) -> core::result::Result<alloc::vec::Vec<rustblade_core::ast::Node>, rustblade_core::diagnostics::Diagnostic>
+pub fn rustblade_core::parser::parse_with(&str, &rustblade_core::directives::CustomDirectives) -> core::result::Result<alloc::vec::Vec<rustblade_core::ast::Node>, rustblade_core::diagnostics::Diagnostic>
 pub fn rustblade_core::parser::text(&str, rustblade_core::diagnostics::Span) -> &str
 #[non_exhaustive] pub enum rustblade_core::DiagnosticKind
 pub rustblade_core::DiagnosticKind::Render

@@ -11,6 +11,25 @@ use rustblade_core::json::to_json;
 /// A helper: takes the call's arguments, returns a value or an error message.
 pub type HelperFn = dyn Fn(&[Value]) -> Result<Value, String> + Send + Sync;
 
+/// The directives an application registers (decision R-6): their names for the parser, and
+/// what each does.
+#[derive(Clone, Default)]
+pub(crate) struct Directives {
+    pub(crate) names: rustblade_core::directives::CustomDirectives,
+    /// `Builder::directive`: the function whose result `@name(…)` prints.
+    pub(crate) output: HashMap<String, Arc<HelperFn>>,
+    /// `Builder::assign_directive`: the variable `@name(value)` sets.
+    pub(crate) assign: HashMap<String, Arc<str>>,
+}
+
+impl fmt::Debug for Directives {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Directives")
+            .field("names", &self.names)
+            .finish_non_exhaustive()
+    }
+}
+
 /// The helpers an engine offers templates.
 #[derive(Clone)]
 pub(crate) struct Helpers(HashMap<String, Arc<HelperFn>>);

@@ -31,7 +31,7 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "$ROOT_MOUNT":/work -w /work \
     -v rustblade-cargo:/usr/local/cargo/registry -v rustblade-target:/work/target \
     rust:1 bash -c "
         set -e
-        cargo run -q -p rustblade-cli -- migrate $IN/views | tail -1
+        cargo run -q -p rustblade-cli -- migrate --directive title --directive shout $IN/views | tail -1
         if grep -rl RUSTBLADE-TODO $IN/views --include='*.blade.rs'; then
             echo 'the views above need manual work: the corpus must convert fully'; exit 1
         fi

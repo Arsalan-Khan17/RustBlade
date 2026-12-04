@@ -85,6 +85,12 @@ These PHP functions become their Rust std equivalent, which behaves differently 
 
 `number_format` with thousands separators (the default, `number_format($x, 2)`), `round` to a number of places, `trim` with a character list and `str_replace` with arrays have no Rust std equivalent: they are marked for manual work.
 
+### Custom directives (0.4)
+
+`rustblade report --directive title --directive svg resources/views` (and the same for `migrate`) treats those names as the application's custom directives (R-6): `@title('Articles')` is kept as written with its arguments translated, and arguments without a translation make it a TODO. Register each in Rust with what it does (`docs/SYNTAX.md` §5.10a). Compiled templates don't take custom directives, so with `--compiled` they are TODOs.
+
+On laravel.io, registering its four (`title`, `canonical`, `shareImage`, `svg`) converts 38 of their 46 uses; the other 8 pass method calls (`@title($article->title())`), concatenation or interpolation.
+
 ### `route()` and the conditional operator (0.4)
 
 - `$a ? 'x' : 'y'` and `$a ?: 'x'` convert as written (R-2). PHP 8's error for an unparenthesised nested conditional (`a ? b : c ? d : e`) is RustBlade's too, so such an expression stays as a TODO.
@@ -111,7 +117,7 @@ These PHP functions become their Rust std equivalent, which behaves differently 
 `report` also lists things that convert but need a look:
 
 - **Raw output** `{!! … !!}`: RustBlade prints only trusted HTML (`Html::trusted`) or scalars there, and a plain string is an error (decision D-1).
-- **Possible custom directives**: an unknown `@name(…)` that isn't a CSS at-rule. Custom directives registered with `Blade::directive` don't exist in RustBlade, and RustBlade prints an unknown `@name(…)` as text. Replace it with a helper or a component.
+- **Possible custom directives**: an unknown `@name(…)` that isn't a CSS at-rule. RustBlade prints an unregistered `@name(…)` as text, as Blade does. Register the directive in Rust (`Builder::directive` or `Builder::assign_directive`, SYNTAX §5.10a) and pass `--directive name` to `report` and `migrate`: the directive is then kept, and its arguments translated.
 - **Missing views**: an `@include`, `@includeIf` or `@extends` with a literal name not found in the directory.
 - **Probable class components**: an `<x-name>` without `components/name.blade.php`, `components/name/index.blade.php` or `components/name/name.blade.php`. In Laravel this is usually a class in `App\View\Components`.
 - **Package views** (`pkg::name`): register their directory with `Builder::namespace`.

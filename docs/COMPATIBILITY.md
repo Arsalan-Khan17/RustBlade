@@ -52,7 +52,7 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 | `@auth`, `@guest`, `@can`, `@cannot` | — | Not supported (initially) | use `@if(…)` with data or registered helpers | — |
 | `@lang`, `@choice`, `__()` | — | Planned later | needs a registered translator | — |
 | `@php`, `<?php`, `@inject`, `@use` | — | **Not supported** | no PHP execution, by design; parse error with a hint | — |
-| `Blade::directive()` custom directives | — | Not supported (initially) | custom helpers instead; custom directives may come later as Rust-registered AST-level extensions | — |
+| `Blade::directive()` custom directives | `Builder::directive`, `Builder::assign_directive` | **Supported** (0.4, R-6) — Differs | the application registers in Rust what the directive does: print a value, or set a variable (SYNTAX §5.10a); `Blade::if` not yet | `crates/rustblade/tests/custom_directives.rs`; conformance page `directives` |
 
 ## 3. Expression differences (Blade → RustBlade)
 
@@ -94,7 +94,7 @@ Status values: **Planned (Mn)**, **Differs** (supported with a documented differ
 
 `tests/laravel-conformance/run.sh` renders the same views with Laravel (`laravel/framework` 13.45.0, PHP 8.5) and with RustBlade, after converting them with `rustblade migrate`, and compares the HTML. The views are 17 components from [laravel.io](https://github.com/laravelio/laravel.io) at a fixed commit and pages covering the constructs above. It fails if a difference appears that isn't one of 7–10.
 
-Latest run (2026-12-04): 18 pages; 6 byte-identical, including the new `ternary` page (the conditional operator, R-2). The previous run (2026-12-03): 17 pages; 5 byte-identical (including the `strings` page, where PHP's string functions became Rust methods), 5 equal apart from whitespace (D-8), 3 equal as parsed HTML (the same attribute values, with entities spelled differently), and 4 with the documented differences 7–10. The run isn't in CI: it needs PHP, Composer and network access.
+Latest run (2026-12-04): 19 pages; 6 byte-identical, including the new `ternary` page (the conditional operator, R-2), and 6 equal apart from whitespace, including the new `directives` page (custom directives, R-6: a `@title` assignment read by the layout and an include, and an output directive). An earlier run the same day had 18 pages. The previous run (2026-12-03): 17 pages; 5 byte-identical (including the `strings` page, where PHP's string functions became Rust methods), 5 equal apart from whitespace (D-8), 3 equal as parsed HTML (the same attribute values, with entities spelled differently), and 4 with the documented differences 7–10. The run isn't in CI: it needs PHP, Composer and network access.
 
 ## 5. Framework compatibility
 
