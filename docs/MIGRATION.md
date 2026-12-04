@@ -85,6 +85,10 @@ These PHP functions become their Rust std equivalent, which behaves differently 
 
 `number_format` with thousands separators (the default, `number_format($x, 2)`), `round` to a number of places, `trim` with a character list and `str_replace` with arrays have no Rust std equivalent: they are marked for manual work.
 
+### `@each`, `@env`, `@production`, `@stop`, `@append`, `@overwrite` (0.4)
+
+They convert as written. In compiled templates `@env`'s patterns become Rust strings (`@env("local")`), and `@append`/`@overwrite` stay TODOs.
+
 ### Custom directives (0.4)
 
 `rustblade report --directive title --directive svg resources/views` (and the same for `migrate`) treats those names as the application's custom directives (R-6): `@title('Articles')` is kept as written with its arguments translated, and arguments without a translation make it a TODO. Register each in Rust with what it does (`docs/SYNTAX.md` §5.10a). Compiled templates don't take custom directives, so with `--compiled` they are TODOs.
@@ -108,7 +112,7 @@ On laravel.io, registering its four (`title`, `canonical`, `shareImage`, `svg`) 
 | `@php`, `<?php ?>`, `@inject`, `@use`, `@unset` | they run PHP | move the logic to Rust |
 | `@for`, `@while` | templates can't loop without bound | `@foreach` over a list from Rust |
 | `@auth`, `@guest`, `@can` … | authorisation isn't a template concern here | compute a boolean in Rust, use `@if` |
-| `@env`, `@production`, `@lang`, `@choice`, `@each`, `@stop`, `@append`, `@overwrite`, `@component`/`@slot` directives, `@dd`, `@dump` | not supported (see `docs/COMPATIBILITY.md`) | the replacement in the reason |
+| `@lang`, `@choice`, `@component`/`@slot` directives, `@dd`, `@dump` | not supported (see `docs/COMPATIBILITY.md`) | the replacement in the reason |
 | `@isset($a, $b)`, `@json($x, flags)` | RustBlade takes one argument | nest, or drop the flags |
 | arrays that mix keyed and unkeyed entries (outside `@class`/`@style`) | no RustBlade value has that shape | split it |
 
@@ -190,7 +194,7 @@ View, section and stack names keep Blade's quotes (`@include('rows.user')`). Eac
 | Laravel's helpers and directives (`url()`, `asset()`, `old()`, `@error`, `@session`, `@vite`) | they exist only in runtime templates, through the Laravel Rust adapter: pass the values in |
 | PHP arrays with keys, outside include data, `@class`/`@style` and attribute-bag methods | build a struct or a map in Rust |
 | `@case($variable)` | a name in a Rust pattern matches anything: use `@if` |
-| `@extends` with data, `@includeIf`/`@includeWhen`/`@includeUnless`/`@includeFirst`, `<x-dynamic-component>`, namespaced components, slot attributes, `@aware` | not supported in compiled templates (`docs/COMPILED.md`, "Not supported") |
+| `@extends` with data, `@includeIf`/`@includeWhen`/`@includeUnless`/`@includeFirst`, `<x-dynamic-component>`, namespaced components, `@append`/`@overwrite`, custom directives | not supported in compiled templates (`docs/COMPILED.md`, "Not supported") |
 | everything listed as manual for runtime templates that isn't in the tables above (`@php`, `@auth`, class components …) | as for runtime templates |
 
 ### Measured

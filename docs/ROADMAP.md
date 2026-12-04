@@ -84,17 +84,17 @@ The goal is to cut the "manual work" count on real views. The baseline is larave
   - Validated end to end: `crates/rustblade/tests/migrated` converts Blade views, renders them with `view!`, and matches Laravel 13.45's HTML apart from whitespace.
   - Found on the way and fixed: compiled templates dropped a `@push` outside the sections of a template that uses `@extends`.
 - **Blade coverage:**
-  - `@each`;
-  - `@env`/`@production` through the adapter;
-  - `@lang`/`@choice`/`__()` through a translator trait, if Laravel Rust has localisation to connect to, which needs checking first;
-  - `@stop`/`@append`/`@overwrite` added if the conformance suite shows real use, or rejected with a reason.
-- **Compiled-mode gaps:** dynamic components, `@aware` and slot attributes (`docs/COMPILED.md`, "Not supported").
-- **`@auth`/`@can`:** kept out of the template language. An adapter helper `can(..)` comes only if Laravel Rust exposes authorization publicly.
+  - `@each`: **done, unreleased**, both modes; conformance page `each-env` is byte-identical with Laravel.
+  - `@env`/`@production`: **done, unreleased**, both modes, through the adapter's `app.env`; same conformance page.
+  - `@lang`/`@choice`/`__()`: **not built.** Checked: Laravel Rust 0.1.4 has no localisation (no translator, no locale API) to connect to, which was this item's condition.
+  - `@stop`/`@append`/`@overwrite`: **done, unreleased.** laravel.io doesn't use them, but they are Blade, so they follow Laravel's `ManagesLayouts`; conformance page `section-ends`. Compiled templates take `@stop` only.
+- **Compiled-mode gaps:** `@aware` and slot attributes **done, unreleased**, each checked against the runtime engine, and the runtime against Laravel (page `aware-slots`). Dynamic components **rejected with a reason**: a compiled component is type-checked at build time, so it must be known then (`docs/COMPILED.md`).
+- **`@auth`/`@can`:** kept out of the template language. Checked: Laravel Rust's authorization is typed Rust (policies as functions on concrete types), with no template-level `can()`, even for its own MiniJinja views.
 
 **Acceptance:**
-- each new construct has conformance cases against Laravel, and an equivalence test in compiled mode;
-- `rustblade report` on laravel.io (the same pinned commit) shows **fewer than 500** manual items, a target down from 793 (with `--compiled`, 573 so far);
-- the owner's projects convert with no TODO other than class components and method calls on data, or with none at all under `--compiled`.
+- each new construct has conformance cases against Laravel, and an equivalence test in compiled mode: **met** for `@each`, `@env`, section endings, `@aware`, slot attributes and the conditional operator; `route()` is checked against Laravel on 43 cases; custom directives and `route()` are runtime-only, so they have no compiled equivalence test.
+- `rustblade report` on laravel.io (the same pinned commit) shows **fewer than 500** manual items, a target down from 793: **not met.** Runtime `report` lists 692 (with its four custom directives registered), `report --compiled` 569. What remains is mostly method calls on models in runtime templates (D-6), `route()` in compiled templates (154), class components (111), `@can` (66) and `@component` directives (52).
+- the owner's projects convert with no TODO other than class components and method calls on data, or with none at all under `--compiled`: **not checked** in this step; the projects aren't in this environment.
 
 ### 0.5: performance (M–L)
 

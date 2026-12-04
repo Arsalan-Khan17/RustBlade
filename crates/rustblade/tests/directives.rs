@@ -485,8 +485,8 @@ fn malformed_directives_are_located_errors() {
             1,
         ),
         (
-            "@each('x', y, 'z')",
-            "`@each` is not supported yet in this version of RustBlade",
+            "@lang('x')",
+            "`@lang` is not supported yet in this version of RustBlade",
             1,
             1,
         ),

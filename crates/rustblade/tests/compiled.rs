@@ -310,3 +310,62 @@ fn pushes_outside_sections_reach_the_layouts_stacks() {
         "{compiled:?}"
     );
 }
+
+/// `@each`, `@env`/`@production` and `@stop` (0.4) render as the runtime engine renders them.
+#[test]
+fn each_env_and_stop_match_the_runtime_engine() {
+    let engine = RustBlade::builder()
+        .root(format!(
+            "{}/tests/compiled-runtime",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .environment("staging")
+        .build();
+    let users = vec!["Ada <A>", "Grace"];
+    let none: Vec<&str> = Vec::new();
+    let compiled = rustblade::view!(
+        "each",
+        root = "tests/compiled",
+        users = &users,
+        none = &none
+    );
+    let expected = engine
+        .render("each", &context! { users => users, none => none })
+        .unwrap();
+    assert_eq!(compiled, expected);
+    assert!(
+        compiled.contains("<li>0: Ada &lt;A&gt;</li><li>1: Grace</li>"),
+        "{compiled:?}"
+    );
+
+    rustblade::compiled::set_environment("staging");
+    let compiled = rustblade::view!("env", root = "tests/compiled");
+    assert_eq!(compiled, engine.render("env", &context! {}).unwrap());
+    assert_eq!(
+        compiled,
+        "<p>staging</p>\n<p>matched</p>\n<p>not prod</p>\n"
+    );
+
+    let title = "Stopped";
+    let compiled = rustblade::view!("stopped", root = "tests/compiled", title);
+    assert_eq!(
+        compiled,
+        engine
+            .render("stopped", &context! { title => title })
+            .unwrap()
+    );
+}
+
+/// `@aware` and slot attributes (0.4) render as the runtime engine renders them.
+#[test]
+fn aware_and_slot_attributes_match_the_runtime_engine() {
+    let compiled = rustblade::view!("aware", root = "tests/compiled");
+    let expected = runtime("compiled-runtime")
+        .render("aware", &context! {})
+        .unwrap();
+    assert_eq!(compiled, expected);
+    assert_eq!(
+        compiled,
+        "<ul class=\"menu-purple\"><li class=\"item-purple\">One</li><li class=\"item-red\">Two</li></ul>\n<ul class=\"menu-gray\"><li class=\"item-gray\">Three</li></ul>\n<li class=\"item-gray\">Alone</li>\n<section><h2 class=\"font-bold\" id=\"t\">Title</h2>Body</section>\n"
+    );
+}

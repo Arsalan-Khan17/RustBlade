@@ -6,6 +6,8 @@ require "$app_dir/vendor/autoload.php";
 $app = require "$app_dir/bootstrap/app.php";
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 app('view')->addLocation($views);
+// `@env` and `@production` test this; the RustBlade runner uses the same environment.
+$app['env'] = 'staging';
 // Custom directives (decision R-6), as applications register them; the RustBlade runner
 // registers the same two.
 Illuminate\Support\Facades\Blade::directive('title', fn ($expression) => "<?php \$title = $expression ?>");

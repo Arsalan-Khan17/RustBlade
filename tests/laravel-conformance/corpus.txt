@@ -287,3 +287,81 @@
 @endsection
 === data/directives.json
 {"name": "a <b> c"}
+=== views/partials/each-row.blade.php
+<li>{{ $key }}: {{ $user->name }} {{ $secret ?? 'isolated' }}</li>
+=== views/partials/each-empty.blade.php
+<li>nobody {{ $secret ?? 'isolated' }}</li>
+=== views/cases/each-env.blade.php
+<ul>@each('partials.each-row', $users, 'user', 'partials.each-empty')</ul>
+<ul>@each('partials.each-row', $none, 'user', 'partials.each-empty')</ul>
+<p>@each('partials.each-row', $none, 'user', 'raw|<em>none</em>')</p>
+@env('staging')
+<p>staging</p>
+@endenv
+@env(['local', 'stag*'])
+<p>matched</p>
+@else
+<p>no</p>
+@endenv
+@env('local', 'testing')
+<p>wrong</p>
+@endenv
+@production
+<p>prod</p>
+@else
+<p>not prod</p>
+@endproduction
+=== data/each-env.json
+{"users": [{"name": "Ada <A>"}, {"name": "Grace"}], "none": [], "secret": "s"}
+=== views/layouts/sections.blade.php
+<h1>@yield('a')</h1>
+<h2>@yield('b')</h2>
+<h3>@yield('c')</h3>
+@section('d')
+layout d
+@show
+@section('e')
+layout e
+@overwrite
+<h4>@yield('e')</h4>
+=== views/cases/section-ends.blade.php
+@extends('layouts.sections')
+@section('a')
+child a
+@stop
+@section('b')
+first b
+@endsection
+@section('b')
+second b
+@append
+@section('c')
+first c
+@endsection
+@section('c')
+second c
+@overwrite
+@section('d')
+child d @parent
+@stop
+@section('e')
+child e
+@endsection
+=== data/section-ends.json
+{}
+=== views/components/amenu.blade.php
+@props(['color' => 'gray'])
+<ul class="menu-{{ $color }}">{{ $slot }}</ul>
+=== views/components/amenu/item.blade.php
+@aware(['color' => 'gray'])
+<li class="item-{{ $color }}">{{ $slot }}</li>
+=== views/components/apanel.blade.php
+<section><h2 {{ $title->attributes }}>{{ $title }}</h2>{{ $slot }}</section>
+=== views/cases/aware-slots.blade.php
+<x-amenu color="purple"><x-amenu.item>One</x-amenu.item><x-amenu.item color="red">Two</x-amenu.item></x-amenu>
+<x-amenu><x-amenu.item>Three</x-amenu.item></x-amenu>
+<x-amenu.item>Alone</x-amenu.item>
+<x-apanel><x-slot:title class="font-bold" id="t">Title</x-slot>
+Body</x-apanel>
+=== data/aware-slots.json
+{}

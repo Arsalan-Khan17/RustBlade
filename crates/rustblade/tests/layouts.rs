@@ -461,3 +461,25 @@ fn extends_passes_data_to_the_layout_over_the_childs_variables() {
     );
     assert!(error.message().contains("must be a map"), "{error}");
 }
+
+/// `@stop`, `@append` and `@overwrite`, Laravel's other section endings (0.4); the same page
+/// is in the Laravel conformance suite (`section-ends`).
+#[test]
+fn stop_append_and_overwrite_end_sections_as_in_laravel() {
+    let html = render(
+        &[
+            (
+                "layout",
+                "[@yield('a')][@yield('b')][@yield('c')]\n@section('e')\nlayout e\n@overwrite\n[@yield('e')]",
+            ),
+            (
+                "page",
+                "@extends('layout')\n@section('a')\na\n@stop\n@section('b')\nb1\n@endsection\n@section('b')\nb2\n@append\n@section('c')\nc1\n@endsection\n@section('c')\nc2\n@overwrite\n@section('e')\nchild e\n@endsection",
+            ),
+        ],
+        "page",
+        &context! {},
+    );
+    // `@overwrite` in the layout replaces the child's `e`, as in Laravel.
+    assert_eq!(html, "[a\n][b1\nb2\n][c2\n]\n[layout e\n]");
+}

@@ -3,7 +3,8 @@
 mod tags;
 
 use crate::ast::{
-    Attr, AttributeKind, Branch, Case, ComponentName, IncludeKind, Interp, Node, SectionBody, Test,
+    Attr, AttributeKind, Branch, Case, ComponentName, IncludeKind, Interp, Node, SectionBody,
+    SectionClose, Test,
 };
 use crate::component::camel;
 use crate::diagnostics::{Diagnostic, Span, locate};
@@ -226,6 +227,11 @@ impl Parser<'_> {
             "empty" if token.args.is_some() => self.conditional(token, "empty", Test::Empty),
             "hasSection" => self.conditional(token, "hasSection", Test::HasSection),
             "sectionMissing" => self.conditional(token, "sectionMissing", Test::SectionMissing),
+            "env" | "production" => self.environment(token, spec.name),
+            "each" => Ok(Node::Each {
+                args: self.arguments(token, 3, 4)?,
+                span: token.span,
+            }),
             "include" | "includeIf" | "includeWhen" | "includeUnless" | "includeFirst" => {
                 self.include(token, spec.name)
             }
@@ -470,14 +476,45 @@ impl Parser<'_> {
         name: &'static str,
         make: fn(Expr) -> Test,
     ) -> Result<Node, Diagnostic> {
+        let test = make(self.expression(token)?);
+        self.conditional_from(token, name, test)
+    }
+
+    /// `@env(patterns…)` and `@production`: Laravel's `app()->environment(…)`, as a call to
+    /// the renderer's internal `@env` function (a name templates can't write).
+    fn environment(&mut self, token: &Token, name: &'static str) -> Result<Node, Diagnostic> {
+        let args = if name == "production" {
+            vec![Expr::Literal {
+                value: crate::expression::Literal::Str("production".to_owned()),
+                span: token.span,
+            }]
+        } else {
+            self.arguments(token, 1, usize::MAX)?
+        };
+        let test = Test::Truthy(Expr::Call {
+            name: "@env".to_owned(),
+            args,
+            span: token.span,
+        });
+        self.conditional_from(token, name, test)
+    }
+
+    fn conditional_from(
+        &mut self,
+        token: &Token,
+        name: &'static str,
+        test: Test,
+    ) -> Result<Node, Diagnostic> {
         let closer = match name {
             "if" | "hasSection" | "sectionMissing" => "endif",
             "unless" => "endunless",
             "isset" => "endisset",
+            "env" => "endenv",
+            "production" => "endproduction",
             _ => "endempty",
         };
         let mut branches = Vec::new();
-        let mut test = make(self.expression(token)?);
+        let mut test = test;
         let otherwise = loop {
             let (body, stop) = self.nested(name, token.span, &["elseif", "else", closer])?;
             let Some((key, stop)) = stop else {
@@ -554,7 +591,11 @@ impl Parser<'_> {
             });
         }
         self.sections += 1;
-        let result = self.nested("section", token.span, &["endsection", "show"]);
+        let result = self.nested(
+            "section",
+            token.span,
+            &["endsection", "show", "stop", "append", "overwrite"],
+        );
         self.sections -= 1;
         let (body, stop) = result?;
         let Some((key, _)) = stop else {
@@ -563,10 +604,23 @@ impl Parser<'_> {
                 token.span,
             ));
         };
-        Ok(Node::Section {
+        let close = match key {
+            "append" => SectionClose::Append,
+            "overwrite" => SectionClose::Overwrite,
+            // `@stop` is `@endsection`.
+            _ => {
+                return Ok(Node::Section {
+                    name,
+                    body: SectionBody::Block(body),
+                    show: key == "show",
+                    span: token.span,
+                });
+            }
+        };
+        Ok(Node::SectionClosedBy {
             name,
-            body: SectionBody::Block(body),
-            show: key == "show",
+            body,
+            close,
             span: token.span,
         })
     }
@@ -1215,10 +1269,10 @@ mod tests {
             error.message,
             "`@php` is not supported: RustBlade templates don't run PHP"
         );
-        let error = parse("@each('a', b, 'c')").unwrap_err();
+        let error = parse("@can('edit', post) x @endcan").unwrap_err();
         assert_eq!(
             error.message,
-            "`@each` is not supported yet in this version of RustBlade"
+            "`@can` is not supported yet in this version of RustBlade"
         );
     }
 

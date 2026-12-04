@@ -281,6 +281,8 @@ enum Test {
     If(String),
     Unless(String),
     Isset(String),
+    /// `@env(patterns…)` and `@production`: the arguments, as written.
+    Env(String),
 }
 
 #[derive(Clone)]
@@ -321,6 +323,8 @@ enum TagAttr {
 struct Slot {
     name: String,
     body: Vec<Node>,
+    /// The `<x-slot>` tag's attributes other than its name: the slot's `attributes`.
+    attrs: Vec<TagAttr>,
 }
 
 #[derive(Clone)]
@@ -406,6 +410,16 @@ enum Node {
         body: Vec<Node>,
     },
     Props(Vec<(String, Option<String>)>, Loc),
+    /// `@aware(['name' => default])`, at the top of a component.
+    Aware(Vec<(String, Option<String>)>, Loc),
+    /// `@each('view', data, 'item', 'empty')`.
+    Each {
+        view: String,
+        data: String,
+        iterator: String,
+        empty: Option<String>,
+        at: Loc,
+    },
     /// A component, or (named `__slot`) a slot tag inside one.
     Component {
         name: String,
@@ -433,6 +447,11 @@ const ENDINGS: &[&str] = &[
     "endforelse",
     "endsection",
     "show",
+    "stop",
+    "append",
+    "overwrite",
+    "endenv",
+    "endproduction",
     "endswitch",
     "case",
     "default",
@@ -858,24 +877,31 @@ impl Parser<'_> {
     fn directive(&mut self, name: &str, token: Token) -> Result<Node, String> {
         let at = self.loc(token.span);
         Ok(match name {
-            "if" | "unless" | "isset" => {
+            "if" | "unless" | "isset" | "env" | "production" => {
                 let end = match name {
                     "if" => "endif",
                     "unless" => "endunless",
+                    "env" => "endenv",
+                    "production" => "endproduction",
                     _ => "endisset",
                 };
-                let cond = self.need_args(&token, name)?;
+                let cond = if name == "production" {
+                    "\"production\"".to_owned()
+                } else {
+                    self.need_args(&token, name)?
+                };
                 let mut test = match name {
                     "if" => Test::If(cond),
                     "unless" => Test::Unless(cond),
+                    "env" | "production" => Test::Env(cond),
                     _ => Test::Isset(cond),
                 };
                 let mut test_at = at;
                 let mut branches = Vec::new();
                 let mut otherwise = None;
                 loop {
-                    let ends: &[&str] = if name == "if" {
-                        &["elseif", "else", "endif"]
+                    let ends: &[&str] = if matches!(name, "if" | "env" | "production") {
+                        &["elseif", "else", end]
                     } else {
                         &["else", end]
                     };
@@ -1014,7 +1040,18 @@ impl Parser<'_> {
             "section" => {
                 let (section, rest) = self.name_arg(&token, name)?;
                 if rest.trim().is_empty() {
-                    let (body, (found, _)) = self.until(&token, name, &["show", "endsection"])?;
+                    let (body, (found, found_token)) = self.until(
+                        &token,
+                        name,
+                        &["show", "endsection", "stop", "append", "overwrite"],
+                    )?;
+                    if found == "append" || found == "overwrite" {
+                        return Err(self.error_at(
+                            found_token.span,
+                            &format!("`@{found}` isn't supported in compiled templates: their sections are resolved at build time; end the section with `@endsection` and use `@parent`"),
+                        ));
+                    }
+                    // `@stop` is `@endsection`.
                     let body = if found == "show" {
                         SectionBody::Show(body)
                     } else {
@@ -1108,6 +1145,47 @@ impl Parser<'_> {
                     body: self.until(&token, name, &["endfragment"])?.0,
                 }
             }
+            "each" => {
+                let args = self.need_args(&token, name)?;
+                let parts: Vec<String> = split_top_level(&args)
+                    .into_iter()
+                    .map(|part| part.trim().to_owned())
+                    .collect();
+                let quoted = |text: &str| -> Option<String> {
+                    let (name, rest) = view_name_arg(text)?;
+                    rest.is_empty().then_some(name)
+                };
+                let invalid = || {
+                    self.error_at(
+                        token.span,
+                        "`@each` expects `'view', items, 'name'` and, optionally, `'empty view'` or `'raw|text'`, with names in quotes",
+                    )
+                };
+                match parts.as_slice() {
+                    [view, data, iterator, rest @ ..] if rest.len() <= 1 => Node::Each {
+                        view: quoted(view).ok_or_else(invalid)?,
+                        data: data.clone(),
+                        iterator: quoted(iterator)
+                            .filter(|n| n.chars().all(|c| c.is_alphanumeric() || c == '_'))
+                            .ok_or_else(invalid)?,
+                        empty: match rest.first() {
+                            Some(empty) => Some(quoted(empty).ok_or_else(invalid)?),
+                            None => None,
+                        },
+                        at,
+                    },
+                    _ => return Err(invalid()),
+                }
+            }
+            "aware" => Node::Aware(
+                parse_props(&self.need_args(&token, name)?).ok_or_else(|| {
+                    self.error_at(
+                        token.span,
+                        "`@aware` expects `['name', 'other' => default]`, with names in quotes",
+                    )
+                })?,
+                at,
+            ),
             "props" => Node::Props(
                 parse_props(&self.need_args(&token, name)?).ok_or_else(|| {
                     self.error_at(
@@ -1205,9 +1283,18 @@ impl Parser<'_> {
                     let Some(slot) = named else {
                         return Err(self.expander.error(slot_at, "a `<x-slot>` needs a name: `<x-slot:title>` or `<x-slot name=\"title\">`"));
                     };
+                    let attrs = attrs
+                        .into_iter()
+                        .filter(|a| match a {
+                            TagAttr::Literal(n, _) => n != "name",
+                            TagAttr::Bare(n) => !n.starts_with("__name:"),
+                            _ => true,
+                        })
+                        .collect();
                     slots.push(Slot {
                         name: slot.replace('-', "_"),
                         body,
+                        attrs,
                     });
                 }
                 other => content.push(other),
@@ -1464,6 +1551,11 @@ struct Generator {
     locals: Vec<BTreeSet<String>>,
     /// Names a component can't see: the caller's variables.
     hidden: BTreeSet<String>,
+    /// What isolates the current scope, for the error when it reads a hidden name.
+    isolation: &'static str,
+    /// For `@aware`: the attributes passed to each component being inlined, outermost first,
+    /// as variables holding their values (Blade's component data stack).
+    aware: Vec<Vec<(String, Ident)>>,
     /// For each enclosing `@foreach`: whether it binds `loop`.
     loops: Vec<bool>,
     sections: HashMap<String, (Ident, usize)>,
@@ -1483,6 +1575,8 @@ impl Generator {
             fields,
             locals: Vec::new(),
             hidden: BTreeSet::new(),
+            isolation: "component",
+            aware: Vec::new(),
             loops: Vec::new(),
             sections: HashMap::new(),
             including: Vec::new(),
@@ -1552,9 +1646,15 @@ impl Generator {
                         && self.hidden.contains(&name)
                         && !matches!(next, Some(TokenTree::Group(_)))
                     {
-                        return Err(format!(
-                            "a component can't see the caller's variable `{name}`: pass it as an attribute, such as `:{name}=\"{name}\"`"
-                        ));
+                        return Err(if self.isolation == "each" {
+                            format!(
+                                "a view rendered by `@each` can't see the caller's variable `{name}`: as in Blade, it sees only `key` and the item"
+                            )
+                        } else {
+                            format!(
+                                "a component can't see the caller's variable `{name}`: pass it as an attribute, such as `:{name}=\"{name}\"`"
+                            )
+                        });
                     } else if a_name && self.fields.contains(&name) {
                         let field = ident.clone();
                         out.extend(quote! { self.#field });
@@ -1683,6 +1783,17 @@ impl Generator {
                                 BTreeSet::new(),
                             )
                         }
+                        Test::Env(code) => {
+                            let mut tests = Vec::new();
+                            for part in split_top_level(code) {
+                                let pattern = self.expr(expander, &part, branch.at)?;
+                                tests.push(quote! { ::rustblade::compiled::Environments::matches(&(#pattern), &__env) });
+                            }
+                            (
+                                quote! { { let __env = ::rustblade::compiled::environment(); false #(|| #tests)* } },
+                                BTreeSet::new(),
+                            )
+                        }
                     };
                     self.locals.push(bound);
                     let body = self.nodes(expander, &branch.body, file);
@@ -1787,6 +1898,59 @@ impl Generator {
                 return Err(
                     expander.error(*at, "`@extends` must be at the top level of the template")
                 );
+            }
+            Node::Each {
+                view,
+                data,
+                iterator,
+                empty,
+                at,
+            } => {
+                let data = self.expr(expander, data, *at)?;
+                let item = if KEYWORDS.contains(&iterator.as_str()) {
+                    Ident::new_raw(iterator, proc_macro2::Span::call_site())
+                } else {
+                    Ident::new(iterator, proc_macro2::Span::call_site())
+                };
+                let scope: BTreeSet<String> = ["key".to_owned(), iterator.clone()].into();
+                let body = self.isolated_view(expander, view, scope, *at)?;
+                let otherwise = match empty.as_deref() {
+                    None => None,
+                    Some(text) if text.starts_with("raw|") => {
+                        let text = &text[4..];
+                        Some(quote! { __out.push_str(#text); })
+                    }
+                    Some(empty_view) => {
+                        Some(self.isolated_view(expander, empty_view, BTreeSet::new(), *at)?)
+                    }
+                };
+                match otherwise {
+                    None => quote! {
+                        for (__key, __item) in ::rustblade::compiled::EachItems::each_items(&(#data)) {
+                            #[allow(unused_variables)]
+                            let key = __key;
+                            #[allow(unused_variables)]
+                            let #item = __item;
+                            #body
+                        }
+                    },
+                    Some(otherwise) => quote! {
+                        {
+                            let mut __each_any = false;
+                            for (__key, __item) in ::rustblade::compiled::EachItems::each_items(&(#data)) {
+                                __each_any = true;
+                                #[allow(unused_variables)]
+                                let key = __key;
+                                #[allow(unused_variables)]
+                                let #item = __item;
+                                #body
+                            }
+                            if !__each_any {
+                                #otherwise
+                            }
+                        }
+                    },
+                }
             }
             Node::Section { name, body } => match body {
                 SectionBody::Show(nodes) => match self.sections.get(name) {
@@ -1899,6 +2063,12 @@ impl Generator {
                     "`@props` is only valid at the top of a component's template",
                 ));
             }
+            Node::Aware(_, at) => {
+                return Err(expander.error(
+                    *at,
+                    "`@aware` is only valid at the top of a component's template",
+                ));
+            }
             Node::Component {
                 name,
                 attrs,
@@ -1914,6 +2084,46 @@ impl Generator {
                 self.component(expander, name, attrs, slots, body, *at, file)?
             }
         })
+    }
+
+    /// A view rendered by `@each`, inlined in a scope of its own holding only `scope`, as
+    /// Laravel's `view()->make($view, $data)`.
+    fn isolated_view(
+        &mut self,
+        expander: &mut Expander,
+        name: &str,
+        scope: BTreeSet<String>,
+        at: Loc,
+    ) -> Result<TokenStream2, String> {
+        if self.including.iter().any(|n| n == name) {
+            return Err(expander.error(at, &format!("`{name}` renders itself; recursive views aren't supported in compiled templates")));
+        }
+        let file = expander.load_view(name, Some(at))?;
+        let nodes = expander.parse(file)?;
+        if extends(&nodes).is_some() || nodes.iter().any(|n| matches!(n, Node::Section { .. })) {
+            return Err(expander.error(at, &format!("`{name}` uses a layout or sections, which views rendered by `@each` can't in compiled templates")));
+        }
+        let saved_locals = std::mem::take(&mut self.locals);
+        let saved_loops = std::mem::take(&mut self.loops);
+        let saved_fields = std::mem::take(&mut self.fields);
+        let saved_hidden = self.hidden.clone();
+        let saved_isolation = self.isolation;
+        self.hidden.extend(saved_locals.iter().flatten().cloned());
+        self.hidden.extend(saved_fields.iter().cloned());
+        for visible in &scope {
+            self.hidden.remove(visible);
+        }
+        self.isolation = "each";
+        self.locals.push(scope);
+        self.including.push(name.to_owned());
+        let body = self.nodes(expander, &nodes, file);
+        self.including.pop();
+        self.locals = saved_locals;
+        self.loops = saved_loops;
+        self.fields = saved_fields;
+        self.hidden = saved_hidden;
+        self.isolation = saved_isolation;
+        body
     }
 
     fn include_data(
@@ -2147,14 +2357,22 @@ impl Generator {
         let component_file = expander.load_component(name, at)?;
         let mut nodes = expander.parse(component_file)?;
         let mut props: Vec<(String, Option<String>, Loc)> = Vec::new();
+        let mut aware: Vec<(String, Option<String>, Loc)> = Vec::new();
         nodes.retain(|node| match node {
             Node::Props(list, props_at) => {
                 props.extend(list.iter().map(|(n, d)| (n.clone(), d.clone(), *props_at)));
                 false
             }
+            Node::Aware(list, aware_at) => {
+                aware.extend(list.iter().map(|(n, d)| (n.clone(), d.clone(), *aware_at)));
+                false
+            }
             _ => true,
         });
+        let aware_names: BTreeSet<String> = aware.iter().map(|(n, _, _)| n.clone()).collect();
         let prop_names: BTreeSet<String> = props.iter().map(|(n, _, _)| n.clone()).collect();
+        // `@aware` names come out of the attribute bag, as props do.
+        let consumed: BTreeSet<String> = prop_names.union(&aware_names).cloned().collect();
         // Named slots the component tests with `@isset(name)` are optional: `Option<Html>`.
         let optional = isset_names(&nodes);
 
@@ -2163,8 +2381,11 @@ impl Generator {
         let mut caller = TokenStream2::new();
         let mut bag = Vec::new();
         let mut prop_values: HashMap<String, Ident> = HashMap::new();
+        // The value each passed attribute has as a prop, for `@aware` in nested components.
+        let mut passed: Vec<(String, Ident)> = Vec::new();
         for (index, attr) in attrs.iter().enumerate() {
             let var = format_ident!("__attr_{id}_{index}");
+            let aware_var = format_ident!("__aware_{id}_{index}");
             match attr {
                 TagAttr::Forward(code) => {
                     let expr = self.expr(expander, code, at)?;
@@ -2174,7 +2395,9 @@ impl Generator {
                 TagAttr::Bare(attr_name) if attr_name.starts_with("__name:") => {}
                 TagAttr::Bare(attr_name) => {
                     let snake = attr_name.replace('-', "_");
-                    if prop_names.contains(&snake) {
+                    caller.extend(quote! { #[allow(unused_variables)] let #aware_var = true; });
+                    passed.push((snake.clone(), aware_var));
+                    if consumed.contains(&snake) {
                         caller.extend(quote! { let #var = true; });
                         prop_values.insert(snake, var);
                     } else {
@@ -2184,11 +2407,16 @@ impl Generator {
                 TagAttr::Literal(attr_name, parts) => {
                     let snake = attr_name.replace('-', "_");
                     let (as_prop, as_attr) = self.literal_attr(expander, parts, at)?;
-                    if prop_names.contains(&snake) {
+                    if consumed.contains(&snake) {
                         caller.extend(quote! { let #var = #as_prop; });
-                        prop_values.insert(snake, var);
+                        prop_values.insert(snake.clone(), var.clone());
+                        passed.push((snake, var));
                     } else {
                         caller.extend(quote! { let #var = #as_attr; });
+                        caller.extend(
+                            quote! { #[allow(unused_variables)] let #aware_var = #as_prop; },
+                        );
+                        passed.push((snake, aware_var));
                         bag.push(quote! { __entries.push((::std::string::String::from(#attr_name), #var)); });
                     }
                 }
@@ -2196,7 +2424,8 @@ impl Generator {
                     let snake = attr_name.replace('-', "_");
                     let expr = self.expr(expander, code, at)?;
                     caller.extend(quote! { let #var = #expr; });
-                    if prop_names.contains(&snake) {
+                    passed.push((snake.clone(), var.clone()));
+                    if consumed.contains(&snake) {
                         prop_values.insert(snake, var);
                     } else {
                         bag.push(quote! { __entries.push((::std::string::String::from(#attr_name), ::rustblade::compiled::ToAttrValue::to_attr_value(&#var))); });
@@ -2204,6 +2433,9 @@ impl Generator {
                 }
             }
         }
+        // Like Blade's component stack: from here on, `@aware` in components nested in this
+        // one's content or view sees these.
+        self.aware.push(passed);
         let slot_var = format_ident!("__slot_{id}");
         caller.extend(self.buffer_of(expander, content, file, &slot_var)?);
         let mut slot_bindings = TokenStream2::new();
@@ -2211,13 +2443,44 @@ impl Generator {
         for (index, slot) in slots.iter().enumerate() {
             let var = format_ident!("__slot_{id}_{index}");
             caller.extend(self.buffer_of(expander, &slot.body, file, &var)?);
+            // The slot tag's attributes, evaluated in the caller's scope.
+            let slot_attrs = format_ident!("__slot_attrs_{id}_{index}");
+            let mut entries = Vec::new();
+            for attr in &slot.attrs {
+                entries.push(match attr {
+                    TagAttr::Bare(attr_name) => quote! { __entries.push((::std::string::String::from(#attr_name), ::std::option::Option::Some(::rustblade::compiled::AttrValue::Flag(true)))); },
+                    TagAttr::Literal(attr_name, parts) => {
+                        let (_, as_attr) = self.literal_attr(expander, parts, at)?;
+                        quote! { __entries.push((::std::string::String::from(#attr_name), #as_attr)); }
+                    }
+                    TagAttr::Bound(attr_name, code) => {
+                        let expr = self.expr(expander, code, at)?;
+                        quote! { __entries.push((::std::string::String::from(#attr_name), ::rustblade::compiled::ToAttrValue::to_attr_value(&(#expr)))); }
+                    }
+                    TagAttr::Forward(code) => {
+                        let expr = self.expr(expander, code, at)?;
+                        quote! { __forwarded.forward(&(#expr)); }
+                    }
+                });
+            }
+            caller.extend(quote! {
+                let #slot_attrs = {
+                    let mut __entries: ::std::vec::Vec<(::std::string::String, ::std::option::Option<::rustblade::compiled::AttrValue>)> = ::std::vec::Vec::new();
+                    let mut __forwarded = ::rustblade::compiled::Attributes::default();
+                    #(#entries)*
+                    let mut __attributes = ::rustblade::compiled::Attributes::from_entries(__entries);
+                    __attributes.forward(&__forwarded);
+                    __attributes
+                };
+            });
             let slot_ident = Ident::new(&slot.name, proc_macro2::Span::call_site());
             slot_names.insert(slot.name.clone());
             if optional.contains(&slot.name) {
-                slot_bindings.extend(quote! { let #slot_ident = ::std::option::Option::Some(::rustblade::compiled::slot(&#var)); });
+                slot_bindings.extend(quote! { let #slot_ident = ::std::option::Option::Some(::rustblade::compiled::Slot::new(&#var, #slot_attrs)); });
             } else {
-                slot_bindings
-                    .extend(quote! { let #slot_ident = ::rustblade::compiled::slot(&#var); });
+                slot_bindings.extend(
+                    quote! { let #slot_ident = ::rustblade::compiled::Slot::new(&#var, #slot_attrs); },
+                );
             }
         }
         let missing: Vec<String> = optional
@@ -2227,7 +2490,7 @@ impl Generator {
             .collect();
         for slot_name in &missing {
             let slot_ident = Ident::new(slot_name, proc_macro2::Span::call_site());
-            slot_bindings.extend(quote! { let #slot_ident: ::std::option::Option<::rustblade::Html> = ::std::option::Option::None; });
+            slot_bindings.extend(quote! { let #slot_ident: ::std::option::Option<::rustblade::compiled::Slot> = ::std::option::Option::None; });
             slot_names.insert(slot_name.clone());
         }
 
@@ -2236,12 +2499,17 @@ impl Generator {
         let saved_loops = std::mem::take(&mut self.loops);
         let saved_fields = std::mem::take(&mut self.fields);
         let saved_hidden = self.hidden.clone();
+        let saved_isolation = std::mem::replace(&mut self.isolation, "component");
         self.hidden.extend(saved_locals.iter().flatten().cloned());
         self.hidden.extend(saved_fields.iter().cloned());
         let mut scope: BTreeSet<String> = slot_names;
         scope.insert("attributes".to_owned());
         scope.insert("slot".to_owned());
-        for visible in scope.iter().chain(prop_names.iter()) {
+        for visible in scope
+            .iter()
+            .chain(prop_names.iter())
+            .chain(aware_names.iter())
+        {
             self.hidden.remove(visible);
         }
         self.locals.push(scope);
@@ -2273,6 +2541,44 @@ impl Generator {
             // Later defaults may use earlier props.
             self.locals.last_mut().expect("pushed").insert(prop.clone());
         }
+        // `@aware`: this component's own attribute, else the nearest enclosing component's,
+        // else the default, as Blade's `getConsumableComponentData`.
+        if result.is_ok() {
+            let enclosing = &self.aware[..self.aware.len() - 1];
+            for (name_, default, aware_at) in &aware {
+                let ident = if KEYWORDS.contains(&name_.as_str()) {
+                    Ident::new_raw(name_, proc_macro2::Span::call_site())
+                } else {
+                    Ident::new(name_, proc_macro2::Span::call_site())
+                };
+                let inherited = enclosing.iter().rev().find_map(|passed| {
+                    passed
+                        .iter()
+                        .find(|(n, _)| n == name_)
+                        .map(|(_, v)| v.clone())
+                });
+                let value = match (prop_values.get(name_), inherited, default) {
+                    (Some(own), _, _) => quote! { #own },
+                    (None, Some(var), _) => quote! { ::core::clone::Clone::clone(&#var) },
+                    (None, None, Some(code)) => match self.expr(expander, code, *aware_at) {
+                        Ok(expr) => expr,
+                        Err(e) => {
+                            result = Err(e);
+                            break;
+                        }
+                    },
+                    (None, None, None) => {
+                        result = Err(expander.error(at, &format!("`<x-{name}>` needs `{name_}`: no enclosing component passes it, and `@aware` gives no default")));
+                        break;
+                    }
+                };
+                prop_lets.extend(quote! { let #ident = #value; });
+                self.locals
+                    .last_mut()
+                    .expect("pushed")
+                    .insert(name_.clone());
+            }
+        }
         self.including.push(key);
         let body = match result {
             Ok(()) => self.nodes(expander, &nodes, component_file),
@@ -2283,6 +2589,8 @@ impl Generator {
         self.loops = saved_loops;
         self.fields = saved_fields;
         self.hidden = saved_hidden;
+        self.isolation = saved_isolation;
+        self.aware.pop();
         let body = body?;
         Ok(quote! {
             {
@@ -2293,7 +2601,7 @@ impl Generator {
                     #(#bag)*
                     let mut attributes = ::rustblade::compiled::Attributes::from_entries(__entries);
                     attributes.forward(&__forwarded);
-                    let slot = ::rustblade::compiled::slot(&#slot_var);
+                    let slot = ::rustblade::compiled::Slot::new(&#slot_var, ::rustblade::compiled::Attributes::default());
                     #slot_bindings
                     #prop_lets
                     #body
@@ -2385,7 +2693,7 @@ fn mentions_loop(nodes: &[Node]) -> bool {
         } => {
             branches.iter().any(|b| {
                 let code = match &b.test {
-                    Test::If(c) | Test::Unless(c) | Test::Isset(c) => c,
+                    Test::If(c) | Test::Unless(c) | Test::Isset(c) | Test::Env(c) => c,
                 };
                 uses(code) || mentions_loop(&b.body)
             }) || otherwise.as_deref().is_some_and(mentions_loop)
@@ -2408,6 +2716,7 @@ fn mentions_loop(nodes: &[Node]) -> bool {
         } => uses(subject) || mentions_loop(body) || empty.as_deref().is_some_and(mentions_loop),
         Node::Break(Some(c), _) | Node::Continue(Some(c), _) => uses(c),
         Node::Include { .. } | Node::Component { .. } => true,
+        Node::Each { data, .. } => uses(data),
         Node::BoolAttr { cond, .. } => uses(cond),
         Node::Method(code, _) => uses(code),
         Node::Css { expr, .. } | Node::Json { expr, .. } => uses(expr),

@@ -1,5 +1,52 @@
 # RustBlade Progress Log
 
+## 0.4, step 4: the rest of the roadmap's 0.4 items
+
+**Date:** 2026-12-04
+**Status:** Done, unreleased, except what's noted. The owner asked to continue with the rest of 0.4, as close to Laravel Blade as possible.
+
+**Checked first, from source:**
+- **Laravel Rust 0.1.4 has no localisation:** no translator and no locale API. So `@lang`/`@choice`/`__()` weren't built; the roadmap made them conditional on it.
+- **Laravel Rust's authorization is typed Rust,** with policies as functions on concrete types, and offers no template-level `can()`, not even to its MiniJinja views. So `@can`/`@auth` stay out, as the roadmap says.
+- **laravel.io's manual items** are mostly method calls on models (D-6), `@can` (66), `@component`/`@slot` directives (52) and class components (111). `@each`, `@env` and the section endings don't appear there.
+
+**Built:**
+- **`@each`** (runtime and compiled), following Laravel's `Factory::renderEach`:
+  - each item renders in a scope of its own: `key`, the item and shared data;
+  - the empty view, or `raw|` text, which must be a literal because it isn't escaped.
+- **`@env`/`@production`** (runtime and compiled):
+  - Laravel's `app()->environment()` with `Str::is` wildcards; `@else`/`@elseif` work inside;
+  - runtime: `Builder::environment`, else `APP_ENV`, else `production`; the adapter sets it from `app.env`;
+  - compiled: `compiled::set_environment`.
+
+  It's represented as an `@if` on an internal `@env` call, so `rustblade-core`'s exhaustive `Test` enum is unchanged and the API stays compatible.
+- **`@stop`/`@append`/`@overwrite`,** following Laravel's `ManagesLayouts`: `@stop` is `@endsection`; `@append` concatenates; `@overwrite` replaces, even a child's section when it's in the layout. Compiled templates take `@stop` and reject the other two with a reason, since their sections are resolved at build time.
+- **Compiled `@aware`:** each component binds its passed attributes, and nested components read the nearest one, as Blade's component stack does. Order: own attribute, then an enclosing component's (cloned), then the default.
+- **Compiled slot attributes:** named slots are `compiled::Slot` (content plus `attributes`, dereferencing to `Html`). Before this, the macro dropped slot attributes silently.
+- **Dynamic components in compiled templates:** rejected with a reason. A compiled component is type-checked at build time, so it must be known then.
+- **Migration:**
+  - all of the above convert in runtime migration;
+  - under `--compiled`, `@env` patterns become Rust strings, and `@aware` and slot attributes convert;
+  - `@append`/`@overwrite` stay TODOs in compiled.
+
+**Checks:**
+- **Laravel conformance:** 22 pages; 7 identical, 8 equal apart from whitespace, 3 equal as parsed HTML, and the same 4 known differences.
+  - New pages: `each-env` (**identical**), `section-ends`, `aware-slots`.
+  - Found on the way: Blade compiles `</x-slot>` to ` @endslot`, so text glued after it (`</x-slot>Body`) breaks the slot in Blade (`$title` stays a string). RustBlade doesn't copy this, and it's documented.
+- **Compiled equivalence:** `@each`, `@env`/`@production`, `@stop`, `@aware` and slot attributes give byte-identical HTML with both engines. A `compile_fail` doctest checks `@each`'s isolation, and I confirmed the compiler error names the hidden variable.
+- **Full suite:**
+  - 380 Rust tests pass, 0 fail;
+  - fmt and clippy (all features) are clean;
+  - MSRV 1.85 passes;
+  - the fuzz targets type-check;
+  - the public-API listings only grow.
+
+**0.4 acceptance, as measured:**
+- the target of fewer than 500 manual items on laravel.io is **not met**: runtime `report` gives 692 (with its four directives registered), and `--compiled` gives 569;
+- the owner's projects weren't checked (not in this environment).
+
+---
+
 ## 0.4, step 3: custom directives (R-6)
 
 **Date:** 2026-12-04

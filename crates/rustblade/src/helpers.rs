@@ -87,10 +87,58 @@ impl Helpers {
 pub(crate) struct Layered<'a> {
     pub(crate) render: Helpers,
     pub(crate) engine: &'a Helpers,
+    /// For `@env` and `@production`.
+    pub(crate) environment: &'a str,
+}
+
+/// Laravel's `Str::is`: `*` matches any text, everything else matches itself.
+pub(crate) fn str_is(pattern: &str, value: &str) -> bool {
+    if pattern == "*" || pattern == value {
+        return true;
+    }
+    let mut parts = pattern.split('*');
+    let first = parts.next().unwrap_or_default();
+    let Some(mut rest) = value.strip_prefix(first) else {
+        return false;
+    };
+    let parts: Vec<&str> = parts.collect();
+    let Some((last, middle)) = parts.split_last() else {
+        // No `*`, and not equal.
+        return false;
+    };
+    for part in middle {
+        match rest.find(part) {
+            Some(at) => rest = &rest[at + part.len()..],
+            None => return false,
+        }
+    }
+    rest.len() >= last.len() && rest.ends_with(last)
+}
+
+/// `app()->environment(...$patterns)`: the patterns as arguments, or one list of them.
+fn environment(args: &[Value], environment: &str) -> Result<Value, String> {
+    let patterns: Vec<&Value> = match args {
+        [Value::List(items), ..] => items.iter().collect(),
+        _ => args.iter().collect(),
+    };
+    let mut matched = false;
+    for pattern in patterns {
+        let Value::Str(pattern) = pattern else {
+            return Err(format!(
+                "`@env` takes environment names, not {}",
+                pattern.type_name()
+            ));
+        };
+        matched |= str_is(pattern, environment);
+    }
+    Ok(Value::Bool(matched))
 }
 
 impl Functions for Layered<'_> {
     fn call(&self, name: &str, args: &[Value]) -> Option<Result<Value, String>> {
+        if name == "@env" {
+            return Some(environment(args, self.environment));
+        }
         self.render
             .call(name, args)
             .or_else(|| self.engine.call(name, args))

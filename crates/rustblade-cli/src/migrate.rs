@@ -125,6 +125,12 @@ fn canonical(lower: &str) -> Option<&'static str> {
         "endfragment" => "endfragment",
         "enderror" => "enderror",
         "endsession" => "endsession",
+        "endenv" => "endenv",
+        "stop" => "stop",
+        "append" => "append",
+        "overwrite" => "overwrite",
+        "production" => "production",
+        "endproduction" => "endproduction",
         _ => return None,
     })
 }
@@ -170,6 +176,8 @@ fn with_arguments(lower: &str) -> Option<(&'static str, usize, usize)> {
         "error" => ("error", 1, 2),
         "session" => ("session", 1, 1),
         "vite" => ("vite", 1, 8),
+        "each" => ("each", 3, 4),
+        "env" => ("env", 1, 8),
         _ => return None,
     })
 }
@@ -188,17 +196,10 @@ fn unsupported(lower: &str) -> Option<&'static str> {
         | "elsecanany" => {
             "authorization directives aren't supported; compute a boolean in Rust and use `@if`"
         }
-        "env" | "endenv" | "production" | "endproduction" => {
-            "environment directives aren't supported yet; pass a flag from Rust and use `@if`"
-        }
         "lang" | "endlang" | "choice" => {
             "translation directives aren't supported yet; translate in Rust or register a helper"
         }
         "dd" | "dump" => "debugging directives aren't supported; remove them",
-        "each" => "`@each` isn't supported yet; use `@foreach` with `@include`",
-        "stop" | "append" | "overwrite" => {
-            "this section form isn't supported yet; use `@section … @endsection` with `@parent`"
-        }
         "component" | "endcomponent" | "componentfirst" | "endcomponentfirst" | "slot"
         | "endslot" => {
             "directive-style components aren't supported; use `<x-…>` components and `<x-slot>`"
@@ -570,9 +571,33 @@ impl Migrator<'_> {
             ) => Err(format!(
                 "Laravel's `@{name}` exists only in runtime templates (the Laravel Rust adapter); compute the value in Rust, pass it in, and write the HTML"
             )),
-            ("aware", _) => Err(
-                "`@aware` isn't supported in compiled templates; pass the value as a prop".to_owned(),
-            ),
+            ("env", Some(args)) => split_arguments(args).and_then(|parts| {
+                parts
+                    .iter()
+                    .map(|part| translate_for(part, Target::Compiled))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map(|parts| format!("@env({})", parts.join(", ")))
+            }),
+            ("each", Some(args)) => split_arguments(args).and_then(|parts| match parts.as_slice() {
+                [view, data, iterator, rest @ ..] if rest.len() <= 1 => {
+                    let mut out = vec![
+                        view_name(view)?,
+                        translate_for(data, Target::Compiled)?,
+                        view_name(iterator)?,
+                    ];
+                    if let Some(empty) = rest.first() {
+                        out.push(view_name(empty)?);
+                    }
+                    if let Some(name) = literal(&out[0]) {
+                        self.reference("view", name, span);
+                    }
+                    Ok(format!("@each({})", out.join(", ")))
+                }
+                _ => Err("`@each` takes a view, the items, a variable name and an empty view".to_owned()),
+            }),
+            ("append" | "overwrite", None) => Err(format!(
+                "`@{name}` isn't supported in compiled templates, whose sections are resolved at build time; end the section with `@endsection` and use `@parent`"
+            )),
             _ => return None,
         })
     }
@@ -697,7 +722,6 @@ fn props(args: &str, target: Target) -> Result<String, String> {
 /// Translates a component tag's PHP: `:prop="…"`, `:$var`, and `{{ … }}` in values or as
 /// forwarding.
 fn rewrite_tag(text: &str, target: Target) -> Result<String, String> {
-    let is_slot = text.starts_with("<x-slot");
     let bytes = text.as_bytes();
     let name_end = text
         .find(|c: char| c.is_whitespace() || c == '>' || c == '/')
@@ -754,9 +778,6 @@ fn rewrite_tag(text: &str, target: Target) -> Result<String, String> {
             None
         };
 
-        if target == Target::Compiled && is_slot && !name.is_empty() && name != "name" {
-            return Err("slot attributes aren't supported in compiled templates".to_owned());
-        }
         if let Some(variable) = name.strip_prefix(":$") {
             // `:$user` is Blade's shorthand for `:user="$user"`.
             out.push_str(&format!(":{variable}=\"{variable}\""));
@@ -1071,6 +1092,14 @@ mod compiled_tests {
                 r#"@props(['user', 'type' => "info"])"#,
             ),
             (
+                "@aware(['color' => 'gray'])",
+                r#"@aware(['color' => "gray"])"#,
+            ),
+            (
+                r#"<x-card><x-slot:title class="b">T</x-slot></x-card>"#,
+                r#"<x-card><x-slot:title class="b">T</x-slot></x-card>"#,
+            ),
+            (
                 "@method('PUT') @json($data)",
                 r#"@method("PUT") @json(data)"#,
             ),
@@ -1116,11 +1145,6 @@ mod compiled_tests {
                 "`<x-dynamic-component>`",
             ),
             ("<x-pkg::alert />", "namespaced component"),
-            (
-                r#"<x-card><x-slot:title class="b">T</x-slot></x-card>"#,
-                "slot attributes",
-            ),
-            ("@aware(['color'])", "`@aware`"),
             ("{{ $a ?? 'b' }}", "`??`"),
         ] {
             let migration = compiled(php);
@@ -1181,5 +1205,41 @@ mod directive_tests {
         );
         let compiled = with_directives("@title('Articles')", Target::Compiled);
         assert!(compiled.output.contains("RUSTBLADE-TODO"));
+    }
+}
+
+#[cfg(test)]
+mod blade_coverage_tests {
+    use super::*;
+
+    #[test]
+    fn each_env_and_section_endings_convert() {
+        let source = "@each('rows.user', $users, 'user', 'rows.none') @env('local', 'staging') L @endenv @production P @endproduction @section('a') x @stop @section('b') y @append";
+        let runtime = migrate(source);
+        assert_eq!(runtime.output, source.replace('$', ""));
+        assert!(
+            runtime
+                .issues
+                .iter()
+                .all(|i| i.severity != Severity::Manual)
+        );
+
+        let compiled = migrate_with(source, &Target::Compiled.into());
+        assert!(
+            compiled.output.starts_with(
+                "@each('rows.user', users, 'user', 'rows.none') @env(\"local\", \"staging\") L @endenv @production P @endproduction @section('a') x @stop"
+            ),
+            "{}",
+            compiled.output
+        );
+        // `@append` stays a TODO in compiled templates.
+        assert_eq!(
+            compiled
+                .issues
+                .iter()
+                .filter(|i| i.severity == Severity::Manual)
+                .count(),
+            1
+        );
     }
 }

@@ -62,6 +62,19 @@
 //! );
 //! ```
 //!
+//! A view rendered by `@each` sees only `key` and the item, as in Blade:
+//!
+//! ```compile_fail
+//! let secret = 1;
+//! let items = vec![1];
+//! let html = rustblade::view!(
+//!     source = "@each('partials.each-leak', items, 'item')",
+//!     root = "tests/compiled",
+//!     items,
+//!     secret,
+//! );
+//! ```
+//!
 //! Compiled templates are opt-in: the runtime engine ([`RustBlade`](crate::RustBlade)) stays the
 //! default, with hot reload and framework view loading. See `docs/COMPILED.md`.
 //!
@@ -738,4 +751,215 @@ impl IsHtml for Attributes {
 #[must_use]
 pub fn slot(content: &Buffer) -> Html {
     Html::trusted(content.text().trim())
+}
+
+/// A component's slot: its content as trusted HTML (`{{ slot }}` prints it as is), and the
+/// attributes written on its `<x-slot>` tag, as Blade's `$slot->attributes`. It dereferences to
+/// [`Html`], so `slot.is_empty()` and `slot.as_str()` work as before.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Slot {
+    html: Html,
+    /// The `<x-slot>` tag's attributes other than its name, such as `class`.
+    pub attributes: Attributes,
+}
+
+impl Slot {
+    #[doc(hidden)]
+    #[must_use]
+    pub fn new(content: &Buffer, attributes: Attributes) -> Self {
+        Self {
+            html: slot(content),
+            attributes,
+        }
+    }
+
+    /// The content.
+    #[must_use]
+    pub const fn html(&self) -> &Html {
+        &self.html
+    }
+}
+
+impl std::ops::Deref for Slot {
+    type Target = Html;
+    fn deref(&self) -> &Html {
+        &self.html
+    }
+}
+
+impl IsHtml for Slot {
+    fn write_html(&self, out: &mut String) {
+        out.push_str(self.html.as_str());
+    }
+}
+
+impl Display for Slot {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.html.as_str())
+    }
+}
+
+// --- `@env` and `@each` ------------------------------------------------------------------------
+
+static ENVIRONMENT: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+
+/// Sets the environment that compiled templates' `@env` and `@production` test, as Laravel's
+/// `app()->environment()`. Without it, it's the `APP_ENV` environment variable, or
+/// `production` when that isn't set, as in Laravel's `config/app.php`. Runtime templates take
+/// theirs from `Builder::environment`.
+pub fn set_environment(environment: impl Into<String>) {
+    *ENVIRONMENT
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(environment.into());
+}
+
+/// The environment `@env` tests: see [`set_environment`].
+#[must_use]
+pub fn environment() -> String {
+    ENVIRONMENT
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+        .unwrap_or_else(|| std::env::var("APP_ENV").unwrap_or_else(|_| "production".to_owned()))
+}
+
+/// `@env`'s arguments: an environment name (with Laravel's `*` wildcard), or a list of them.
+pub trait Environments {
+    /// Whether `environment` matches.
+    fn matches(&self, environment: &str) -> bool;
+}
+
+impl Environments for str {
+    fn matches(&self, environment: &str) -> bool {
+        crate::helpers::str_is(self, environment)
+    }
+}
+
+impl Environments for String {
+    fn matches(&self, environment: &str) -> bool {
+        crate::helpers::str_is(self, environment)
+    }
+}
+
+impl<T: Environments + ?Sized> Environments for &T {
+    fn matches(&self, environment: &str) -> bool {
+        (**self).matches(environment)
+    }
+}
+
+impl<T: AsRef<str>> Environments for [T] {
+    fn matches(&self, environment: &str) -> bool {
+        self.iter()
+            .any(|pattern| crate::helpers::str_is(pattern.as_ref(), environment))
+    }
+}
+
+impl<T: AsRef<str>, const N: usize> Environments for [T; N] {
+    fn matches(&self, environment: &str) -> bool {
+        self.as_slice().matches(environment)
+    }
+}
+
+impl<T: AsRef<str>> Environments for Vec<T> {
+    fn matches(&self, environment: &str) -> bool {
+        self.as_slice().matches(environment)
+    }
+}
+
+/// What `@each` loops over: `key` is a list's index or a map's key, as in Blade.
+pub trait EachItems {
+    /// The `key` variable's type.
+    type Key<'a>
+    where
+        Self: 'a;
+    /// The item's type.
+    type Item<'a>
+    where
+        Self: 'a;
+    /// The keys and items, in order.
+    fn each_items(&self) -> Vec<(Self::Key<'_>, Self::Item<'_>)>;
+}
+
+impl<T> EachItems for [T] {
+    type Key<'a>
+        = usize
+    where
+        Self: 'a;
+    type Item<'a>
+        = &'a T
+    where
+        Self: 'a;
+    fn each_items(&self) -> Vec<(usize, &T)> {
+        self.iter().enumerate().collect()
+    }
+}
+
+impl<T> EachItems for Vec<T> {
+    type Key<'a>
+        = usize
+    where
+        Self: 'a;
+    type Item<'a>
+        = &'a T
+    where
+        Self: 'a;
+    fn each_items(&self) -> Vec<(usize, &T)> {
+        self.iter().enumerate().collect()
+    }
+}
+
+impl<T, const N: usize> EachItems for [T; N] {
+    type Key<'a>
+        = usize
+    where
+        Self: 'a;
+    type Item<'a>
+        = &'a T
+    where
+        Self: 'a;
+    fn each_items(&self) -> Vec<(usize, &T)> {
+        self.iter().enumerate().collect()
+    }
+}
+
+impl<K, V> EachItems for std::collections::BTreeMap<K, V> {
+    type Key<'a>
+        = &'a K
+    where
+        Self: 'a;
+    type Item<'a>
+        = &'a V
+    where
+        Self: 'a;
+    fn each_items(&self) -> Vec<(&K, &V)> {
+        self.iter().collect()
+    }
+}
+
+impl<K, V, S> EachItems for HashMap<K, V, S> {
+    type Key<'a>
+        = &'a K
+    where
+        Self: 'a;
+    type Item<'a>
+        = &'a V
+    where
+        Self: 'a;
+    fn each_items(&self) -> Vec<(&K, &V)> {
+        self.iter().collect()
+    }
+}
+
+impl<U: EachItems + ?Sized> EachItems for &U {
+    type Key<'a>
+        = U::Key<'a>
+    where
+        Self: 'a;
+    type Item<'a>
+        = U::Item<'a>
+    where
+        Self: 'a;
+    fn each_items(&self) -> Vec<(U::Key<'_>, U::Item<'_>)> {
+        (**self).each_items()
+    }
 }

@@ -9,6 +9,7 @@ fn main() {
     // The custom directives render.php registers with `Blade::directive` (decision R-6).
     let engine = rustblade::RustBlade::builder()
         .root(views)
+        .environment("staging")
         .assign_directive("title", "title")
         .directive("shout", |args: &[rustblade::Value]| match args {
             [rustblade::Value::Str(text)] => Ok(rustblade::Value::from(format!(

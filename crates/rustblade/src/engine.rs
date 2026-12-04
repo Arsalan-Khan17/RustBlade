@@ -58,6 +58,8 @@ pub(crate) struct Options {
     pub(crate) max_loop_iterations: u64,
     pub(crate) max_depth: usize,
     pub(crate) reload: bool,
+    /// What `@env` and `@production` compare with: Laravel's `app()->environment()`.
+    pub(crate) environment: String,
 }
 
 /// A template engine: where templates live and how they render.
@@ -375,6 +377,7 @@ pub struct Builder {
     shared: Map,
     components: HashMap<String, Arc<dyn Component>>,
     directives: crate::helpers::Directives,
+    environment: Option<String>,
 }
 
 impl Builder {
@@ -530,6 +533,16 @@ impl Builder {
         self
     }
 
+    /// The application's environment, which `@env('local')` and `@production` test, as
+    /// Laravel's `app()->environment()` (`APP_ENV`). Without this, it's the `APP_ENV`
+    /// environment variable, or `production` when that isn't set, as in Laravel's
+    /// `config/app.php`. The Laravel Rust adapter sets it from the application's `app.env`.
+    #[must_use]
+    pub fn environment(mut self, environment: impl Into<String>) -> Self {
+        self.environment = Some(environment.into());
+        self
+    }
+
     /// Registers a custom directive that prints, as Laravel's `Blade::directive` does when it
     /// returns `<?php echo … ?>` (decision R-6). `@name(args)` evaluates the arguments,
     /// calls `directive`, and prints the result as `{{ }}` does: escaped, unless it is trusted
@@ -643,6 +656,9 @@ impl Builder {
                     .unwrap_or(DEFAULT_MAX_LOOP_ITERATIONS),
                 max_depth: self.max_depth.unwrap_or(DEFAULT_MAX_DEPTH),
                 reload: self.reload,
+                environment: self.environment.unwrap_or_else(|| {
+                    std::env::var("APP_ENV").unwrap_or_else(|_| "production".to_owned())
+                }),
             },
             helpers: self.helpers,
             cache: Cache::new(self.cache_capacity.unwrap_or(DEFAULT_CACHE_CAPACITY)),

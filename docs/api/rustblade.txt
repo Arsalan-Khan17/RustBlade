@@ -38,10 +38,65 @@ pub rustblade::compiled::Loop::last: bool
 pub rustblade::compiled::Loop::odd: bool
 pub rustblade::compiled::Loop::parent: core::option::Option<&'a rustblade::compiled::Loop<'a>>
 pub rustblade::compiled::Loop::remaining: usize
+pub struct rustblade::compiled::Slot
+pub rustblade::compiled::Slot::attributes: rustblade::compiled::Attributes
+impl rustblade::compiled::Slot
+pub const fn rustblade::compiled::Slot::html(&self) -> &rustblade_core::html::Html
+impl core::fmt::Display for rustblade::compiled::Slot
+pub fn rustblade::compiled::Slot::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::deref::Deref for rustblade::compiled::Slot
+pub type rustblade::compiled::Slot::Target = rustblade_core::html::Html
+pub fn rustblade::compiled::Slot::deref(&self) -> &rustblade_core::html::Html
+impl rustblade::compiled::IsHtml for rustblade::compiled::Slot
+pub fn rustblade::compiled::Slot::write_html(&self, &mut alloc::string::String)
+pub trait rustblade::compiled::EachItems
+pub type rustblade::compiled::EachItems::Item<'a> where Self: 'a
+pub type rustblade::compiled::EachItems::Key<'a> where Self: 'a
+pub fn rustblade::compiled::EachItems::each_items(&self) -> alloc::vec::Vec<(Self::Key, Self::Item)>
+impl<K, V, S> rustblade::compiled::EachItems for std::collections::hash::map::HashMap<K, V, S>
+pub type std::collections::hash::map::HashMap<K, V, S>::Item<'a> where Self: 'a = &'a V
+pub type std::collections::hash::map::HashMap<K, V, S>::Key<'a> where Self: 'a = &'a K
+pub fn std::collections::hash::map::HashMap<K, V, S>::each_items(&self) -> alloc::vec::Vec<(&K, &V)>
+impl<K, V> rustblade::compiled::EachItems for alloc::collections::btree::map::BTreeMap<K, V>
+pub type alloc::collections::btree::map::BTreeMap<K, V>::Item<'a> where Self: 'a = &'a V
+pub type alloc::collections::btree::map::BTreeMap<K, V>::Key<'a> where Self: 'a = &'a K
+pub fn alloc::collections::btree::map::BTreeMap<K, V>::each_items(&self) -> alloc::vec::Vec<(&K, &V)>
+impl<T, const N: usize> rustblade::compiled::EachItems for [T; N]
+pub type [T; N]::Item<'a> where Self: 'a = &'a T
+pub type [T; N]::Key<'a> where Self: 'a = usize
+pub fn [T; N]::each_items(&self) -> alloc::vec::Vec<(usize, &T)>
+impl<T> rustblade::compiled::EachItems for [T]
+pub type [T]::Item<'a> where Self: 'a = &'a T
+pub type [T]::Key<'a> where Self: 'a = usize
+pub fn [T]::each_items(&self) -> alloc::vec::Vec<(usize, &T)>
+impl<T> rustblade::compiled::EachItems for alloc::vec::Vec<T>
+pub type alloc::vec::Vec<T>::Item<'a> where Self: 'a = &'a T
+pub type alloc::vec::Vec<T>::Key<'a> where Self: 'a = usize
+pub fn alloc::vec::Vec<T>::each_items(&self) -> alloc::vec::Vec<(usize, &T)>
+impl<U: rustblade::compiled::EachItems + ?core::marker::Sized> rustblade::compiled::EachItems for &U
+pub type &U::Item<'a> where Self: 'a = <U as rustblade::compiled::EachItems>::Item
+pub type &U::Key<'a> where Self: 'a = <U as rustblade::compiled::EachItems>::Key
+pub fn &U::each_items(&self) -> alloc::vec::Vec<(<U as rustblade::compiled::EachItems>::Key, <U as rustblade::compiled::EachItems>::Item)>
+pub trait rustblade::compiled::Environments
+pub fn rustblade::compiled::Environments::matches(&self, &str) -> bool
+impl rustblade::compiled::Environments for alloc::string::String
+pub fn alloc::string::String::matches(&self, &str) -> bool
+impl rustblade::compiled::Environments for str
+pub fn str::matches(&self, &str) -> bool
+impl<T: core::convert::AsRef<str>, const N: usize> rustblade::compiled::Environments for [T; N]
+pub fn [T; N]::matches(&self, &str) -> bool
+impl<T: core::convert::AsRef<str>> rustblade::compiled::Environments for [T]
+pub fn [T]::matches(&self, &str) -> bool
+impl<T: core::convert::AsRef<str>> rustblade::compiled::Environments for alloc::vec::Vec<T>
+pub fn alloc::vec::Vec<T>::matches(&self, &str) -> bool
+impl<T: rustblade::compiled::Environments + ?core::marker::Sized> rustblade::compiled::Environments for &T
+pub fn &T::matches(&self, &str) -> bool
 pub trait rustblade::compiled::IsHtml
 pub fn rustblade::compiled::IsHtml::write_html(&self, &mut alloc::string::String)
 impl rustblade::compiled::IsHtml for rustblade::compiled::Attributes
 pub fn rustblade::compiled::Attributes::write_html(&self, &mut alloc::string::String)
+impl rustblade::compiled::IsHtml for rustblade::compiled::Slot
+pub fn rustblade::compiled::Slot::write_html(&self, &mut alloc::string::String)
 impl rustblade::compiled::IsHtml for rustblade_core::html::Html
 pub fn rustblade_core::html::Html::write_html(&self, &mut alloc::string::String)
 impl<T: rustblade::compiled::IsHtml + ?core::marker::Sized> rustblade::compiled::IsHtml for &T
@@ -96,6 +151,8 @@ impl<T: rustblade::compiled::ToAttrValue + ?core::marker::Sized> rustblade::comp
 pub fn &T::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
 impl<T: rustblade::compiled::ToAttrValue> rustblade::compiled::ToAttrValue for core::option::Option<T>
 pub fn core::option::Option<T>::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+pub fn rustblade::compiled::environment() -> alloc::string::String
+pub fn rustblade::compiled::set_environment(impl core::convert::Into<alloc::string::String>)
 pub macro rustblade::context!
 #[non_exhaustive] pub enum rustblade::ErrorKind
 pub rustblade::ErrorKind::Context
@@ -136,6 +193,7 @@ pub fn rustblade::Builder::build(self) -> rustblade::RustBlade
 pub const fn rustblade::Builder::cache_capacity(self, usize) -> Self
 pub fn rustblade::Builder::component(self, &str, impl rustblade::Component) -> Self
 pub fn rustblade::Builder::directive(self, &str, impl core::ops::function::Fn(&[rustblade_core::value::Value]) -> core::result::Result<rustblade_core::value::Value, alloc::string::String> + core::marker::Send + core::marker::Sync + 'static) -> Self
+pub fn rustblade::Builder::environment(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub const fn rustblade::Builder::escape(self, rustblade::Escape) -> Self
 pub fn rustblade::Builder::helper(self, &str, impl core::ops::function::Fn(&[rustblade_core::value::Value]) -> core::result::Result<rustblade_core::value::Value, alloc::string::String> + core::marker::Send + core::marker::Sync + 'static) -> Self
 pub fn rustblade::Builder::loader(self, impl rustblade::Loader) -> Self

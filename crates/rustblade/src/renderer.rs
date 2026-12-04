@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use rustblade_core::ast::{
-    Attr, AttributeKind, ComponentName, IncludeKind, Interp, Node, SectionBody, Test,
+    Attr, AttributeKind, ComponentName, IncludeKind, Interp, Node, SectionBody, SectionClose, Test,
 };
 use rustblade_core::component::{AttributeBag, Slot, camel};
 use rustblade_core::diagnostics::{Diagnostic, Span, locate};
@@ -109,6 +109,7 @@ pub(crate) fn render(
         functions: Layered {
             render: params.helpers,
             engine: &engine.helpers,
+            environment: &engine.options.environment,
         },
         escape: params.escape.unwrap_or(engine.options.escape),
         fragment: params.fragment,
@@ -779,6 +780,25 @@ impl Renderer<'_> {
             Node::Custom {
                 name, args, span, ..
             } => self.custom_directive(name, args, *span)?,
+            Node::Each { args, span } => self.each(args, *span)?,
+            Node::SectionClosedBy {
+                name, body, close, ..
+            } => {
+                let name = self.string(name, "a section name")?;
+                self.out.begin();
+                let flow = self.nodes(body);
+                let pieces = self.out.end();
+                let flow = flow?;
+                let combined = match (close, self.sections.remove(&name)) {
+                    (SectionClose::Append, Some(mut existing)) => {
+                        existing.extend(pieces);
+                        existing
+                    }
+                    _ => pieces,
+                };
+                self.sections.insert(name, combined);
+                return Ok(flow);
+            }
             _ => {
                 return Err(Error::new(ErrorKind::Render, "unsupported template node")
                     .with_template(self.template.name.clone(), self.template.path.as_deref()));
@@ -1372,6 +1392,81 @@ impl Renderer<'_> {
             }
         }
         Ok(())
+    }
+
+    /// `@each(view, data, iterator, empty?)`, as Laravel's `Factory::renderEach`.
+    fn each(&mut self, args: &[Expr], span: Span) -> Result<(), Error> {
+        let view = self.view_name(&args[0])?;
+        let items: Vec<(Value, Value)> = match self.eval(&args[1])? {
+            Value::List(items) => items
+                .iter()
+                .enumerate()
+                .map(|(index, item)| (Value::Int(index as i64), item.clone()))
+                .collect(),
+            Value::Map(map) => map
+                .iter()
+                .map(|(key, value)| (Value::from(&**key), value.clone()))
+                .collect(),
+            other => {
+                return Err(self.error(
+                    format!(
+                        "`@each` loops over a list or a map, but `{}` is {}",
+                        args[1],
+                        article(other.type_name())
+                    ),
+                    args[1].span(),
+                ));
+            }
+        };
+        let iterator: Arc<str> = Arc::from(self.string(&args[2], "a variable name")?.as_str());
+
+        if !items.is_empty() {
+            let template = self.load(&view, span)?;
+            for (key, value) in items {
+                let mut data = Map::new();
+                data.insert(Arc::from("key"), key);
+                data.insert(Arc::clone(&iterator), value);
+                self.isolated(Arc::clone(&template), data, span)?;
+            }
+            return Ok(());
+        }
+        let Some(empty) = args.get(3) else {
+            return Ok(());
+        };
+        let empty_name = self.string(empty, "a view name")?;
+        if let Some(text) = empty_name.strip_prefix("raw|") {
+            // Printed as is, as in Blade; so it must be written in the template, not data.
+            if !matches!(empty, Expr::Literal { .. }) {
+                return Err(self.error(
+                    "`@each`'s `raw|` text prints without escaping, so it must be a string written in the template",
+                    empty.span(),
+                ));
+            }
+            self.out.push_str(text);
+            return Ok(());
+        }
+        let empty_view = self.view_name(empty)?;
+        let template = self.load(&empty_view, span)?;
+        self.isolated(template, Map::new(), span)
+    }
+
+    /// Renders `template` in a scope of its own: `data` and shared data only, as Laravel's
+    /// `view()->make($view, $data)` does.
+    fn isolated(&mut self, template: Arc<Compiled>, data: Map, span: Span) -> Result<(), Error> {
+        let caller = format!("{}:{}", self.template.name, self.template.line(span));
+        let scopes = Scopes {
+            data: Arc::new(data),
+            shared: Arc::clone(&self.scopes.shared),
+            bindings: Vec::new(),
+        };
+        let outer_scopes = std::mem::replace(&mut self.scopes, scopes);
+        let outer_component = self.component.take();
+        let outer_loops = std::mem::take(&mut self.loops);
+        let result = self.view(template);
+        self.loops = outer_loops;
+        self.component = outer_component;
+        self.scopes = outer_scopes;
+        result.map_err(|error| error.with_note(format!("rendered by `@each` at {caller}")))
     }
 
     /// A directive the application registered (decision R-6).

@@ -65,6 +65,9 @@ pub rustblade_core::ast::Node::Custom::args: alloc::vec::Vec<rustblade_core::exp
 pub rustblade_core::ast::Node::Custom::kind: rustblade_core::directives::CustomKind
 pub rustblade_core::ast::Node::Custom::name: alloc::string::String
 pub rustblade_core::ast::Node::Custom::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Each
+pub rustblade_core::ast::Node::Each::args: alloc::vec::Vec<rustblade_core::expression::Expr>
+pub rustblade_core::ast::Node::Each::span: rustblade_core::diagnostics::Span
 pub rustblade_core::ast::Node::Echo
 pub rustblade_core::ast::Node::Echo::expr: rustblade_core::expression::Expr
 pub rustblade_core::ast::Node::Echo::raw: bool
@@ -120,6 +123,11 @@ pub rustblade_core::ast::Node::Section::body: rustblade_core::ast::SectionBody
 pub rustblade_core::ast::Node::Section::name: rustblade_core::expression::Expr
 pub rustblade_core::ast::Node::Section::show: bool
 pub rustblade_core::ast::Node::Section::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::SectionClosedBy
+pub rustblade_core::ast::Node::SectionClosedBy::body: alloc::vec::Vec<rustblade_core::ast::Node>
+pub rustblade_core::ast::Node::SectionClosedBy::close: rustblade_core::ast::SectionClose
+pub rustblade_core::ast::Node::SectionClosedBy::name: rustblade_core::expression::Expr
+pub rustblade_core::ast::Node::SectionClosedBy::span: rustblade_core::diagnostics::Span
 pub rustblade_core::ast::Node::Slot
 pub rustblade_core::ast::Node::Slot::attrs: alloc::vec::Vec<rustblade_core::ast::Attr>
 pub rustblade_core::ast::Node::Slot::body: alloc::vec::Vec<rustblade_core::ast::Node>
@@ -141,6 +149,9 @@ pub rustblade_core::ast::Node::Yield::span: rustblade_core::diagnostics::Span
 pub enum rustblade_core::ast::SectionBody
 pub rustblade_core::ast::SectionBody::Block(alloc::vec::Vec<rustblade_core::ast::Node>)
 pub rustblade_core::ast::SectionBody::Inline(rustblade_core::expression::Expr)
+#[non_exhaustive] pub enum rustblade_core::ast::SectionClose
+pub rustblade_core::ast::SectionClose::Append
+pub rustblade_core::ast::SectionClose::Overwrite
 pub enum rustblade_core::ast::Test
 pub rustblade_core::ast::Test::Empty(rustblade_core::expression::Expr)
 pub rustblade_core::ast::Test::Falsy(rustblade_core::expression::Expr)

@@ -111,7 +111,9 @@ impl BladeEngine {
             return Arc::clone(&prepared.engine);
         }
 
-        let mut builder = RustBlade::builder();
+        // `@env` and `@production` test Laravel Rust's `app.env`, as Blade's test `APP_ENV`.
+        let mut builder =
+            RustBlade::builder().environment(template.config().app.env.as_str().to_owned());
         if let Some(configure) = &self.configure {
             builder = configure(builder);
         }

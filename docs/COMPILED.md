@@ -138,14 +138,23 @@ The equivalence tests in `crates/rustblade/tests/compiled.rs` render the same pa
 ## Not supported
 
 These are compile errors that say so:
-- `<x-dynamic-component>`;
+- `<x-dynamic-component>`: a compiled component's props and slots are checked when the crate builds, so the component must be known then; a name computed at render time can't be checked. Choose the component with `@if` or `@switch`.
 - namespaced components (`<x-pkg::name>`);
-- `@aware`;
-- slot attributes;
 - `@extends` with data;
 - sections in included views;
 - recursive includes and components;
-- `@empty(x)`.
+- `@empty(x)`;
+- `@append` and `@overwrite` (sections are resolved at build time; `@stop` works);
+- custom directives (call a Rust function in `{{ }}` instead).
+
+**Supported since 0.4:**
+- `@each('view', items, 'item', 'empty')`: the view is inlined in a scope of its own (`key` and the item only; reading a caller's variable is a compile error). `key` is a list's index or a map's key (`rustblade::compiled::EachItems`).
+- `@env(...)` and `@production`: patterns are Rust expressions (`"local"`, `["staging", "dev*"]`). The environment is `rustblade::compiled::set_environment(..)`, else `APP_ENV`, else `production`.
+- `@stop`.
+- `@aware(['color' => "gray"])`: the component's own attribute, else the nearest enclosing component's passed attribute (cloned), else the default, as Blade's component stack.
+- Slot attributes: named slots are `rustblade::compiled::Slot` values, which print as their content and have `attributes` (`{{ title.attributes }}`). `Slot` dereferences to `Html`, so `slot.is_empty()` works as before.
+
+Equivalence tests render `@each`, `@env`, `@stop`, `@aware` and slot attributes with both engines and require identical HTML.
 
 Other limits:
 - **`'` starts a string for the template lexer**, so a lifetime (`'a`) can't appear inside `{{ }}`.

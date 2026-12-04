@@ -320,6 +320,8 @@ Errors name the template, line and column, and the full path that failed, e.g. `
 
 ### 5.6 Includes (M3)
 
+**`@each('view', items, 'item', 'empty')`** (0.4) renders `view` once per item, as Laravel's `renderEach`. The view sees only `key` (a list's index or a map's key), the item under the given name, and shared data, not the caller's variables. When `items` is empty it renders the `empty` view, or prints the text after `raw|` (`'raw|<p>None</p>'`) as it is; that text must be written in the template, because it isn't escaped.
+
 ```blade
 @include('partials.header')
 @include('partials.user-card', { user: user, compact: true })
@@ -383,6 +385,8 @@ Layout:
 - Multi-level inheritance is supported (`page → layouts.admin → layouts.app`). Extends cycles are errors. Depth counts toward the render depth limit.
 - Because sections render eagerly, a `@yield` inside the section it names just prints that section's earlier content (or the default). It can't recurse, so no detection is needed.
 
+**`@stop`, `@append` and `@overwrite`** (0.4) are Blade's other ways to end a section block, with Laravel's meaning: `@stop` is `@endsection`; `@append` adds the content after the section's content so far; `@overwrite` replaces it, even a child's definition when it is in the layout. Compiled templates take `@stop` only.
+
 ### 5.8 Stacks and once (M3)
 
 ```blade
@@ -441,6 +445,10 @@ The directives call helpers by name. `rustblade-laravel` registers the helpers f
 - `feature(..)`, `date`/`for_humans` filters: not offered yet.
 
 A framework directive whose helper isn't registered (for example `@csrf` standalone) is a render error that names the missing helper.
+
+### 5.10b Environment (0.4)
+
+`@env('local')`, `@env('staging', 'production')`, `@env(['local', 'dev*'])` and `@production` are conditionals on Laravel's `app()->environment()`, with `Str::is`'s `*` wildcard; `@else` and `@elseif` work inside them, and they end with `@endenv` and `@endproduction`. The environment is `Builder::environment(..)`, or the `APP_ENV` environment variable, or `production`, as in Laravel's `config/app.php`. The Laravel Rust adapter sets it from `app.env`.
 
 ### 5.10a Custom directives [R-6] (0.4)
 

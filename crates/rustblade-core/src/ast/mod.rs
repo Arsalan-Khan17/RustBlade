@@ -128,6 +128,18 @@ pub enum Node {
         /// The opening directive.
         span: Span,
     },
+    /// `@section('name') … @append` or `@section('name') … @overwrite`, Blade's other two
+    /// ways to end a section block (`@stop` is `@endsection`, a [`Section`](Node::Section)).
+    SectionClosedBy {
+        /// The section's name.
+        name: Expr,
+        /// Its content.
+        body: Vec<Node>,
+        /// How it ends.
+        close: SectionClose,
+        /// The opening directive.
+        span: Span,
+    },
     /// `@yield('name')` or `@yield('name', default)`.
     Yield {
         /// The section's name.
@@ -193,6 +205,15 @@ pub enum Node {
         /// The slot's content.
         body: Vec<Node>,
         /// The opening tag.
+        span: Span,
+    },
+    /// `@each(view, data, iterator, empty?)`: `view` once per item of `data`, in a scope of
+    /// its own holding `key` and the item named `iterator`, as Laravel's `renderEach`; when
+    /// `data` is empty, the `empty` view, or the text after `raw|`.
+    Each {
+        /// `[view, data, iterator, empty?]`.
+        args: Vec<Expr>,
+        /// The directive.
         span: Span,
     },
     /// A directive the host registered (decision R-6).
@@ -324,6 +345,18 @@ pub enum IncludeKind {
     IncludeUnless,
     /// `@includeFirst([names], data?)`: the first view that exists.
     IncludeFirst,
+}
+
+/// How a [`SectionClosedBy`](Node::SectionClosedBy) ends, as Laravel's `ManagesLayouts`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum SectionClose {
+    /// `@append`: the content is added after the section's content so far
+    /// (`appendSection`).
+    Append,
+    /// `@overwrite`: the content replaces the section's content so far
+    /// (`stopSection(true)`).
+    Overwrite,
 }
 
 /// One branch of an [`If`](Node::If).
