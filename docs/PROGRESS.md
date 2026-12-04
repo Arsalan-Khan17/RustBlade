@@ -1,5 +1,53 @@
 # RustBlade Progress Log
 
+## Laravel Rust 0.2, dependencies, READMEs, and release 0.4.0
+
+**Date:** 2026-12-05
+
+**Laravel Rust 0.2.0:**
+- `rustblade-laravel` and the example application now depend on `laravel-rust = "0.2.0"`.
+- 0.2.0's upgrade guide lists one breaking change, the `migrations!` macro, which the adapter doesn't use. The adapter needed no code change.
+- **Tests pass:** its 17 integration tests, the example's 4 and the doctests.
+- **Checked in 0.2.0's source:**
+  - it still has no localisation;
+  - route-name lookup is still crate-private, which is the subject of the upstream PR, laravel/rust-framework#901.
+- **Side effect:** 0.2.0 brings in `multer` 4.0.0-rc.1, a pre-release, through its own requirement.
+
+**Every crate's dependencies,** checked against crates.io:
+- every requirement already allows the newest release, except two:
+  - MiniJinja 3.1.0: the benchmarks pin 2.24.0 deliberately, because Laravel Rust 0.2.0 still ships it;
+  - syn 3.0.10: a major version, so a separate decision; it supports Rust 1.71+, as syn 2 does.
+- `cargo update` took the compatible updates, including actix-web 4.21.0.
+- **Security:** `cargo deny` then found RUSTSEC-2026-0009 (`time` 0.3.45) and RUSTSEC-2026-0385 (`ctutils` 0.4.2), both from actix-web and Laravel Rust.
+  - `time` 0.3.47 needs Rust 1.88, so the workspace's 1.85-aware resolver kept 0.3.45. Both were set to their fixed versions with `--precise`.
+  - `time` isn't in the tree of the crates checked on 1.85, and all three minimum-version checks still pass.
+  - `cargo deny`: advisories, bans, licences and sources ok.
+
+**READMEs**, all 11 read against the code:
+- **The root README:**
+  - no longer calls RustBlade "planned";
+  - has tested examples for every 0.4 feature (the README test renders them);
+  - has current laravel.io numbers, `view!` in the crate list, and SYNTAX no longer "proposed".
+- **The crate READMEs:**
+  - 0.4 features in the feature lists;
+  - the Laravel adapter's compiled-template note (`route()` and the gate work there);
+  - a fixed cross-reference;
+  - the version tables.
+- **The other READMEs:** benchmarks (MiniJinja is still the version Laravel Rust 0.2.0 uses), fuzz (the `migrate` target covers `--compiled`), and the conformance README (its setup, and the fourth known difference, rounding).
+
+**Release 0.4.0:**
+- version 0.4.0, the changelog (with "Changed (breaking)" and "Security"), release notes with upgrade steps, and the roadmap refreshed;
+- global git identity set to the owner's address.
+
+**Checks:**
+- 395 Rust tests pass;
+- fmt and clippy are clean;
+- the minimum-version checks pass: 1.85, 1.89 (Actix) and 1.99 (Laravel);
+- `cargo deny` is clean;
+- the public-API listings are current.
+
+---
+
 ## 0.4, step 5: `route()` through Laravel Rust's handlers, `@can`/`@auth`, `@component`
 
 **Date:** 2026-12-05

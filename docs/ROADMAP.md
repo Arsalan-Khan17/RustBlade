@@ -1,6 +1,6 @@
-# RustBlade roadmap: 0.3.0 to 1.0
+# RustBlade roadmap: 0.4.0 to 1.0
 
-**First written:** 2026-12-03, the day 0.1.0 was published. **Updated:** 2026-12-04, for 0.3.0.
+**First written:** 2026-12-03, the day 0.1.0 was published. **Updated:** 2026-12-05, for 0.4.0.
 **Status:** a plan, not a commitment.
 - Each release lists acceptance tests. A release ships only when they pass.
 - Owner decisions carry a recommendation. Until the owner decides, the plan follows the recommendation.
@@ -8,17 +8,17 @@
 
 ---
 
-## 1. Where 0.3.0 stands
+## 1. Where 0.4.0 stands
 
 These are measured facts. The sources are in `docs/PROGRESS.md`.
 
 | Area | State |
 |---|---|
-| Releases | 0.1.0 (2026-12-03), 0.2.0 and 0.2.1 (2026-12-03), 0.3.0 (2026-12-04). There are seven crates on crates.io, including `rustblade-macros` from 0.3.0. |
+| Releases | 0.1.0 (2026-12-03), 0.2.0 and 0.2.1 (2026-12-03), 0.3.0 (2026-12-04), 0.4.0 (2026-12-05). There are seven crates on crates.io, including `rustblade-macros` from 0.3.0. |
 | Two template modes | **Runtime templates** (the default): interpreted, with hot reload and framework view loading. **Compiled templates** (0.3, opt-in): `view!` and `#[derive(Template)]` turn a template into Rust at build time, so `{{ }}` takes any Rust expression (R-8, `docs/COMPILED.md`). |
-| Tests | 339 Rust tests plus doctests (the Rust examples in the `rustblade`, `-axum`, `-actix` and `-laravel` READMEs are compiled), Playwright escaping tests in three browsers, and 6 fuzz targets. CI runs 16 jobs on 3 operating systems on every push. A scheduled workflow runs fuzzing nightly (10 minutes per target) and the Laravel comparison weekly. |
-| Blade parity | On 17 pages, Laravel 13.45 and RustBlade give the same HTML, apart from 4 documented decisions (`docs/COMPATIBILITY.md` §4a). Compiled templates render the same HTML as runtime templates in the equivalence tests: layouts, stacks, `@switch`, `@json`, fragments and components. |
-| Migration on real views | laravel.io (136 files): 1,133 constructs convert automatically and 793 need manual work. |
+| Tests | 395 Rust tests, doctests included (the Rust examples in the `rustblade`, `-axum`, `-actix` and `-laravel` READMEs are compiled), Playwright escaping tests in three browsers, and 6 fuzz targets. CI runs 16 jobs on 3 operating systems on every push. A scheduled workflow runs fuzzing nightly (10 minutes per target) and the Laravel comparison weekly. |
+| Blade parity | On 24 pages, Laravel 13.45 and RustBlade give the same HTML, apart from whitespace and 4 documented decisions (`docs/COMPATIBILITY.md` §4a); 8 are byte-identical. `route()` matches Laravel on 43 cases. Compiled templates render the same HTML as runtime templates in the equivalence tests, for every construct both support. |
+| Migration on real views | laravel.io (136 files), with its four custom directives named: 597 items need manual work with `rustblade report` (793 at 0.3.0), 337 with `--compiled`. |
 | What blocks migration most | Counted across laravel.io and the owner's two projects:<br>- method calls on application data (256);<br>- `route('name')` (145);<br>- class components (111);<br>- `@can`/`@auth` (85);<br>- `@component` directives (66);<br>- the ternary operator (42). |
 | Performance | **Runtime templates,** measured on one machine with warm templates (`benchmarks/README.md`), are slower than MiniJinja in every scenario: 7–29% on small pages, and 2.1–2.7× its time on loops, includes and components. **Compiled templates haven't been benchmarked**, so no claim is made about them. |
 | API stability | `docs/API.md` lists every public item; CI fails if a listing is stale. `cargo semver-checks` runs against the latest release. `Map` is RustBlade's own type. |
@@ -48,14 +48,14 @@ Performance is **not** a 1.0 criterion. It is a goal with measured targets (0.5)
 | R-5 | MSRV policy | **Six months of stable Rust**, raised only in minor releases. | **done in 0.2** (A11) |
 | R-8 | Arbitrary Rust in `{{ }}`, as Blade allows any PHP | **Compiled templates, opt-in.** The owner added `view!` as the Blade-like way in. | **decided by the owner, shipped in 0.3.0** (A14) |
 | R-1 | Arithmetic and string concatenation in runtime templates | **Leave them out for now**: across the three codebases, arithmetic appears 0 times and concatenation 6 times. Compiled templates already have both. | open; review at 0.4 |
-| R-2 | The ternary `a ? b : c` in runtime templates (42 uses) | **Add it in 0.4**, with PHP's precedence. Compiled templates use Rust's `if … { } else { }` expression. | **done** for 0.4 (unreleased) |
-| R-6 | Custom directives (`Blade::directive`, 47 uses in laravel.io) | **In 0.4, limited:** a directive registered in Rust maps `@name(args)` to a helper or a component, in both modes. The owner chose (2026-12-04) to also support directives that set a variable, which is what laravel.io's own `@title`, `@canonical` and `@shareImage` do. | **done** for 0.4 (unreleased), runtime templates only; `Blade::if` not yet |
-| R-7 | `route('name')` (145 uses); Laravel Rust keeps route-name lookup internal | **Both:** let applications register a route map with the adapter in 0.4, and ask Laravel Rust upstream for a public lookup. | route map **done** for 0.4 (unreleased); upstream issue not filed yet |
-| R-9 | Should `rustblade migrate` produce compiled templates? Method calls on models (256 uses) and class components (111) are the biggest blockers, and compiled templates can call methods. | **Yes, as an option:** `rustblade migrate --compiled` keeps method calls (`$user->fullName()` → `user.full_name()`) and leaves checking them to the compiler. Runtime output stays the default. | **decided by the owner, 2026-12-04; done** for 0.4 (unreleased) |
+| R-2 | The ternary `a ? b : c` in runtime templates (42 uses) | **Add it in 0.4**, with PHP's precedence. Compiled templates use Rust's `if … { } else { }` expression. | **done in 0.4.0** |
+| R-6 | Custom directives (`Blade::directive`, 47 uses in laravel.io) | **In 0.4, limited:** a directive registered in Rust maps `@name(args)` to a helper or a component, in both modes. The owner chose (2026-12-04) to also support directives that set a variable, which is what laravel.io's own `@title`, `@canonical` and `@shareImage` do. | **done in 0.4.0**, runtime templates only; `Blade::if` not yet |
+| R-7 | `route('name')` (145 uses); Laravel Rust keeps route-name lookup internal | **Both:** let applications register a route map with the adapter in 0.4, and ask Laravel Rust upstream for a public lookup. | route map **done in 0.4.0**; upstream issue not filed yet |
+| R-9 | Should `rustblade migrate` produce compiled templates? Method calls on models (256 uses) and class components (111) are the biggest blockers, and compiled templates can call methods. | **Yes, as an option:** `rustblade migrate --compiled` keeps method calls (`$user->fullName()` → `user.full_name()`) and leaves checking them to the compiler. Runtime output stays the default. | **decided by the owner, 2026-12-04; done in 0.4.0** |
 
 ## 4. Releases
 
-### Done: 0.1, 0.2, 0.3
+### Done: 0.1, 0.2, 0.3, 0.4
 
 - **0.1.0** (2026-12-03): the runtime engine, the Laravel Rust, Axum and Actix adapters, and the migration tool.
 - **0.2.0** (2026-12-03):
@@ -71,27 +71,29 @@ Performance is **not** a 1.0 criterion. It is a goal with measured targets (0.5)
   - Coverage: expressions, conditions, `@switch` with Rust patterns, loops, includes, layouts, stacks, `@class`/`@style`, `@json`/`@js`, fragments, and components with compile-time isolation.
   - Equivalence tests compare the output with the runtime engine.
 
-### 0.4: closing the migration gaps (L)
+- **0.4.0** (2026-12-05): closing the migration gaps, below.
+
+### 0.4: closing the migration gaps (L) — released as 0.4.0
 
 The goal is to cut the "manual work" count on real views. The baseline is laravel.io: 793 manual items.
 
-- **Language** (R-2): **done, unreleased.** `a ? b : c` and `a ?: b` with PHP 8's rules; `rustblade migrate` converts them; the Laravel conformance page is byte-identical. Review R-1 against any real-use evidence.
-- **Custom directives** (R-6): **done, unreleased**, for runtime templates. `Builder::directive` (prints) and `Builder::assign_directive` (sets a variable, as laravel.io's `@title` does); `migrate --directive NAME`. On laravel.io, 38 of the 46 uses of its four directives convert. Not done: compiled templates (they call Rust functions instead) and `Blade::if`.
-- **`route()`** (R-7): **done, unreleased**, except the upstream issue. `Routes` in `rustblade` (any framework) and `BladeEngine::routes` in the adapter; a port of Laravel's `RouteUrlGenerator`, matching Laravel 13.45 on 43 cases.
+- **Language** (R-2): **done in 0.4.0.** `a ? b : c` and `a ?: b` with PHP 8's rules; `rustblade migrate` converts them; the Laravel conformance page is byte-identical. Review R-1 against any real-use evidence.
+- **Custom directives** (R-6): **done in 0.4.0**, for runtime templates. `Builder::directive` (prints) and `Builder::assign_directive` (sets a variable, as laravel.io's `@title` does); `migrate --directive NAME`. On laravel.io, 38 of the 46 uses of its four directives convert. Not done: compiled templates (they call Rust functions instead) and `Blade::if`.
+- **`route()`** (R-7): **done in 0.4.0**, except the upstream issue. `Routes` in `rustblade` (any framework) and `BladeEngine::routes` in the adapter; a port of Laravel's `RouteUrlGenerator`, matching Laravel 13.45 on 43 cases.
   - Measured on laravel.io: runtime `report` went from 793 manual items (0.3.0) to 719 with `route()`, and 688 with the conditional too. Most of the remaining `route()` calls pass a method call (`$article->slug()`), which runtime templates don't run (D-6).
-- **Migration to compiled templates** (R-9): **done, unreleased.** `rustblade migrate --compiled` and `report --compiled` write templates for `view!`: method calls, arithmetic, concatenation, the ternary operator and `@isset` convert to Rust (`docs/MIGRATION.md`).
+- **Migration to compiled templates** (R-9): **done in 0.4.0.** `rustblade migrate --compiled` and `report --compiled` write templates for `view!`: method calls, arithmetic, concatenation, the ternary operator and `@isset` convert to Rust (`docs/MIGRATION.md`).
   - Measured on laravel.io: 793 manual items with `report`, **573** with `report --compiled`. The largest remaining groups are `route()` (154) and class components (111).
   - Validated end to end: `crates/rustblade/tests/migrated` converts Blade views, renders them with `view!`, and matches Laravel 13.45's HTML apart from whitespace.
   - Found on the way and fixed: compiled templates dropped a `@push` outside the sections of a template that uses `@extends`.
 - **Blade coverage:**
-  - `@each`: **done, unreleased**, both modes; conformance page `each-env` is byte-identical with Laravel.
-  - `@env`/`@production`: **done, unreleased**, both modes, through the adapter's `app.env`; same conformance page.
-  - `@lang`/`@choice`/`__()`: **not built.** Checked: Laravel Rust 0.1.4 has no localisation (no translator, no locale API) to connect to, which was this item's condition.
-  - `@stop`/`@append`/`@overwrite`: **done, unreleased.** laravel.io doesn't use them, but they are Blade, so they follow Laravel's `ManagesLayouts`; conformance page `section-ends`. Compiled templates take `@stop` only.
-- **Compiled-mode gaps:** `@aware` and slot attributes **done, unreleased**, each checked against the runtime engine, and the runtime against Laravel (page `aware-slots`). Dynamic components **rejected with a reason**: a compiled component is type-checked at build time, so it must be known then (`docs/COMPILED.md`).
-- **`@auth`/`@can`:** the owner chose (2026-12-05) to support them. Laravel Rust's policies are typed and asynchronous, so templates don't call them: the application asks before rendering and passes a `Gate`; **done, unreleased**, both modes; the `gate` conformance page is byte-identical with Laravel.
-- **`@component`/`@slot`** (52 uses on laravel.io; added by the owner's choice, 2026-12-05): **done, unreleased**, both modes.
-- **`route()` and Laravel Rust's handlers** (the owner asked to follow Laravel Rust's routing): Blade names map to handlers, so URLs come from Laravel Rust's route table; and compiled templates take `route()`. **Done, unreleased.**
+  - `@each`: **done in 0.4.0**, both modes; conformance page `each-env` is byte-identical with Laravel.
+  - `@env`/`@production`: **done in 0.4.0**, both modes, through the adapter's `app.env`; same conformance page.
+  - `@lang`/`@choice`/`__()`: **not built.** Checked: Laravel Rust 0.1.4 has no localisation (no translator, no locale API) to connect to, which was this item's condition; 0.2.0 doesn't either (checked 2026-12-05).
+  - `@stop`/`@append`/`@overwrite`: **done in 0.4.0.** laravel.io doesn't use them, but they are Blade, so they follow Laravel's `ManagesLayouts`; conformance page `section-ends`. Compiled templates take `@stop` only.
+- **Compiled-mode gaps:** `@aware` and slot attributes **done in 0.4.0**, each checked against the runtime engine, and the runtime against Laravel (page `aware-slots`). Dynamic components **rejected with a reason**: a compiled component is type-checked at build time, so it must be known then (`docs/COMPILED.md`).
+- **`@auth`/`@can`:** the owner chose (2026-12-05) to support them. Laravel Rust's policies are typed and asynchronous, so templates don't call them: the application asks before rendering and passes a `Gate`; **done in 0.4.0**, both modes; the `gate` conformance page is byte-identical with Laravel.
+- **`@component`/`@slot`** (52 uses on laravel.io; added by the owner's choice, 2026-12-05): **done in 0.4.0**, both modes.
+- **`route()` and Laravel Rust's handlers** (the owner asked to follow Laravel Rust's routing): Blade names map to handlers, so URLs come from Laravel Rust's route table; and compiled templates take `route()`. **Done in 0.4.0.**
 
 **Acceptance:**
 - each new construct has conformance cases against Laravel, and an equivalence test in compiled mode: **met** for `@each`, `@env`, section endings, `@aware`, slot attributes and the conditional operator; `route()` is checked against Laravel on 43 cases; custom directives and `route()` are runtime-only, so they have no compiled equivalence test.
@@ -159,7 +161,7 @@ The goal is to cut the "manual work" count on real views. The baseline is larave
 | Risk | Effect | Mitigation |
 |---|---|---|
 | Two template modes drift apart | the same template renders differently in each mode | equivalence tests for every compiled construct; both modes share the lexer, the whitespace rule and the output helpers (`@json`, attribute printing) |
-| Laravel Rust changes its view API (it is 0.1.x) | the adapter breaks | R-4: the adapter is versioned separately. CI builds against the version in `Cargo.lock`; a scheduled build against the latest laravel-rust would catch breaks earlier, and it's not in place yet |
+| Laravel Rust changes its view API (it is pre-1.0: 0.2 since 2026-12-05) | the adapter breaks | R-4: the adapter is versioned separately. CI builds against the version in `Cargo.lock`; a scheduled build against the latest laravel-rust would catch breaks earlier, and it's not in place yet |
 | No real user before 1.0 (C5) | API mistakes surface after the promise | run the release candidate on the owner's own projects; don't ship 1.0 on test evidence alone |
 | Performance work makes the code unsafe or complex | regressions in escaping or limits | security, conformance and equivalence tests are acceptance criteria for 0.5, not just speed |
 | Scope creep toward full PHP Blade | 1.0 never arrives | the "Not supported, by design" list in `COMPATIBILITY.md` stays: no PHP execution, no unbounded loops, and in runtime templates no methods on application data (D-6) |

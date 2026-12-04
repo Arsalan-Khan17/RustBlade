@@ -4,8 +4,8 @@
 
 ```toml
 [dependencies]
-rustblade = "0.3"
-rustblade-axum = "0.3"
+rustblade = "0.4"
+rustblade-axum = "0.4"
 ```
 
 ## Example
@@ -55,6 +55,7 @@ async fn receipt() -> Html<String> {
 
 | rustblade-axum | axum | Rust |
 |---|---|---|
+| 0.4 | 0.8 | 1.85+ |
 | 0.3 | 0.8 | 1.85+ |
 | 0.2 | 0.8 | 1.85+ |
 

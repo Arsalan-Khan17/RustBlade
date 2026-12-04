@@ -2,7 +2,7 @@
 
 **Familiar Blade Experience. Native Rust Underneath.**
 
-RustBlade is a planned Rust-native, Blade-inspired template engine. Templates use the `.blade.rs` extension, familiar Blade directives and components, and a small, safe, Rust-native expression language. It is not a PHP interpreter.
+RustBlade is a Rust-native, Blade-inspired template engine. Templates use the `.blade.rs` extension, familiar Blade directives and components, and a small, safe, Rust-native expression language. It is not a PHP interpreter.
 
 ```blade
 @extends('layouts.app')
@@ -18,13 +18,13 @@ RustBlade is a planned Rust-native, Blade-inspired template engine. Templates us
 
 ## Status
 
-**0.3.0, released 2026-12-04** on crates.io ([release notes](docs/RELEASE-NOTES.md)). This is an early 0.x release, and the API may still change before 1.0 ([roadmap](docs/ROADMAP.md)).
+**0.4.0, released 2026-12-05** on crates.io ([release notes](docs/RELEASE-NOTES.md)). This is an early 0.x release, and the API may still change before 1.0 ([roadmap](docs/ROADMAP.md)).
 
 ```toml
 [dependencies]
-rustblade = "0.3"
+rustblade = "0.4"
 # For compiled templates, with any Rust expression in {{ }}:
-# rustblade = { version = "0.3", features = ["derive"] }
+# rustblade = { version = "0.4", features = ["derive"] }
 ```
 
 RustBlade renders `.blade.rs` templates with:
@@ -35,6 +35,8 @@ RustBlade renders `.blade.rs` templates with:
 - Blade-style components: `<x-alert type="success">`, `@props`, named slots, attribute bags with `merge`/`class`, `@aware`, and Rust-backed components;
 - a small Rust-native expression language with `??`, `?.`, Rust's std methods on values (`name.to_uppercase()`, `items.len()`) and `format(..)`;
 - **compiled templates** (opt-in): `rustblade::view!("users.index", users = &users)` compiles a template at build time, so `{{ }}` takes any Rust expression ([below](#compiled-templates-any-rust-in-)).
+
+**New in 0.4:** `rustblade migrate --compiled`; the conditional operator; `route()` (in Laravel Rust, through your handlers); custom directives; `@each`; `@env`/`@production`; `@stop`/`@append`/`@overwrite`; `@can`/`@auth` through a `Gate`; `@component`/`@slot`; and in compiled templates `@aware`, slot attributes, `route()` and the above. Each has an example below.
 
 Parsed templates are cached, with optional development reload. `.blade.rs` views work in [Laravel Rust](https://github.com/laravel/rust-framework) through `rustblade-laravel` (below); `docs/COMPATIBILITY.md` shows exactly what is supported and tested. Escaping is verified in Chromium, Firefox and WebKit (`tests/browser`). See `examples/basic` for a small multi-page site (`cargo run -p rustblade-example-basic -- users.index`).
 
@@ -55,12 +57,13 @@ One example for each feature. Each shows the template, the data, and the exact o
 | Feature | Example |
 |---|---|
 | Output | [Escaped output, raw output, comments](#escaped-output-raw-output-comments) |
-| Expressions | [`??`, `?.`, indexing, Rust methods, `format`](#expressions) · [your own helpers](#your-own-helpers) |
+| Expressions | [`??`, `?.`, indexing, Rust methods, `format`](#expressions) · [`a ? b : c`](#the-conditional-operator) · [your own helpers](#your-own-helpers) · [custom directives](#custom-directives) |
 | Control flow | [Conditionals and `@switch`](#conditionals-and-switch) · [Loops](#loops) |
 | Attributes | [`@class`, `@style`, `@checked`, `@disabled`](#conditional-attributes) · [`@method`](#forms) |
 | Data for JavaScript | [`@json`, `@js`](#json-and-js) · [`@@`, `@{{ }}`, `@verbatim`](#escaping-blade-syntax) |
-| Composition | [Includes](#includes) · [Layouts](#layouts) · [Stacks](#stacks) · [Fragments](#fragments) |
-| Components | [Props, attributes, slots](#components) · [`@aware`](#aware) · [Rust-backed components](#rust-backed-components) |
+| Composition | [Includes](#includes) · [`@each`](#each) · [Layouts](#layouts) · [Stacks](#stacks) · [Fragments](#fragments) |
+| Application | [`route()`](#named-routes) · [`@env`, `@production`](#env-and-production) · [`@can`, `@auth`](#can-and-auth) |
+| Components | [Props, attributes, slots](#components) · [`@aware`](#aware) · [`@component`, `@slot`](#component-and-slot) · [Rust-backed components](#rust-backed-components) |
 | Migration | [`rustblade migrate`](#migrating-a-blade-view) |
 
 <!-- example: output -->
@@ -103,7 +106,7 @@ Data: `user => { name: "Ada", address: null, posts: ["One", "Two", "Three"], ban
 <p>true 4.57 5</p>
 ```
 
-Values have Rust's standard methods, with Rust's names and behaviour: `to_uppercase()`, `len()`, `trim()`, `contains(..)`, `round()`, `join(..)` and more (`docs/SYNTAX.md` §3.8). `format(spec, …)` is Rust's `format!` at render time. A missing key is an error unless `??` or `?.` handles it. There is no arithmetic or string concatenation; compute such values in Rust.
+Values have Rust's standard methods, with Rust's names and behaviour: `to_uppercase()`, `len()`, `trim()`, `contains(..)`, `round()`, `join(..)` and more (`docs/SYNTAX.md` §3.8). `format(spec, …)` is Rust's `format!` at render time. A missing key is an error unless `??` or `?.` handles it. There is no arithmetic or string concatenation in runtime templates; compute such values in Rust, or use [compiled templates](#compiled-templates-any-rust-in-).
 
 <!-- example: conditionals -->
 ### Conditionals and `@switch`
@@ -349,7 +352,7 @@ Data: `name => "Ada"`. Rendering `dashboard`:
 
 ```
 
-Layouts can extend layouts. `@hasSection('name')` is the opposite of `@sectionMissing`.
+Layouts can extend layouts. `@hasSection('name')` is the opposite of `@sectionMissing`. `@stop` ends a section as `@endsection` does, and `@append` and `@overwrite` add to or replace a section, as in Laravel (0.4).
 
 <!-- example: stacks -->
 ### Stacks
@@ -581,7 +584,208 @@ Data: `total => 123456`.
 <p>Total: $1234.56</p>
 ```
 
-Helpers are the functions templates can call. The engine ships `format` and `json`; `rustblade-laravel` adds framework helpers such as `url(..)`, `asset(..)`, `config('app.name')` and `vite(..)`. Everything else is a Rust std method on the value, or computed in Rust.
+Helpers are the functions templates can call. The engine ships `format` and `json`, and `route(..)` with [named routes](#named-routes); `rustblade-laravel` adds framework helpers such as `url(..)`, `asset(..)`, `config('app.name')` and `vite(..)`. Everything else is a Rust std method on the value, or computed in Rust.
+
+<!-- example: conditional-operator -->
+### The conditional operator
+
+```blade
+<p>{{ count > 1 ? 'many' : 'one' }}, {{ nickname ?: 'Anonymous' }}, {{ user.admin ? 'Admin' : user.name ?? 'Guest' }}</p>
+```
+
+Data: `count => 3`, `nickname => ""`, `user => { admin: false, name: "Ada" }`.
+
+```html
+<p>many, Anonymous, Ada</p>
+```
+
+`a ? b : c` and `a ?: b` work as in PHP 8, including their precedence: `??` binds tighter, and `a ? b : c ? d : e` needs parentheses.
+
+<!-- example: routes -->
+### Named routes
+
+```rust
+use rustblade::{RustBlade, Routes};
+
+let engine = RustBlade::builder()
+    .root("resources/views")
+    .routes(
+        Routes::new()
+            .root("https://example.com")
+            .add("articles", "/articles")
+            .add("articles.show", "/articles/{article:slug}"),
+    )
+    .build();
+```
+
+```blade
+<a href="{{ route('articles', { 'tag': 'rust' }) }}">Rust</a>
+<a href="{{ route('articles.show', [article]) }}">{{ article.title }}</a>
+<a href="{{ route('articles.show', [article], false) }}">relative</a>
+```
+
+Data: `article => { id: 7, slug: "hello-world", title: "Hello" }`.
+
+```html
+<a href="https://example.com/articles?tag=rust">Rust</a>
+<a href="https://example.com/articles/hello-world">Hello</a>
+<a href="/articles/hello-world">relative</a>
+```
+
+`route()` builds the URLs Laravel's does: placeholders by position or by name, the rest in the query string, `{name:field}` for a model's field, and `false` for a relative URL. In Laravel Rust, map the names to your handlers instead (`rustblade-laravel`'s `RouteHandlers`), so the URL comes from Laravel Rust's routes.
+
+<!-- example: custom-directives -->
+### Custom directives
+
+```rust
+use rustblade::{RustBlade, Value};
+
+let engine = RustBlade::builder()
+    .root("resources/views")
+    // Blade::directive('title', fn ($e) => "<?php $title = $e ?>")
+    .assign_directive("title", "title")
+    // Blade::directive('shout', fn ($e) => "<?php echo e(strtoupper($e)); ?>")
+    .directive("shout", |args: &[Value]| match args {
+        [Value::Str(text)] => Ok(Value::from(text.to_uppercase())),
+        _ => Err("@shout(text)".to_owned()),
+    })
+    .build();
+```
+
+`resources/views/news.blade.rs`
+
+```blade
+@extends('layouts.site')
+@title('News & views')
+@section('content')
+<p>@shout(name)</p>
+@endsection
+```
+
+`resources/views/layouts/site.blade.rs`
+
+```blade
+<title>{{ title ?? 'Site' }}</title>
+@yield('content')
+```
+
+Data: `name => "ada <3"`.
+
+```html
+<title>News &amp; views</title>
+<p>ADA &lt;3</p>
+
+```
+
+Laravel's `Blade::directive` returns PHP code, so here the application registers what the directive does: print a value (escaped, unless it's trusted HTML), or set a variable that the layout and later includes see. As in Blade, an unregistered `@name` stays text.
+
+<!-- example: each -->
+### `@each`
+
+```blade
+<ul>@each('partials.user', users, 'user', 'raw|<li>No users</li>')</ul>
+<ul>@each('partials.user', nobody, 'user', 'raw|<li>No users</li>')</ul>
+```
+
+`resources/views/partials/user.blade.rs`
+
+```blade
+<li>{{ key }}: {{ user }}</li>
+```
+
+Data: `users => ["Ada", "Grace"]`, `nobody => []`.
+
+```html
+<ul><li>0: Ada</li><li>1: Grace</li></ul>
+<ul><li>No users</li></ul>
+```
+
+The view sees only `key`, the item and shared data, as in Laravel. The fourth argument is a view, or text after `raw|`.
+
+<!-- example: environment -->
+### `@env` and `@production`
+
+```blade
+@production
+<script src="/analytics.js"></script>
+@endproduction
+@env(['local', 'stag*'])
+<p>Not live</p>
+@else
+<p>Live</p>
+@endenv
+```
+
+With `RustBlade::builder().environment("staging")` (by default, `APP_ENV`, or `production`):
+
+```html
+<p>Not live</p>
+
+```
+
+
+<!-- example: authorization -->
+### `@can` and `@auth`
+
+```rust
+use rustblade::{Gate, RenderRequest};
+
+// The answers of your authorization, asked in Rust before rendering.
+let gate = Gate::new()
+    .authenticated(true)
+    .check("update", &post, true)
+    .check("delete", &post, false);
+let html = engine.render_with(RenderRequest::view("post").data(data).gate(&gate))?;
+```
+
+`resources/views/post.blade.rs`
+
+```blade
+@auth
+<p>Signed in</p>
+@endauth
+@can('update', post)
+<a href="/posts/{{ post.id }}/edit">Edit</a>
+@endcan
+@cannot('delete', post)
+<p>You can't delete this post.</p>
+@endcannot
+```
+
+Data: `post => { id: 7 }`.
+
+```html
+<p>Signed in</p>
+<a href="/posts/7/edit">Edit</a>
+<p>You can't delete this post.</p>
+
+```
+
+Laravel asks its gate while it renders; Rust policies are typed (and in Laravel Rust, asynchronous), so the application asks first and passes the answers. A question the gate wasn't asked is a render error, never a silent "no". `@canany`, `@guest` and the `@else…` forms work too.
+
+<!-- example: directive-components -->
+### `@component` and `@slot`
+
+```blade
+@component('alerts.box', { type: 'error' })
+@slot('title')
+Oops
+@endslot
+Something went wrong.
+@endcomponent
+```
+
+`resources/views/alerts/box.blade.rs`
+
+```blade
+<div class="alert alert-{{ type }}"><strong>{{ title }}</strong> {{ slot }}</div>
+```
+
+```html
+<div class="alert alert-error"><strong>Oops</strong> Something went wrong.</div>
+```
+
+Blade's directive form of components: the view renders in a scope of its own with the data, `slot` and the named slots.
 
 <!-- example: migrate -->
 ### Migrating a Blade view
@@ -629,7 +833,9 @@ Eight constructs had exact equivalents. `$total + 1` did not, so it is kept as w
 |---|---|
 | [docs/RESEARCH.md](docs/RESEARCH.md) | Source-level review of Laravel Rust, Blade, rustlavel-view, zeno-rs, blade-parser.rs |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Crates, pipeline, Laravel Rust adapter, risks, milestones |
-| [docs/SYNTAX.md](docs/SYNTAX.md) | Proposed template and expression syntax |
+| [docs/SYNTAX.md](docs/SYNTAX.md) | Template and expression syntax |
+| [docs/COMPILED.md](docs/COMPILED.md) | Compiled templates: what they support and how they differ |
+| [docs/API.md](docs/API.md) | The public API of each crate, and how it is checked |
 | [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) | Blade compatibility matrix |
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model and controls |
 | [docs/MIGRATION.md](docs/MIGRATION.md) | Migrating `.blade.php` views with the `rustblade` command |
@@ -649,7 +855,7 @@ Application::configure()
     })
 ```
 
-See `examples/laravel-rust` (`cargo run -p rustblade-example-laravel -- serve`). The adapter needs Rust 1.99, as Laravel Rust does.
+See `examples/laravel-rust` (`cargo run -p rustblade-example-laravel -- serve`). The adapter needs Rust 1.99, as Laravel Rust does. It targets Laravel Rust 0.2 (RustBlade 0.3 targeted 0.1).
 
 ## Axum and Actix Web
 
@@ -681,7 +887,7 @@ Layouts, includes, components, stacks, `@switch` and fragments all compile; equi
 ## Migrating Blade views
 
 ```sh
-cargo install --path crates/rustblade-cli    # installs the `rustblade` command
+cargo install rustblade-cli                  # installs the `rustblade` command
 rustblade report resources/views             # what converts, what needs work, and why
 rustblade migrate resources/views --dry-run  # what would be written
 rustblade migrate resources/views            # writes .blade.rs beside each .blade.php
@@ -689,7 +895,7 @@ rustblade check resources/views              # parses every .blade.rs; exit code
 rustblade migrate resources/views --compiled # compiled templates for view!: expressions become Rust
 ```
 
-The tool never runs PHP and never changes `.blade.php` files. It converts only constructs with an exact RustBlade equivalent; everything else is kept as written behind a `{{-- RUSTBLADE-TODO: reason --}}` comment. With `--compiled` (unreleased), method calls on your data, arithmetic, concatenation and the ternary operator become Rust, which `cargo build` checks: on laravel.io's views, that leaves 573 items for manual work instead of 793. See [docs/MIGRATION.md](docs/MIGRATION.md).
+The tool never runs PHP and never changes `.blade.php` files. It converts only constructs with an exact RustBlade equivalent; everything else is kept as written behind a `{{-- RUSTBLADE-TODO: reason --}}` comment. With `--compiled`, method calls on your data, arithmetic, concatenation and the ternary operator become Rust, which `cargo build` checks. On laravel.io's views, with its four custom directives registered (`--directive title …`), 337 items are left for manual work with `--compiled`, and 597 without (793 at 0.3.0). See [docs/MIGRATION.md](docs/MIGRATION.md).
 
 ## Crates
 
@@ -698,7 +904,7 @@ The tool never runs PHP and never changes `.blade.php` files. It converts only c
 - `rustblade-laravel`: the `laravel::view::Engine` for the official Laravel Rust framework (`.blade.rs` beside MiniJinja's `.html`).
 - `rustblade-axum`, `rustblade-actix`: web framework integrations.
 - `rustblade-cli`: the `rustblade` command (`check`, `report`, `migrate`).
-- `rustblade-macros`: `#[derive(Template)]` for compiled templates; use it through `rustblade`'s `derive` feature.
+- `rustblade-macros`: `view!` and `#[derive(Template)]` for compiled templates; use them through `rustblade`'s `derive` feature.
 
 ## License
 

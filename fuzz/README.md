@@ -9,7 +9,7 @@
 | `render` | template source | rendering with layouts, recursive includes, components and data available ends with output or an error, within the output and loop limits |
 | `escape` | a string value | `{{ value }}` in text and in double- and single-quoted attributes never contains a raw `<`, `>`, `"` or `'` from the value |
 | `view_name` | a view name | a name that parses never resolves to an absolute path, `..`, a hidden part, or a path containing `\`, `:` or NUL |
-| `migrate` | Blade source | the Blade reader and migrator never panic, and a template with nothing to convert or mark comes back unchanged; `check` on the output never panics |
+| `migrate` | Blade source | the Blade reader and migrator never panic, for runtime and for compiled templates (`--compiled`), and a template with nothing to convert or mark comes back unchanged; `check` on the output never panics |
 
 ## Running
 

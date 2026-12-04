@@ -177,6 +177,43 @@ fn setup(id: &str, builder: Builder) -> (Builder, Context) {
             }),
             context! { total => 123_456 },
         ),
+        "conditional-operator" => (
+            builder,
+            context! { count => 3, nickname => "", user => context! { admin => false, name => "Ada" } },
+        ),
+        "routes" => (
+            builder.routes(
+                rustblade::Routes::new()
+                    .root("https://example.com")
+                    .add("articles", "/articles")
+                    .add("articles.show", "/articles/{article:slug}"),
+            ),
+            context! { article => context! { id => 7, slug => "hello-world", title => "Hello" } },
+        ),
+        "custom-directives" => (
+            builder
+                .assign_directive("title", "title")
+                .directive("shout", |args: &[Value]| match args {
+                    [Value::Str(text)] => Ok(Value::from(text.to_uppercase())),
+                    _ => Err("@shout(text)".to_owned()),
+                }),
+            context! { name => "ada <3" },
+        ),
+        "each" => (
+            builder,
+            context! { users => ["Ada", "Grace"], nobody => none },
+        ),
+        "environment" => (builder.environment("staging"), context! {}),
+        "authorization" => {
+            let post = context! { id => 7 };
+            let gate = rustblade::Gate::new()
+                .authenticated(true)
+                .check("update", &post, true)
+                .check("delete", &post, false);
+            // `RenderRequest::gate` shares it as `__gate`, as this does.
+            (builder, context! { post => post, __gate => gate })
+        }
+        "directive-components" => (builder, context! {}),
         other => panic!("no setup for the README example `{other}`"),
     }
 }

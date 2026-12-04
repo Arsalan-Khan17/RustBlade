@@ -23,7 +23,7 @@ rustblade/
 │   │   └── src/{lexer,parser,ast,expression,evaluator,diagnostics}/
 │   ├── rustblade/             # public engine API; deps: rustblade-core, serde
 │   │   └── src/{engine,renderer,context,components,layouts,loader,cache}.rs
-│   └── rustblade-laravel/     # deps: rustblade, laravel-rust (0.1)
+│   └── rustblade-laravel/     # deps: rustblade, laravel-rust (0.2)
 │       └── src/{engine,provider,views,helpers}.rs
 ├── examples/{basic,components,laravel-rust}/
 ├── tests/{fixtures,parser,rendering,components,security,integration}/
@@ -38,7 +38,7 @@ rustblade/
 | Crate | Edition | MSRV | Reason |
 |---|---|---|---|
 | rustblade-core, rustblade | 2024 | **1.85** (proposed) | edition 2024 minimum; the planned deps need ≤ 1.85 (thiserror 1.77, serde_json 1.71, indexmap 1.85) |
-| rustblade-laravel | 2024 | **1.99** | forced by `laravel-rust` 0.1.4 (`rust-version = "1.99"`) |
+| rustblade-laravel | 2024 | **1.99** | forced by `laravel-rust` (0.1.4 and 0.2.0: `rust-version = "1.99"`) |
 | rustblade-cli (M7) | 2024 | 1.85 | clap 4.6 needs 1.85 |
 
 CI runs an MSRV job for 1.85 with `-p rustblade-core -p rustblade`, and the full workspace on stable. The policy for raising them is A11 (§6). Dev-dependencies (proptest 1.88, criterion 1.86) are excluded from the MSRV job's test step.
@@ -186,7 +186,7 @@ let html: String = engine.render_fragment("users.index", "results", &ctx)?;
 
 ## 5. Laravel Rust adapter (`rustblade-laravel`)
 
-Every API named here was verified in `laravel-rust` 0.1.4 / `rust-framework@a748eb4f` (RESEARCH §1.1).
+Every API named here was verified in `laravel-rust` 0.1.4 / `rust-framework@a748eb4f` (RESEARCH §1.1), and again for 0.2.0 (2026-12-05): its only breaking change is the `migrations!` macro, which the adapter doesn't use, and the adapter's tests pass unchanged.
 
 ```rust
 pub struct RustBladeServiceProvider;
@@ -271,7 +271,7 @@ It runs through the real router, `View::into_response`, `Views::find` and the `V
 | ID | Risk | Mitigation |
 |---|---|---|
 | R1 | Multi-dot extension `blade.rs` is supported by `ViewFinder` code, but no upstream test covers it | M5's first test proves it; if it ever breaks, report upstream |
-| R2 | `laravel-rust` is pre-1.0 (0.1.x, updated daily during research) | depend on `0.1`; CI job against latest; adapter kept thin |
+| R2 | `laravel-rust` is pre-1.0 (0.1.x during research, 0.2 since 2026-12-05) | depend on the current minor version (`0.2`); adapter kept thin |
 | R3 | Text-version emails indistinguishable | documented limitation; raise an upstream issue requesting a public `format()` |
 | R4 | `serde_json` `arbitrary_precision` via feature unification | custom serializer handles the token; regression test with the feature on |
 | R5 | Strict semantics (D-1, D-3) add migration friction | per-engine opt-outs; the CLI reports affected spots |

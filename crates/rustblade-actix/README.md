@@ -4,8 +4,8 @@
 
 ```toml
 [dependencies]
-rustblade = "0.3"
-rustblade-actix = "0.3"
+rustblade = "0.4"
+rustblade-actix = "0.4"
 ```
 
 ## Example
@@ -58,7 +58,8 @@ async fn receipt() -> HttpResponse {
 
 | rustblade-actix | actix-web | Rust |
 |---|---|---|
-| 0.3 | 4.20+ | 1.89+ (actix-web's own minimum) |
+| 0.4 | 4.20+ | 1.89+ (actix-web's own minimum) |
+| 0.3 | 4.20+ | 1.89+ |
 | 0.2 | 4.20+ | 1.89+ |
 
 This crate follows Actix Web's breaking releases, so its version can move independently of `rustblade` after 1.0.

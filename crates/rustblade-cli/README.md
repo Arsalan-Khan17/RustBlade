@@ -4,7 +4,7 @@ The `rustblade` command:
 - it checks `.blade.rs` templates;
 - it reports on Laravel `.blade.php` views and converts them to [RustBlade](https://crates.io/crates/rustblade).
 
-It never runs PHP and never changes your `.blade.php` files.
+It never runs PHP and never changes your `.blade.php` files. Items marked **(0.4)** are new in 0.4.
 
 ```sh
 cargo install rustblade-cli
@@ -18,8 +18,8 @@ rustblade migrate resources/views --dry-run  # what would be written
 rustblade migrate resources/views            # writes a .blade.rs beside each .blade.php
 rustblade check resources/views              # parses every .blade.rs and reports problems
 
-rustblade report resources/views --directive title  # treat @title(…) as your custom directive
-rustblade report resources/views --compiled  # the same, for compiled templates (view!)
+rustblade report resources/views --directive title  # treat @title(…) as your custom directive (0.4)
+rustblade report resources/views --compiled  # the same, for compiled templates (view!) (0.4)
 rustblade migrate resources/views --compiled
 ```
 
@@ -37,7 +37,8 @@ It converts only constructs with an exact RustBlade equivalent:
 - echoes and directives;
 - `$user->name` → `user.name`;
 - `<x-…>` components and `@props`;
-- PHP functions → Rust std methods, such as `count($items)` → `items.len()` and `strtoupper` → `to_ascii_uppercase()`.
+- PHP functions → Rust std methods, such as `count($items)` → `items.len()` and `strtoupper` → `to_ascii_uppercase()`;
+- **(0.4)** `$a ? $b : $c`, `route(…)`, `@each`, `@env`, `@can`/`@auth`, `@component`/`@slot`, section endings, and the custom directives you name with `--directive`.
 
 It handles the rest in one of two ways:
 - **Where Rust behaves differently on some inputs,** it converts and warns. For example, `number_format($x, 2, '.', '')` → `format('{:.2}', x)`, which rounds halves to even.
@@ -49,7 +50,7 @@ It handles the rest in one of two ways:
 
 `check` fails until those lines are rewritten.
 
-Run on [laravel.io](https://github.com/laravelio/laravel.io)'s 136 views, 1,133 constructs converted automatically and 793 needed manual work. The main blockers were method calls on models, `route()`, class components and `@can`.
+Run on [laravel.io](https://github.com/laravelio/laravel.io)'s 136 views, 793 items needed manual work at 0.3.0; with 0.4, naming its four custom directives, 597 do. Most of the rest are method calls on models, which runtime templates don't run; compiled templates do (below).
 
 ## Migrating to compiled templates
 
@@ -62,7 +63,7 @@ With `--compiled`, `migrate` writes templates for `rustblade::view!` (feature `d
 <li>{{ user.full_name() }}: {{ if user.posts_count == 1 { "post" } else { "posts" } }}</li>
 ```
 
-On laravel.io, `report --compiled` leaves 573 items for manual work instead of 793. A test in the repository renders migrated views with `view!` and compares them with Laravel 13.45's HTML for the original views. The [migration guide](https://github.com/Arsalan-Khan17/RustBlade/blob/main/docs/MIGRATION.md) lists every rule and reason.
+On laravel.io, `report --compiled` leaves 337 items for manual work **(0.4)**; the largest group left is class components. A test in the repository renders migrated views with `view!` and compares them with Laravel 13.45's HTML for the original views. The [migration guide](https://github.com/Arsalan-Khan17/RustBlade/blob/main/docs/MIGRATION.md) lists every rule and reason.
 
 ## Stability
 

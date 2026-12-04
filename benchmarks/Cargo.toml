@@ -11,7 +11,7 @@ publish = false
 [dependencies]
 rustblade = { path = "../crates/rustblade" }
 rustblade-core = { workspace = true }
-# The version Laravel Rust 0.1.4 resolves to in this workspace, so the comparison is with the
+# The version Laravel Rust (0.1.4 and 0.2.0) resolves to in this workspace, so the comparison is with the
 # MiniJinja that Laravel Rust ships.
 minijinja = "=2.24.0"
 rustlavel-view = "=0.9.1"

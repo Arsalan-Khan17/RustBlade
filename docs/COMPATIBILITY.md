@@ -102,7 +102,7 @@ Latest run (2026-12-05): 24 pages; 8 byte-identical, 9 equal apart from whitespa
 | Framework | Version targeted | Status |
 |---|---|---|
 | Standalone | — | **Supported** (M1): `RustBlade::render`, `render_source`, directory and in-memory loaders |
-| Laravel Rust (`laravel-rust`) | 0.1.x (built and tested against 0.1.4) | **Supported** (M5): `rustblade-laravel`, Rust 1.99+ |
+| Laravel Rust (`laravel-rust`) | 0.2 from RustBlade 0.4 (built and tested against 0.2.0); 0.1.x for 0.3 | **Supported** (M5): `rustblade-laravel`, Rust 1.99+ |
 | Axum | 0.8 (built and tested against 0.8.9) | **Supported** (M6): `rustblade-axum`, Rust 1.85+ |
 | Actix Web | 4.x (built and tested against 4.20.0) | **Supported** (M6): `rustblade-actix`, Rust 1.89+ (actix-web's own minimum) |
 

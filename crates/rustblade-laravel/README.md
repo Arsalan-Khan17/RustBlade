@@ -4,7 +4,7 @@
 
 ```toml
 [dependencies]
-rustblade-laravel = "0.3"
+rustblade-laravel = "0.4"
 ```
 
 ## Setup
@@ -30,6 +30,8 @@ Then `view("users.index", data! { users })` renders `resources/views/users/index
 
 When a view exists as both `.blade.rs` and `.html`, the `.blade.rs` one is used.
 
+Items marked **(0.4)** are new in 0.4.
+
 ## Laravel helpers in templates
 
 ```blade
@@ -53,9 +55,9 @@ The helpers are:
 The directives are `@csrf`, `@method`, `@error … @enderror`, `@session … @endsession` and `@vite`.
 
 - `config` reads only `app.name`, `app.url`, `app.env` and `app.debug`. Laravel Rust's configuration also holds secrets such as `APP_KEY`, which templates can't reach.
-- `route('name', parameters, absolute)` builds the URL of a named route (0.4, unreleased; below). Laravel Rust names a route by its handler, so you say which handler each Blade name means, and the URL comes from Laravel Rust's own route table.
+- `route('name', parameters, absolute)` builds the URL of a named route (0.4; below). Laravel Rust names a route by its handler, so you say which handler each Blade name means, and the URL comes from Laravel Rust's own route table.
 
-## Named routes
+## Named routes (0.4)
 
 Map Blade's route names to your handlers:
 
@@ -74,9 +76,9 @@ let engine = BladeEngine::new().route_handlers(
 
 The URL is the one `laravel::url::route(handlers::articles::show, …)` gives: Laravel Rust's URI, parameters and encoding (a space in the query string is `+`), on the request's scheme and host. Renaming a handler is a compile error, and changing a route's URI changes every link. A map in the parameters is a model: its `id`, or the field `{article:slug}` names.
 
-For compiled templates (`view!`), call `RouteHandlers::use_in_compiled_templates` once at startup. Register the engine in your own provider, as in the next section. Without a handler, `BladeEngine::routes(rustblade::Routes)` takes URIs instead, with Laravel's own URL rules.
+For compiled templates (`view!`), call `RouteHandlers::use_in_compiled_templates` once at startup. Register the engine in your own provider, as in [Your own helpers and components](#your-own-helpers-and-components). Without a handler, `BladeEngine::routes(rustblade::Routes)` takes URIs instead, with Laravel's own URL rules.
 
-## Authorization: `@can` and `@auth`
+## Authorization: `@can` and `@auth` (0.4)
 
 Laravel Rust's policies are asynchronous (`request.can(PostPolicy::update, &post).await`), and templates render synchronously, so a handler or middleware asks first and shares the answers:
 
@@ -90,7 +92,7 @@ rustblade_laravel::share_gate(&gate);
 
 Then `@auth`, `@guest`, `@can('update', post) … @elsecan(…) … @endcan`, `@cannot` and `@canany` work as in Blade. A question the gate wasn't asked is a render error, never a silent answer.
 
-## Custom directives
+## Custom directives (0.4)
 
 A directive registered with `Blade::directive` is registered in Rust with what it does: `builder.directive("svg", |args| …)` prints a value, and `builder.assign_directive("title", "title")` makes `@title('Articles')` set a variable that the layout reads, as laravel.io's `@title` does. Use `BladeEngine::new().configure(..)`, as in the next section.
 
@@ -121,7 +123,7 @@ impl ServiceProvider for Views {
 
 ## Compiled templates
 
-`view("…")` renders runtime `.blade.rs` views, with hot reload and Laravel Rust's view finder. For a view whose `{{ }}` should hold any Rust expression, compile it with `rustblade::view!` (add `rustblade = { version = "0.3", features = ["derive"] }`) and return it as Laravel Rust's `Html`:
+`view("…")` renders runtime `.blade.rs` views, with hot reload and Laravel Rust's view finder. For a view whose `{{ }}` should hold any Rust expression, compile it with `rustblade::view!` (add `rustblade = { version = "0.4", features = ["derive"] }`) and return it as Laravel Rust's `Html`:
 
 ```rust,no_run
 use laravel::view::Html;
@@ -132,7 +134,7 @@ fn receipt(total: u32) -> Html {
 }
 ```
 
-Laravel's helpers (`@csrf`, `url(..)`, `old(..)` …) come from the runtime adapter, so compiled templates don't have them; pass the values in as variables.
+Laravel's helpers (`@csrf`, `url(..)`, `old(..)` …) come from the runtime adapter, so compiled templates don't have them; pass the values in as variables. Two work there too **(0.4)**: `route(…)` after `RouteHandlers::use_in_compiled_templates`, and `@can`/`@auth` with the gate passed as `__gate`.
 
 ## Moving from PHP Laravel
 
@@ -142,7 +144,8 @@ The [`rustblade-cli`](https://crates.io/crates/rustblade-cli) command reports on
 
 | rustblade-laravel | laravel-rust | Rust |
 |---|---|---|
-| 0.3 | 0.1.4+ | 1.99+ (Laravel Rust's own minimum) |
+| 0.4 | 0.2 | 1.99+ (Laravel Rust's own minimum) |
+| 0.3 | 0.1.4+ | 1.99+ |
 | 0.2 | 0.1.4+ | 1.99+ |
 
 This crate follows Laravel Rust's breaking releases, so its version can move independently of `rustblade` after 1.0.

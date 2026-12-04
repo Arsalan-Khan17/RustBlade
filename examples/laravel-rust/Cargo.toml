@@ -9,7 +9,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
-laravel-rust = { version = "0.1.4" }
+laravel-rust = { version = "0.2.0" }
 rustblade-laravel = { path = "../../crates/rustblade-laravel" }
 serde = { workspace = true, features = ["derive"] }
 

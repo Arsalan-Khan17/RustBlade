@@ -4,30 +4,44 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-05
+
+Closing the migration gaps: more of Blade, `route()`, authorization, and migration to compiled templates. On laravel.io's 136 views, the items left for manual work go from 793 (0.3.0) to 597 with `rustblade report`, and 337 with `report --compiled`.
+
+### Changed (breaking)
+
+- **`rustblade-laravel` targets Laravel Rust 0.2** (`laravel-rust = "0.2.0"`). Applications on Laravel Rust 0.1 stay on `rustblade-laravel` 0.3. Laravel Rust 0.2.0's only breaking change, the `migrations!` macro, isn't used by the adapter.
+- **Compiled templates:** `slot` and named slots are `rustblade::compiled::Slot` instead of `Html`, so they can carry slot attributes. `Slot` prints the same and dereferences to `Html` (`slot.is_empty()`, `slot.as_str()`); code that passes a slot to a function taking `Html` needs `slot.html()`.
+- **Template language:** `@component`, `@componentFirst`, `@slot` and their end directives are now directives; before, they were printed as text. The other new directives (`@each`, `@env`, `@production`, `@can`, `@auth`, …) were errors before, and `a ? b : c` was a syntax error.
+
 ### Added
 
-- **`rustblade migrate --compiled` and `rustblade report --compiled` (decision R-9).** Converts Blade views to compiled templates, whose expressions are Rust. Method calls on application data (`$user->fullName()` → `user.full_name()`), arithmetic, concatenation (as `format!`), the ternary operator (as `if … else …`), `@isset` (as `if let Some`) and `@csrf` convert; each translation is parsed as a Rust expression before it's written, and `cargo build` checks the rest. On laravel.io, manual items drop from 793 to 573.
-  - An end-to-end test converts Blade views, renders them with `view!`, and compares the HTML with Laravel 13.45's.
-  - Library: `migrate_with`, `migrate_dir_with`, `report_dir_with` and `Target` in `rustblade-cli`.
-
-- **`route()` (decision R-7).** `Builder::routes(Routes::new().add("articles.show", "/articles/{article:slug}"))` registers Laravel's `route(name, parameters, absolute)` helper; `BladeEngine::routes` does it in the Laravel Rust adapter, with absolute URLs on the request's origin. The URL generation is a port of Laravel's `RouteUrlGenerator`, and 43 cases are checked against Laravel 13.45's output. `rustblade migrate` converts `route()` calls.
-- **The conditional operator in runtime templates (decision R-2):** `a ? b : c` and `a ?: b`, with PHP 8's precedence and associativity; a new `Expr::Conditional`. `rustblade migrate` converts PHP's. The Laravel conformance page for it is byte-identical with Laravel's output.
-- **Custom directives (decision R-6).** `Builder::directive(name, fn)` makes `@name(args)` print what the function returns, as `{{ }}` does, and `Builder::assign_directive(name, variable)` makes `@name(value)` set a variable that the layout and later includes see, the two ways applications use `Blade::directive`. As in Blade, an unregistered `@name` stays text. New in `rustblade-core`: `CustomDirectives`, `CustomKind`, `tokenize_with`, `parse_with` and `Node::Custom`. `rustblade report`/`migrate --directive NAME` keep registered directives and translate their arguments. The Laravel conformance page for them matches Laravel apart from whitespace.
-- **`@each`, `@env`/`@production`, and `@stop`/`@append`/`@overwrite`,** with Laravel's semantics: `@each`'s view sees only `key`, the item and shared data; `@env` uses `Str::is` wildcards on `Builder::environment` (default `APP_ENV`, else `production`; the Laravel Rust adapter uses `app.env`). Laravel conformance pages: `each-env` is byte-identical, `section-ends` equal apart from whitespace. New in `rustblade-core`: `Node::Each`, `Node::SectionClosedBy`, `SectionClose`.
-- **Compiled templates:** `@each`, `@env`/`@production` (`compiled::set_environment`), `@stop`, `@aware`, and slot attributes (named slots are now `compiled::Slot`, which dereferences to `Html`). Each is checked against the runtime engine. `<x-dynamic-component>` stays unsupported, with the reason in `docs/COMPILED.md`.
-- **`route()` for Laravel Rust's handlers:** `RouteHandlers::new().add("articles.show", handlers::articles::show)` and `BladeEngine::route_handlers`: the URL comes from Laravel Rust's route table through `laravel::url::route`. **Compiled templates** take `route(…)` too (`compiled::set_routes`, `RouteHandlers::use_in_compiled_templates`), and `migrate --compiled` converts it.
-- **`@can`, `@cannot`, `@canany`, `@auth`, `@guest`** with their `@else…` forms, answered by a `rustblade::Gate` the application fills before rendering (`RenderRequest::gate`, `rustblade_laravel::share_gate`, `__gate` in `view!`). An unasked question is an error. The `gate` conformance page is byte-identical with Laravel's (`Gate::define` and a signed-in user).
-- **`@component`/`@componentFirst` with `@slot`,** Blade's directive form of components, in both modes, as Laravel's `ManagesComponents`.
-- On laravel.io (its four directives registered), runtime `report` lists 597 manual items and `report --compiled` 337.
-- On laravel.io, runtime `report` now lists 688 items needing manual work (793 at 0.3.0).
-
-### Changed
-
-- **Compiled templates:** `slot` and named slots are `rustblade::compiled::Slot` instead of `Html`, so they can carry slot attributes. `Slot` prints the same, and dereferences to `Html` (`slot.is_empty()`, `slot.as_str()`); code that passes a slot to a function taking `Html` needs `slot.html()`.
+- **`rustblade migrate --compiled` and `report --compiled` (decision R-9).** Converts Blade views to compiled templates, whose expressions are Rust. Method calls on application data (`$user->fullName()` → `user.full_name()`), arithmetic, concatenation (as `format!`), the ternary operator (as `if … else …`), `@isset` (as `if let Some`), `@csrf` and `route()` convert; each translation is parsed as a Rust expression before it's written, and `cargo build` checks the rest. An end-to-end test converts Blade views, renders them with `view!`, and compares the HTML with Laravel 13.45's.
+- **The conditional operator (decision R-2):** `a ? b : c` and `a ?: b` in runtime templates, with PHP 8's precedence and associativity (`Expr::Conditional`). Its Laravel conformance page is byte-identical.
+- **`route()` (decision R-7).**
+  - `Builder::routes(Routes::new().add("articles.show", "/articles/{article:slug}"))`: a port of Laravel's `RouteUrlGenerator`, checked against Laravel 13.45 on 43 cases.
+  - In Laravel Rust, `RouteHandlers::new().add("articles.show", handlers::articles::show)` and `BladeEngine::route_handlers`: the URL comes from Laravel Rust's route table through `laravel::url::route`.
+  - Compiled templates take `route(…)` too (`compiled::set_routes`, `RouteHandlers::use_in_compiled_templates`).
+- **Custom directives (decision R-6).** `Builder::directive(name, fn)` prints a value, and `Builder::assign_directive(name, variable)` sets a variable that the layout and later includes see: the two ways applications use `Blade::directive`. As in Blade, an unregistered `@name` stays text. `rustblade report`/`migrate --directive NAME` keep registered directives.
+- **`@can`, `@cannot`, `@canany`, `@auth`, `@guest`** and their `@else…` forms, answered by a `rustblade::Gate` the application fills before rendering (`RenderRequest::gate`, `rustblade_laravel::share_gate`, `__gate` in `view!`). An unasked question is an error. The `gate` conformance page is byte-identical with Laravel's.
+- **`@each`, `@env`/`@production`, `@stop`/`@append`/`@overwrite`**, with Laravel's semantics (`Builder::environment`; the Laravel Rust adapter uses `app.env`).
+- **`@component`/`@componentFirst` with `@slot`,** Blade's directive form of components, as Laravel's `ManagesComponents`.
+- **Compiled templates** gain `@each`, `@env`/`@production` (`compiled::set_environment`), `@stop`, `@aware`, slot attributes, `route()`, the authorization directives and `@component`, each checked against the runtime engine. `<x-dynamic-component>` stays unsupported, with the reason in `docs/COMPILED.md`.
+- New in `rustblade-core`: `CustomDirectives`, `CustomKind`, `tokenize_with`, `parse_with`, `Node::Custom`, `Node::Each`, `Node::SectionClosedBy`, `SectionClose`, `Node::DirectiveComponent` and `Node::DirectiveSlot` (`Node` and `Expr` are non-exhaustive). In `rustblade-cli`'s library: `migrate_with`, `migrate_dir_with`, `report_dir_with`, `Options` and `Target`.
+- The Laravel conformance suite has 24 pages (17 at 0.3.0).
 
 ### Fixed
 
 - **Compiled templates:** a `@push`, `@prepend` or other code outside the sections of a template that uses `@extends` was dropped. The template now runs in source order before its layout, as in Blade and the runtime engine.
+- **Compiled templates:** include and component data couldn't use a Rust keyword, such as Blade's usual `type`, as a key.
+
+### Security
+
+- `Cargo.lock` updates `time` to 0.3.47 (RUSTSEC-2026-0009) and `ctutils` to 0.4.4 (RUSTSEC-2026-0385), dependencies of actix-web and Laravel Rust. Applications resolve their own versions; update them too.
+
+### Dependencies
+
+- Compatible updates in `Cargo.lock`, including actix-web 4.21.0. Laravel Rust 0.2.0 pulls in `multer` 4.0.0-rc.1, a pre-release, through its own requirement.
 
 ## [0.3.0] - 2026-12-04
 
@@ -179,7 +193,8 @@ Found by running RustBlade on laravel.io's views and comparing the output with L
 
 - The parser's directive dispatch grew in Milestone 5 enough that nesting at the limit overflowed a 1 MiB stack in some builds. It is now a thin dispatcher, measured at 751 KiB (debug) at the limit.
 
-[Unreleased]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.1.0...v0.2.0

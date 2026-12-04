@@ -7,7 +7,7 @@
 
 ```toml
 [dependencies]
-rustblade = "0.3"
+rustblade = "0.4"
 ```
 
 ## Example
@@ -38,18 +38,21 @@ fn main() -> Result<(), rustblade::Error> {
 
 Data comes from anything that implements `serde::Serialize`, or the `context!` macro. Every `{{ }}` is HTML-escaped.
 
+Items marked **(0.4)** are new in 0.4.
+
 ## What templates can do
 
 - **Output:** `{{ }}` escapes, and `{!! !!}` prints only HTML marked trusted in Rust (`Html::trusted`).
 - **Control flow:** `@if`, `@unless`, `@isset`, `@empty` and `@switch`; `@foreach` and `@forelse` with Blade's `loop` variable.
 - **Attributes and data for JavaScript:** `@class`, `@style`, `@checked` and the other boolean attributes; `@json` and `@js`.
-- **Composition:** includes, layouts (`@extends`, `@section`, `@yield`, `@parent`), stacks (`@push`, `@stack`, `@once`) and fragments.
-- **Components:** `<x-alert type="success">`, with `@props`, named slots, attribute bags with Blade's `merge` and `class` rules, `@aware`, and components backed by Rust.
-- **Expressions:** `??`, `?.` and indexing.
+- **Composition:** includes, `@each` **(0.4)**, layouts (`@extends`, `@section`, `@yield`, `@parent`, and `@stop`/`@append`/`@overwrite` **(0.4)**), stacks (`@push`, `@stack`, `@once`) and fragments.
+- **Components:** `<x-alert type="success">`, with `@props`, named slots, attribute bags with Blade's `merge` and `class` rules, `@aware`, and components backed by Rust; `@component`/`@slot` **(0.4)**.
+- **Application** **(0.4)**: `route()` for named routes (`Builder::routes`), `@env`/`@production`, `@can`/`@cannot`/`@canany` and `@auth`/`@guest` answered by a `Gate` your code fills in, and your own directives (`Builder::directive`, `Builder::assign_directive`).
+- **Expressions:** `??`, `?.`, indexing, and `a ? b : c` **(0.4)**.
   - **Rust's std methods** on values: `trim()`, `len()`, `contains(..)`, `round()`, `join(..)` and more.
   - **`format(..)`**, which is Rust's `format!`.
 
-There is no arithmetic, no method calls on your own types, and no `@php`: compute in Rust and pass the result in.
+Runtime templates have no arithmetic, no method calls on your own types, and no `@php`: compute in Rust and pass the result in, or use compiled templates (below).
 
 ## Your own functions and components
 
@@ -104,7 +107,7 @@ fn main() -> Result<(), rustblade::Error> {
 Blade allows any PHP in `{{ }}` because PHP runs the compiled template. With the `derive` feature, RustBlade does the same at build time: `view!` turns a template into Rust code, so `{{ }}` takes **any Rust expression**, including your own types' methods, and the compiler checks it. Variables are passed like Blade's `view('…', compact(…))`, with their types inferred:
 
 ```toml
-rustblade = { version = "0.3", features = ["derive"] }
+rustblade = { version = "0.4", features = ["derive"] }
 ```
 
 ```rust
@@ -129,7 +132,7 @@ fn main() {
 }
 ```
 
-Compiled templates support layouts, includes, components, stacks, `@switch` (with Rust patterns) and fragments. Equivalence tests show they render the same HTML as runtime templates. Two things differ: a template change needs a rebuild, and `{!! !!}` only compiles for `Html`. See [COMPILED.md](https://github.com/Arsalan-Khan17/RustBlade/blob/main/docs/COMPILED.md).
+Compiled templates support layouts, includes, components, stacks, `@switch` (with Rust patterns) and fragments; and **(0.4)** `@each`, `@env`, `@aware`, slot attributes, `route()`, `@can`/`@auth` and `@component`. Equivalence tests show they render the same HTML as runtime templates. Two things differ: a template change needs a rebuild, and `{!! !!}` only compiles for `Html`. See [COMPILED.md](https://github.com/Arsalan-Khan17/RustBlade/blob/main/docs/COMPILED.md).
 
 ## Frameworks and tools
 

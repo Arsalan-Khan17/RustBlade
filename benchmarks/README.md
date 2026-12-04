@@ -1,6 +1,6 @@
 # Benchmarks
 
-Criterion benchmarks comparing RustBlade with MiniJinja 2.24.0 (the version Laravel Rust 0.1.4 uses) and rustlavel-view 0.9.1, on the same pages.
+Criterion benchmarks comparing RustBlade with MiniJinja 2.24.0 (the version Laravel Rust 0.1.4 and 0.2.0 use) and rustlavel-view 0.9.1, on the same pages.
 
 ## What is measured
 

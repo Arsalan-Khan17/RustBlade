@@ -1,3 +1,33 @@
+# RustBlade 0.4.0 — release notes
+
+**Released 2026-12-05.** Still 0.x: the API may change before 1.0 (`docs/ROADMAP.md`).
+
+```toml
+rustblade = "0.4"
+```
+
+## What's new
+
+0.4 closes the gaps found when migrating real Laravel views. On laravel.io's 136 views, the items left for manual work go from 793 to 597 with `rustblade report`, and to 337 with `rustblade report --compiled`.
+
+- **Migration to compiled templates:** `rustblade migrate --compiled` writes templates for `view!`, where method calls on your models, arithmetic, concatenation and the ternary operator are Rust, checked by `cargo build`.
+- **`route()`:** Laravel's URLs for named routes. In Laravel Rust, map Blade's names to your handlers (`RouteHandlers`), so the URL comes from Laravel Rust's own routes.
+- **`@can`, `@auth` and friends:** answered by a `Gate` your handler fills by running its (async, typed) policies before rendering.
+- **More of Blade:** `a ? b : c`, custom directives (`Blade::directive`'s two uses: print, or set a variable), `@each`, `@env`/`@production`, `@stop`/`@append`/`@overwrite`, and `@component`/`@slot`.
+- **Compiled templates** also gain `@aware`, slot attributes and all of the above that compiles.
+
+Every new construct is checked against Laravel 13.45 (the conformance suite has 24 pages) and, where both modes have it, compiled against runtime.
+
+## Upgrading from 0.3
+
+1. Change `rustblade = "0.3"` to `"0.4"` (and the adapter crates likewise).
+2. **Laravel Rust:** `rustblade-laravel` 0.4 needs `laravel-rust` 0.2. Laravel Rust's upgrade guide has one breaking change, the `migrations!` macro.
+3. **Compiled templates:** slots are `rustblade::compiled::Slot` now. Printing them is unchanged; where Rust code needs the `Html`, call `slot.html()`.
+4. **Template text:** `@component(`, `@componentFirst(` and `@slot(` are directives now. If a template printed them as text, escape them as `@@component`.
+5. **Dependencies:** `time` 0.3.45 and `ctutils` 0.4.2 have security advisories (RUSTSEC-2026-0009, RUSTSEC-2026-0385); `cargo update -p time -p ctutils` in your application.
+
+---
+
 # RustBlade 0.3.0 — release notes
 
 **Released 2026-12-04.** Still 0.x: the API may change before 1.0 (`docs/ROADMAP.md`). Nothing from 0.2 changes or breaks; everything new is opt-in.
