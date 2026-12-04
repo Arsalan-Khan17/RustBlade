@@ -319,6 +319,21 @@ impl RenderRequest {
         self
     }
 
+    /// The answers of the application's authorization, for `@can`, `@cannot`, `@canany`,
+    /// `@auth` and `@guest` in this render and its components. See [`Gate`].
+    ///
+    /// [`Gate`]: crate::Gate
+    ///
+    /// # Panics
+    ///
+    /// Panics if a model in the gate can't be serialized.
+    #[must_use]
+    pub fn gate(mut self, gate: &crate::Gate) -> Self {
+        let value = crate::to_value(gate).expect("a gate serializes");
+        self.shared.insert(crate::gate::GATE_VARIABLE, value);
+        self
+    }
+
     /// Escaping for this render, such as [`Escape::None`] for a plain-text email.
     #[must_use]
     pub const fn escape(mut self, escape: Escape) -> Self {

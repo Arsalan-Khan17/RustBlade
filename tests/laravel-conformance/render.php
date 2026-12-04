@@ -8,6 +8,12 @@ $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 app('view')->addLocation($views);
 // `@env` and `@production` test this; the RustBlade runner uses the same environment.
 $app['env'] = 'staging';
+// `@can`/`@auth` (0.4): a signed-in user and three abilities. The RustBlade side gets the
+// same answers in the case's data, as a `rustblade::Gate` (`__gate`).
+Illuminate\Support\Facades\Auth::setUser(new Illuminate\Auth\GenericUser(['id' => 7]));
+Illuminate\Support\Facades\Gate::define('update', fn ($user, $post) => $post->author_id === $user->id);
+Illuminate\Support\Facades\Gate::define('delete', fn ($user, $post) => false);
+Illuminate\Support\Facades\Gate::define('publish', fn ($user) => true);
 // Custom directives (decision R-6), as applications register them; the RustBlade runner
 // registers the same two.
 Illuminate\Support\Facades\Blade::directive('title', fn ($expression) => "<?php \$title = $expression ?>");

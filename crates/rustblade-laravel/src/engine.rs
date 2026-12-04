@@ -32,6 +32,7 @@ struct Prepared {
 pub struct BladeEngine {
     configure: Option<Configure>,
     routes: Option<Arc<Routes>>,
+    handlers: Option<crate::RouteHandlers>,
     prepared: RwLock<Vec<Prepared>>,
 }
 
@@ -42,6 +43,7 @@ impl BladeEngine {
         Self {
             configure: None,
             routes: None,
+            handlers: None,
             prepared: RwLock::default(),
         }
     }
@@ -91,6 +93,17 @@ impl BladeEngine {
         self
     }
 
+    /// Laravel's `route()` for Laravel Rust's routes: Blade route names mapped to handlers, so
+    /// URLs come from Laravel Rust's route table (decision R-7). See [`RouteHandlers`]. Names
+    /// that aren't handlers fall back to [`routes`](Self::routes).
+    ///
+    /// [`RouteHandlers`]: crate::RouteHandlers
+    #[must_use]
+    pub fn route_handlers(mut self, handlers: crate::RouteHandlers) -> Self {
+        self.handlers = Some(handlers);
+        self
+    }
+
     fn engine_for(&self, template: &Template<'_>) -> Arc<RustBlade> {
         let finder = template.finder();
         let extension = template.extension();
@@ -117,11 +130,11 @@ impl BladeEngine {
         if let Some(configure) = &self.configure {
             builder = configure(builder);
         }
-        if let Some(routes) = &self.routes {
-            let routes = Arc::clone(routes);
-            builder = builder.helper("route", move |args: &[Value]| {
-                routes.call(&laravel::url::to("/"), args)
-            });
+        if self.routes.is_some() || self.handlers.is_some() {
+            builder = builder.helper(
+                "route",
+                crate::routes::helper(self.handlers.clone(), self.routes.clone()),
+            );
         }
         let mut builder = builder.loader(FinderLoader {
             finder: Arc::downgrade(finder),

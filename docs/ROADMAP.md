@@ -89,11 +89,13 @@ The goal is to cut the "manual work" count on real views. The baseline is larave
   - `@lang`/`@choice`/`__()`: **not built.** Checked: Laravel Rust 0.1.4 has no localisation (no translator, no locale API) to connect to, which was this item's condition.
   - `@stop`/`@append`/`@overwrite`: **done, unreleased.** laravel.io doesn't use them, but they are Blade, so they follow Laravel's `ManagesLayouts`; conformance page `section-ends`. Compiled templates take `@stop` only.
 - **Compiled-mode gaps:** `@aware` and slot attributes **done, unreleased**, each checked against the runtime engine, and the runtime against Laravel (page `aware-slots`). Dynamic components **rejected with a reason**: a compiled component is type-checked at build time, so it must be known then (`docs/COMPILED.md`).
-- **`@auth`/`@can`:** kept out of the template language. Checked: Laravel Rust's authorization is typed Rust (policies as functions on concrete types), with no template-level `can()`, even for its own MiniJinja views.
+- **`@auth`/`@can`:** the owner chose (2026-12-05) to support them. Laravel Rust's policies are typed and asynchronous, so templates don't call them: the application asks before rendering and passes a `Gate`; **done, unreleased**, both modes; the `gate` conformance page is byte-identical with Laravel.
+- **`@component`/`@slot`** (52 uses on laravel.io; added by the owner's choice, 2026-12-05): **done, unreleased**, both modes.
+- **`route()` and Laravel Rust's handlers** (the owner asked to follow Laravel Rust's routing): Blade names map to handlers, so URLs come from Laravel Rust's route table; and compiled templates take `route()`. **Done, unreleased.**
 
 **Acceptance:**
 - each new construct has conformance cases against Laravel, and an equivalence test in compiled mode: **met** for `@each`, `@env`, section endings, `@aware`, slot attributes and the conditional operator; `route()` is checked against Laravel on 43 cases; custom directives and `route()` are runtime-only, so they have no compiled equivalence test.
-- `rustblade report` on laravel.io (the same pinned commit) shows **fewer than 500** manual items, a target down from 793: **not met.** Runtime `report` lists 692 (with its four custom directives registered), `report --compiled` 569. What remains is mostly method calls on models in runtime templates (D-6), `route()` in compiled templates (154), class components (111), `@can` (66) and `@component` directives (52).
+- `rustblade report` on laravel.io (the same pinned commit) shows **fewer than 500** manual items, a target down from 793: **met with `--compiled` (337); not met by runtime `report` (597).** Runtime templates don't call methods on application data (D-6), and that's most of what remains there; with `--compiled`, the largest group left is class components (111).
 - the owner's projects convert with no TODO other than class components and method calls on data, or with none at all under `--compiled`: **not checked** in this step; the projects aren't in this environment.
 
 ### 0.5: performance (M–L)

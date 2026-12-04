@@ -3,6 +3,7 @@ pub struct rustblade_laravel::BladeEngine
 impl rustblade_laravel::BladeEngine
 pub fn rustblade_laravel::BladeEngine::configure(self, impl core::ops::function::Fn(rustblade::engine::Builder) -> rustblade::engine::Builder + core::marker::Send + core::marker::Sync + 'static) -> Self
 pub fn rustblade_laravel::BladeEngine::new() -> Self
+pub fn rustblade_laravel::BladeEngine::route_handlers(self, rustblade_laravel::RouteHandlers) -> Self
 pub fn rustblade_laravel::BladeEngine::routes(self, rustblade::routes::Routes) -> Self
 impl core::default::Default for rustblade_laravel::BladeEngine
 pub fn rustblade_laravel::BladeEngine::default() -> Self
@@ -10,7 +11,16 @@ impl core::fmt::Debug for rustblade_laravel::BladeEngine
 pub fn rustblade_laravel::BladeEngine::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl laravel::view::engine::Engine for rustblade_laravel::BladeEngine
 pub fn rustblade_laravel::BladeEngine::render(&self, &laravel::view::engine::Template<'_>) -> laravel::error::Result<laravel::http::html::Html>
+pub struct rustblade_laravel::RouteHandlers
+impl rustblade_laravel::RouteHandlers
+pub fn rustblade_laravel::RouteHandlers::add<H, T>(self, impl core::convert::Into<alloc::string::String>, H) -> Self where H: laravel::routing::handler::RouteHandler<T> + core::marker::Copy + core::marker::Send + core::marker::Sync + 'static, T: 'static
+pub fn rustblade_laravel::RouteHandlers::has(&self, &str) -> bool
+pub fn rustblade_laravel::RouteHandlers::new() -> Self
+pub fn rustblade_laravel::RouteHandlers::use_in_compiled_templates(self, core::option::Option<rustblade::routes::Routes>)
+impl core::fmt::Debug for rustblade_laravel::RouteHandlers
+pub fn rustblade_laravel::RouteHandlers::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct rustblade_laravel::RustBladeServiceProvider
 impl laravel::foundation::provider::ServiceProvider for rustblade_laravel::RustBladeServiceProvider
 pub fn rustblade_laravel::RustBladeServiceProvider::register(&self, &mut laravel::container::registrar::Registrar)
 pub fn rustblade_laravel::from_json(&serde_json::value::Value) -> rustblade_core::value::Value
+pub fn rustblade_laravel::share_gate(&rustblade::gate::Gate)

@@ -252,7 +252,7 @@ struct Renderer<'a> {
     template: Arc<Compiled>,
     scopes: Scopes,
     /// The named slots of the components whose content is rendering, innermost last.
-    slot_collectors: Vec<Vec<(String, Slot)>>,
+    slot_collectors: Vec<Vec<(String, Value)>>,
     /// The attributes passed to the components that have started, nearest last, for `@aware`.
     ancestors: Vec<Arc<Map>>,
     /// The component whose view is rendering, if any.
@@ -704,7 +704,7 @@ impl Renderer<'_> {
                 flow?;
                 let slot = Slot::new(Html::trusted(text_of(&pieces).trim()), attributes);
                 match self.slot_collectors.last_mut() {
-                    Some(slots) => slots.push((name.clone(), slot)),
+                    Some(slots) => slots.push((name.clone(), Value::Slot(Arc::new(slot)))),
                     None => unreachable!("the parser only allows slots inside components"),
                 }
             }
@@ -781,6 +781,53 @@ impl Renderer<'_> {
                 name, args, span, ..
             } => self.custom_directive(name, args, *span)?,
             Node::Each { args, span } => self.each(args, *span)?,
+            Node::DirectiveComponent {
+                first,
+                args,
+                body,
+                span,
+            } => self.directive_component(*first, args, body, *span)?,
+            Node::DirectiveSlot { args, body, .. } => {
+                let name = self.string(&args[0], "a slot name")?;
+                let value = match body {
+                    // `@slot('name', value)`: the value itself, as Laravel stores it.
+                    None => self.eval(&args[1])?,
+                    Some(body) => {
+                        let mut attributes = AttributeBag::new();
+                        if let Some(expr) = args.get(2) {
+                            match self.eval(expr)? {
+                                Value::Map(map) => {
+                                    for (key, value) in map.iter() {
+                                        attributes.insert(key.to_string(), value.clone());
+                                    }
+                                }
+                                Value::Null => {}
+                                other => {
+                                    return Err(self.error(
+                                        format!(
+                                            "a slot's attributes must be a map, but `{expr}` is {}",
+                                            article(other.type_name())
+                                        ),
+                                        expr.span(),
+                                    ));
+                                }
+                            }
+                        }
+                        self.out.begin();
+                        let flow = self.nodes(body);
+                        let pieces = self.out.end();
+                        flow?;
+                        Value::Slot(Arc::new(Slot::new(
+                            Html::trusted(text_of(&pieces).trim()),
+                            attributes,
+                        )))
+                    }
+                };
+                match self.slot_collectors.last_mut() {
+                    Some(slots) => slots.push((name, value)),
+                    None => unreachable!("the parser only allows `@slot` inside `@component`"),
+                }
+            }
             Node::SectionClosedBy {
                 name, body, close, ..
             } => {
@@ -1171,7 +1218,7 @@ impl Renderer<'_> {
         data.insert(Arc::from("attributes"), Value::Attributes(Arc::new(bag)));
         data.insert(Arc::from("slot"), Value::Slot(Arc::new(default)));
         for (slot_name, slot) in named {
-            data.insert(Arc::from(slot_name.as_str()), Value::Slot(Arc::new(slot)));
+            data.insert(Arc::from(slot_name.as_str()), slot);
         }
 
         // Render the view in an isolated scope: it sees its own data and shared data only.
@@ -1450,6 +1497,81 @@ impl Renderer<'_> {
         self.isolated(template, Map::new(), span)
     }
 
+    /// `@component(view, data?) … @endcomponent`, as Laravel's `startComponent` and
+    /// `renderComponent`: the content renders first, in the caller's scope; the view then
+    /// renders in a scope of its own with the data, `slot` and the named slots.
+    fn directive_component(
+        &mut self,
+        first: bool,
+        args: &[Expr],
+        body: &[Node],
+        span: Span,
+    ) -> Result<(), Error> {
+        let template = if first {
+            let Value::List(items) = self.eval(&args[0])? else {
+                return Err(self.error(
+                    "`@componentFirst` expects a list of view names",
+                    args[0].span(),
+                ));
+            };
+            let mut found = None;
+            for item in items.iter() {
+                let Value::Str(name) = item else {
+                    return Err(self.error(
+                        "`@componentFirst` expects a list of view names",
+                        args[0].span(),
+                    ));
+                };
+                let view = ViewName::parse(name).map_err(|error| {
+                    self.error(error.to_string(), args[0].span())
+                        .with_kind(ErrorKind::InvalidName)
+                })?;
+                match self.load(&view, span) {
+                    Ok(template) => {
+                        found = Some(template);
+                        break;
+                    }
+                    Err(error) if error.kind() == ErrorKind::NotFound => {}
+                    Err(error) => return Err(error),
+                }
+            }
+            found.ok_or_else(|| {
+                self.error("none of `@componentFirst`'s views exist", span)
+                    .with_kind(ErrorKind::NotFound)
+            })?
+        } else {
+            let view = self.view_name(&args[0])?;
+            self.load(&view, span)?
+        };
+        let mut data = match args.get(1) {
+            None => Map::new(),
+            Some(expr) => match self.eval(expr)? {
+                Value::Map(map) => (*map).clone(),
+                other => {
+                    return Err(self.error(
+                        format!(
+                            "a component's data must be a map like `{{ type: 'error' }}`, but `{expr}` is {}",
+                            article(other.type_name())
+                        ),
+                        expr.span(),
+                    ));
+                }
+            },
+        };
+        self.slot_collectors.push(Vec::new());
+        self.out.begin();
+        let flow = self.nodes(body);
+        let pieces = self.out.end();
+        let named = self.slot_collectors.pop().unwrap_or_default();
+        flow?;
+        let default = Slot::new(Html::trusted(text_of(&pieces).trim()), AttributeBag::new());
+        data.insert(Arc::from("slot"), Value::Slot(Arc::new(default)));
+        for (name, value) in named {
+            data.insert(Arc::from(name.as_str()), value);
+        }
+        self.isolated(template, data, span)
+    }
+
     /// Renders `template` in a scope of its own: `data` and shared data only, as Laravel's
     /// `view()->make($view, $data)` does.
     fn isolated(&mut self, template: Arc<Compiled>, data: Map, span: Span) -> Result<(), Error> {
@@ -1466,7 +1588,7 @@ impl Renderer<'_> {
         self.loops = outer_loops;
         self.component = outer_component;
         self.scopes = outer_scopes;
-        result.map_err(|error| error.with_note(format!("rendered by `@each` at {caller}")))
+        result.map_err(|error| error.with_note(format!("rendered from {caller}")))
     }
 
     /// A directive the application registered (decision R-6).

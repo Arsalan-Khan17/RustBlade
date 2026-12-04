@@ -342,6 +342,8 @@ Errors name the template, line and column, and the full path that failed, e.g. `
 - **Whitespace:** an included view's output is inserted as is, including its final line break (as in Blade).
 - The view name may be any string expression; it is resolved through the same finder rules as top-level views (§10).
 
+**`@component('view', data?) … @endcomponent`** and **`@componentFirst([views], data?) … @endComponentFirst`** (0.4), with **`@slot('name') … @endslot`**, `@slot('name', value)` and `@slot('name', null, { attributes })`: Blade's directive form of components, as Laravel's `ManagesComponents`. `view` is a view name (not under `components/`); it renders in a scope of its own with the data, `slot` (the trimmed content) and the named slots, which override data of the same name. A block slot is a slot with `attributes`; an inline slot is the value itself.
+
 ### 5.7 Layouts (M3)
 
 Child:
@@ -434,11 +436,16 @@ The directives call helpers by name. `rustblade-laravel` registers the helpers f
 | `asset(path)` | the path's URL | `laravel::url::to`: Laravel Rust serves `public/` at the root and has no `ASSET_URL`, so this is Laravel's `asset()` without `ASSET_URL` |
 | `config(key, default?)` | `app.name`, `app.url`, `app.env` (string) or `app.debug` (bool); for any other key, the default, or an error without one | `Template::config()`. Only these keys: the configuration also holds secrets such as `APP_KEY` |
 
-**`route(name, parameters = [], absolute = true)` [R-7]** (0.4): Laravel's URL for a named route. Laravel Rust names routes by their handlers (`posts::show`) and keeps that lookup internal, so the names Blade views use are registered with the engine: `Builder::routes(Routes::new().add("articles.show", "/articles/{article:slug}"))`, or `BladeEngine::routes(..)` in the Laravel Rust adapter, where absolute URLs start with the request's scheme and host.
+**`route(name, parameters = [], absolute = true)` [R-7]** (0.4): Laravel's URL for a named route.
+- **In Laravel Rust,** routes are named by their handlers, so Blade's names map to handlers: `BladeEngine::route_handlers(RouteHandlers::new().add("articles.show", handlers::articles::show))`. The URL is Laravel Rust's (`laravel::url::route`), from its own route table, on the request's scheme and host; Laravel Rust encodes a space in the query string as `+`.
+- **Elsewhere,** the names are registered with their URIs: `Builder::routes(Routes::new().add("articles.show", "/articles/{article:slug}"))`, with the rules below.
+- **Compiled templates** take `route(…)` with one to three arguments; parameters are written as Laravel Rust takes them: one value, a tuple `(a, b)`, or `[("tag", tag)]`; a model through `rustblade::compiled::model(&post)`. Routes come from `rustblade::compiled::set_routes(..)` or `RouteHandlers::use_in_compiled_templates`. A missing route fails the render (`compiled::last_error` has the message).
 - The URL generation is a port of Laravel 13.45's `RouteUrlGenerator`: `{name}`, `{name?}` and `{name:field}` placeholders, named parameters, positional parameters filling the remaining placeholders, the query string for the rest (`http_build_query`, RFC 3986), the same encoding, relative URLs with `absolute = false`, and Laravel's error messages (`Route [x] not defined.`, `Missing required parameter for …`).
 - Parameters: a list is positional, a map is named (PHP's array), and a scalar is one positional parameter (`Arr::wrap`). A map *inside* the parameters is a model: its `id` fills the placeholder, or the field `{name:field}` names. A model passed directly goes in a list, `route('articles.show', [article])`, which is what `rustblade migrate` writes for `route('…', $model)`.
 - Not supported: domain routes, `URL::defaults`, route keys other than `id` (except through `{name:field}`), signed URLs.
 - `crates/rustblade/tests/routes.rs` checks 43 cases against Laravel's output.
+
+**`@can`, `@cannot`, `@canany`, `@auth`, `@guest`** (0.4), with `@elsecan`, `@elsecannot`, `@elsecanany`, `@elseauth`, `@elseguest`, `@else` and `@elseif`: Blade's authorization directives, answered by a `Gate` that the application fills in Rust before rendering (`RenderRequest::gate`, `rustblade_laravel::share_gate`, or `__gate` for `view!`). Laravel asks its gate while rendering; Rust policies are typed and, in Laravel Rust, asynchronous, so the application asks first. A question the gate wasn't asked (ability and arguments, arguments matched by value), or a missing gate, is a render error. Arguments are wrapped as Laravel's `Arr::wrap` does. The `gate` conformance page is byte-identical with Laravel's.
 
 **Not available in the adapter:**
 
@@ -467,7 +474,7 @@ Laravel applications register directives with `Blade::directive`, whose callback
 
 ### 5.11 Not supported (by design)
 
-`@php`/`@endphp` and `<?php` are parse errors with a migration hint. Also unsupported: `@inject`, `@use`, `@for`, `@while`, `@auth`/`@can` (use registered helpers with `@if`), and `@lang`/`@choice` (future, through a registered translator). The full list is in COMPATIBILITY.md.
+`@php`/`@endphp` and `<?php` are parse errors with a migration hint. Also unsupported: `@inject`, `@use`, `@for`, `@while`, and `@lang`/`@choice` (Laravel Rust has no localisation to connect them to). The full list is in COMPATIBILITY.md.
 
 ---
 

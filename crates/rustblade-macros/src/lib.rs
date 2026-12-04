@@ -10,7 +10,9 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use proc_macro::TokenStream;
-use proc_macro2::{Group, Ident, Literal, Spacing, TokenStream as TokenStream2, TokenTree};
+use proc_macro2::{
+    Delimiter, Group, Ident, Literal, Spacing, TokenStream as TokenStream2, TokenTree,
+};
 use quote::{format_ident, quote};
 use rustblade_core::diagnostics::{Span, locate};
 use rustblade_core::lexer::{Token, TokenKind, tokenize};
@@ -283,6 +285,8 @@ enum Test {
     Isset(String),
     /// `@env(patterns…)` and `@production`: the arguments, as written.
     Env(String),
+    /// `@can`, `@cannot`, `@canany`, `@auth`, `@guest` (the kind) and the arguments.
+    Gate(&'static str, String),
 }
 
 #[derive(Clone)]
@@ -325,6 +329,17 @@ struct Slot {
     body: Vec<Node>,
     /// The `<x-slot>` tag's attributes other than its name: the slot's `attributes`.
     attrs: Vec<TagAttr>,
+}
+
+/// `@slot('name') … @endslot`, `@slot('name', None, attributes)` with a body, or
+/// `@slot('name', value)`.
+#[derive(Clone)]
+struct DirectiveSlot {
+    name: String,
+    value: Option<String>,
+    attributes: Option<String>,
+    body: Vec<Node>,
+    at: Loc,
 }
 
 #[derive(Clone)]
@@ -410,6 +425,17 @@ enum Node {
         body: Vec<Node>,
     },
     Props(Vec<(String, Option<String>)>, Loc),
+    /// `@component('view', { data }) … @endcomponent` (or `@componentFirst`), with its
+    /// `@slot`s taken out of the content.
+    DirectiveComponent {
+        view: String,
+        data: String,
+        slots: Vec<DirectiveSlot>,
+        body: Vec<Node>,
+        at: Loc,
+    },
+    /// `@slot(…)`, while parsing: moved into its `@component`.
+    DirectiveSlot(DirectiveSlot),
     /// `@aware(['name' => default])`, at the top of a component.
     Aware(Vec<(String, Option<String>)>, Loc),
     /// `@each('view', data, 'item', 'empty')`.
@@ -452,6 +478,19 @@ const ENDINGS: &[&str] = &[
     "overwrite",
     "endenv",
     "endproduction",
+    "endcomponent",
+    "endComponentFirst",
+    "endslot",
+    "elsecan",
+    "elsecannot",
+    "elsecanany",
+    "elseauth",
+    "elseguest",
+    "endcan",
+    "endcannot",
+    "endcanany",
+    "endauth",
+    "endguest",
     "endswitch",
     "case",
     "default",
@@ -509,6 +548,15 @@ impl Expander {
     }
 
     /// Reads the view `partials.member` (`partials/member.blade.rs`) under the root.
+    /// Whether the view `name` exists, for `@componentFirst`.
+    fn view_exists(&self, name: &str) -> bool {
+        Self::valid_name(name)
+            && self
+                .root
+                .join(format!("{}.blade.rs", name.replace('.', "/")))
+                .is_file()
+    }
+
     fn load_view(&mut self, name: &str, at: Option<Loc>) -> Result<usize, String> {
         let fail = |this: &Self, message: &str| match at {
             Some(at) => this.error(at, message),
@@ -877,16 +925,34 @@ impl Parser<'_> {
     fn directive(&mut self, name: &str, token: Token) -> Result<Node, String> {
         let at = self.loc(token.span);
         Ok(match name {
-            "if" | "unless" | "isset" | "env" | "production" => {
+            "if" | "unless" | "isset" | "env" | "production" | "can" | "cannot" | "canany"
+            | "auth" | "guest" => {
                 let end = match name {
                     "if" => "endif",
                     "unless" => "endunless",
                     "env" => "endenv",
                     "production" => "endproduction",
+                    "can" => "endcan",
+                    "cannot" => "endcannot",
+                    "canany" => "endcanany",
+                    "auth" => "endauth",
+                    "guest" => "endguest",
                     _ => "endisset",
                 };
+                let gate_kind: Option<&'static str> = match name {
+                    "can" => Some("can"),
+                    "cannot" => Some("cannot"),
+                    "canany" => Some("canany"),
+                    "auth" => Some("auth"),
+                    "guest" => Some("guest"),
+                    _ => None,
+                };
+                // Blade's `@elsecan`, `@elseauth` …: an `@elseif` with the same kind of test.
+                let alternative = gate_kind.map(|kind| format!("else{kind}"));
                 let cond = if name == "production" {
                     "\"production\"".to_owned()
+                } else if matches!(name, "auth" | "guest") {
+                    self.args(&token).unwrap_or_default()
                 } else {
                     self.need_args(&token, name)?
                 };
@@ -894,17 +960,23 @@ impl Parser<'_> {
                     "if" => Test::If(cond),
                     "unless" => Test::Unless(cond),
                     "env" | "production" => Test::Env(cond),
+                    _ if gate_kind.is_some() => Test::Gate(gate_kind.expect("checked"), cond),
                     _ => Test::Isset(cond),
                 };
                 let mut test_at = at;
                 let mut branches = Vec::new();
                 let mut otherwise = None;
                 loop {
-                    let ends: &[&str] = if matches!(name, "if" | "env" | "production") {
-                        &["elseif", "else", end]
-                    } else {
-                        &["else", end]
-                    };
+                    let mut ends: Vec<&str> =
+                        if matches!(name, "if" | "env" | "production") || gate_kind.is_some() {
+                            vec!["elseif", "else", end]
+                        } else {
+                            vec!["else", end]
+                        };
+                    if let Some(alternative) = &alternative {
+                        ends.insert(1, alternative);
+                    }
+                    let ends = ends.as_slice();
                     let (body, (found, found_token)) = self.until(&token, name, ends)?;
                     branches.push(Branch {
                         test,
@@ -914,6 +986,11 @@ impl Parser<'_> {
                     match found.as_str() {
                         "elseif" => {
                             test = Test::If(self.need_args(&found_token, "elseif")?);
+                            test_at = self.loc(found_token.span);
+                        }
+                        other if alternative.as_deref() == Some(other) => {
+                            let kind = gate_kind.expect("an alternative is a gate's");
+                            test = Test::Gate(kind, self.args(&found_token).unwrap_or_default());
                             test_at = self.loc(found_token.span);
                         }
                         "else" => {
@@ -1144,6 +1221,105 @@ impl Parser<'_> {
                     name: fragment,
                     body: self.until(&token, name, &["endfragment"])?.0,
                 }
+            }
+            "component" | "componentFirst" => {
+                let args = self.need_args(&token, name)?;
+                let parts: Vec<String> = split_top_level(&args)
+                    .into_iter()
+                    .map(|part| part.trim().to_owned())
+                    .collect();
+                let invalid = || {
+                    self.error_at(
+                        token.span,
+                        &format!("`@{name}` expects a view name in quotes (a list of them for `@componentFirst`) and, optionally, data as `{{ name: value }}`"),
+                    )
+                };
+                let names: Vec<String> = if name == "componentFirst" {
+                    let list = parts.first().ok_or_else(invalid)?;
+                    let inner = list
+                        .strip_prefix('[')
+                        .and_then(|l| l.strip_suffix(']'))
+                        .ok_or_else(invalid)?;
+                    split_top_level(inner)
+                        .iter()
+                        .filter(|n| !n.trim().is_empty())
+                        .map(|n| {
+                            view_name_arg(n.trim())
+                                .filter(|(_, rest)| rest.is_empty())
+                                .map(|(n, _)| n)
+                                .ok_or_else(invalid)
+                        })
+                        .collect::<Result<_, _>>()?
+                } else {
+                    let (view, rest) =
+                        view_name_arg(parts.first().ok_or_else(invalid)?).ok_or_else(invalid)?;
+                    if !rest.is_empty() {
+                        return Err(invalid());
+                    }
+                    vec![view]
+                };
+                if parts.len() > 2 {
+                    return Err(invalid());
+                }
+                // `@componentFirst`: the first view that exists, chosen at build time.
+                let view = names
+                    .iter()
+                    .find(|n| self.expander.view_exists(n))
+                    .cloned()
+                    .ok_or_else(|| {
+                        self.error_at(
+                            token.span,
+                            &format!("none of `@{name}`'s views exist: {}", names.join(", ")),
+                        )
+                    })?;
+                let end = if name == "componentFirst" {
+                    "endComponentFirst"
+                } else {
+                    "endcomponent"
+                };
+                let (content, _) = self.until(&token, name, &[end])?;
+                let mut slots = Vec::new();
+                let mut body = Vec::new();
+                for node in content {
+                    match node {
+                        Node::DirectiveSlot(slot) => slots.push(slot),
+                        other => body.push(other),
+                    }
+                }
+                Node::DirectiveComponent {
+                    view,
+                    data: parts.get(1).cloned().unwrap_or_default(),
+                    slots,
+                    body,
+                    at,
+                }
+            }
+            "slot" => {
+                let args = self.need_args(&token, name)?;
+                let parts: Vec<String> = split_top_level(&args)
+                    .into_iter()
+                    .map(|part| part.trim().to_owned())
+                    .collect();
+                let (slot_name, _) = view_name_arg(parts.first().map_or("", String::as_str))
+                    .filter(|(_, rest)| rest.is_empty())
+                    .ok_or_else(|| {
+                        self.error_at(token.span, "`@slot` expects a slot name in quotes")
+                    })?;
+                // As Laravel's `slot()`: two arguments, or a value other than `None`, set the
+                // slot to that value; otherwise the slot is the content up to `@endslot`.
+                let inline = parts.len() == 2 || (parts.len() == 3 && parts[1] != "None");
+                let (value, body) = if inline {
+                    (Some(parts[1].clone()), Vec::new())
+                } else {
+                    (None, self.until(&token, name, &["endslot"])?.0)
+                };
+                Node::DirectiveSlot(DirectiveSlot {
+                    name: slot_name,
+                    value,
+                    attributes: if inline { None } else { parts.get(2).cloned() },
+                    body,
+                    at,
+                })
             }
             "each" => {
                 let args = self.need_args(&token, name)?;
@@ -1631,7 +1807,14 @@ impl Generator {
                         && !before_path
                         && !before_colon
                         && !is_punct(next, '!');
-                    if name == "loop" && is_punct(next, '.') && !after_dot {
+                    if name == "route"
+                        && a_name
+                        && !self.is_local(&name)
+                        && matches!(next, Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Parenthesis)
+                    {
+                        // Blade's `route(…)` helper (decision R-7).
+                        out.extend(quote! { ::rustblade::__route! });
+                    } else if name == "loop" && is_punct(next, '.') && !after_dot {
                         if self.loops.is_empty() {
                             return Err("`loop` is only defined inside `@foreach`".to_owned());
                         }
@@ -1649,6 +1832,10 @@ impl Generator {
                         return Err(if self.isolation == "each" {
                             format!(
                                 "a view rendered by `@each` can't see the caller's variable `{name}`: as in Blade, it sees only `key` and the item"
+                            )
+                        } else if self.isolation == "directive component" {
+                            format!(
+                                "a view rendered by `@component` can't see the caller's variable `{name}`: as in Blade, pass it in the component's data"
                             )
                         } else {
                             format!(
@@ -1783,6 +1970,23 @@ impl Generator {
                                 BTreeSet::new(),
                             )
                         }
+                        Test::Gate(kind, code) => {
+                            if !self.is_local("__gate") {
+                                return Err(expander.error(branch.at, &format!("`@{kind}` needs the request's gate: pass `__gate = &gate` (a `rustblade::Gate`) to `view!`")));
+                            }
+                            let mut values = Vec::new();
+                            for part in split_top_level(code) {
+                                if part.trim().is_empty() {
+                                    continue;
+                                }
+                                let arg = self.expr(expander, &part, branch.at)?;
+                                values.push(quote! { ::rustblade::compiled::gate_value(&(#arg))? });
+                            }
+                            (
+                                quote! { ::rustblade::compiled::gate_test(&__gate, #kind, &[#(#values),*])? },
+                                BTreeSet::new(),
+                            )
+                        }
                         Test::Env(code) => {
                             let mut tests = Vec::new();
                             for part in split_top_level(code) {
@@ -1898,6 +2102,71 @@ impl Generator {
                 return Err(
                     expander.error(*at, "`@extends` must be at the top level of the template")
                 );
+            }
+            Node::DirectiveSlot(slot) => {
+                return Err(expander.error(
+                    slot.at,
+                    "in compiled templates, `@slot` must be directly inside `@component`",
+                ));
+            }
+            Node::DirectiveComponent {
+                view,
+                data,
+                slots,
+                body,
+                at,
+            } => {
+                let id = self.next_id();
+                // In the caller's scope: the data, the content and the slots.
+                let (data_lets, mut scope) = self.include_data(expander, data, *at)?;
+                let content = format_ident!("__component_{id}");
+                let mut caller = self.buffer_of(expander, body, file, &content)?;
+                let mut slot_lets = TokenStream2::new();
+                for (index, slot) in slots.iter().enumerate() {
+                    let ident = if KEYWORDS.contains(&slot.name.as_str()) {
+                        Ident::new_raw(&slot.name, proc_macro2::Span::call_site())
+                    } else {
+                        Ident::new(&slot.name, proc_macro2::Span::call_site())
+                    };
+                    scope.insert(slot.name.clone());
+                    match &slot.value {
+                        Some(code) => {
+                            let var = format_ident!("__slot_value_{id}_{index}");
+                            let value = self.expr(expander, code, slot.at)?;
+                            caller.extend(quote! { let #var = #value; });
+                            slot_lets.extend(quote! { let #ident = #var; });
+                        }
+                        None => {
+                            let buffer = format_ident!("__slot_{id}_{index}");
+                            caller.extend(self.buffer_of(expander, &slot.body, file, &buffer)?);
+                            let attributes = match &slot.attributes {
+                                Some(code) => {
+                                    let pairs = self.expr(expander, code, slot.at)?;
+                                    quote! { ::rustblade::compiled::Attributes::default().merge(#pairs) }
+                                }
+                                None => quote! { ::rustblade::compiled::Attributes::default() },
+                            };
+                            let attrs_var = format_ident!("__slot_attrs_{id}_{index}");
+                            caller.extend(quote! { let #attrs_var = #attributes; });
+                            slot_lets.extend(quote! { let #ident = ::rustblade::compiled::Slot::new(&#buffer, #attrs_var); });
+                        }
+                    }
+                }
+                scope.insert("slot".to_owned());
+                let view_body =
+                    self.isolated_view_as(expander, view, scope, *at, "directive component")?;
+                quote! {
+                    {
+                        #data_lets
+                        #caller
+                        {
+                            #[allow(unused_variables)]
+                            let slot = ::rustblade::compiled::Slot::new(&#content, ::rustblade::compiled::Attributes::default());
+                            #slot_lets
+                            #view_body
+                        }
+                    }
+                }
             }
             Node::Each {
                 view,
@@ -2095,6 +2364,17 @@ impl Generator {
         scope: BTreeSet<String>,
         at: Loc,
     ) -> Result<TokenStream2, String> {
+        self.isolated_view_as(expander, name, scope, at, "each")
+    }
+
+    fn isolated_view_as(
+        &mut self,
+        expander: &mut Expander,
+        name: &str,
+        scope: BTreeSet<String>,
+        at: Loc,
+        isolation: &'static str,
+    ) -> Result<TokenStream2, String> {
         if self.including.iter().any(|n| n == name) {
             return Err(expander.error(at, &format!("`{name}` renders itself; recursive views aren't supported in compiled templates")));
         }
@@ -2113,7 +2393,7 @@ impl Generator {
         for visible in &scope {
             self.hidden.remove(visible);
         }
-        self.isolation = "each";
+        self.isolation = isolation;
         self.locals.push(scope);
         self.including.push(name.to_owned());
         let body = self.nodes(expander, &nodes, file);
@@ -2135,7 +2415,7 @@ impl Generator {
         if data.trim().is_empty() {
             return Ok((TokenStream2::new(), BTreeSet::new()));
         }
-        let tokens = self.rust(expander, data, at)?;
+        let tokens = raw_keyword_keys(self.rust(expander, data, at)?);
         let parser = |input: ParseStream| {
             let content;
             syn::braced!(content in input);
@@ -2156,7 +2436,7 @@ impl Generator {
                     "an include's data needs names, such as `{ user: user }`",
                 ));
             };
-            bound.insert(name.to_string());
+            bound.insert(name.to_string().trim_start_matches("r#").to_owned());
             let value = &entry.expr;
             lets.extend(quote! { let #name = #value; });
         }
@@ -2693,7 +2973,11 @@ fn mentions_loop(nodes: &[Node]) -> bool {
         } => {
             branches.iter().any(|b| {
                 let code = match &b.test {
-                    Test::If(c) | Test::Unless(c) | Test::Isset(c) | Test::Env(c) => c,
+                    Test::If(c)
+                    | Test::Unless(c)
+                    | Test::Isset(c)
+                    | Test::Env(c)
+                    | Test::Gate(_, c) => c,
                 };
                 uses(code) || mentions_loop(&b.body)
             }) || otherwise.as_deref().is_some_and(mentions_loop)
@@ -2729,6 +3013,40 @@ fn mentions_loop(nodes: &[Node]) -> bool {
         } => mentions_loop(body) || otherwise.as_deref().is_some_and(mentions_loop),
         _ => false,
     })
+}
+
+/// In `{ type: "error" }`, a Rust keyword used as a key is written raw (`r#type`), so data can
+/// use Blade's names; templates still write `{{ type }}`.
+fn raw_keyword_keys(tokens: TokenStream2) -> TokenStream2 {
+    tokens
+        .into_iter()
+        .map(|tree| match tree {
+            TokenTree::Group(group) if group.delimiter() == Delimiter::Brace => {
+                let inner: Vec<TokenTree> = group.stream().into_iter().collect();
+                let mut out = Vec::with_capacity(inner.len());
+                for (i, tree) in inner.iter().enumerate() {
+                    let at_key = i == 0 || is_punct(inner.get(i - 1), ',');
+                    match tree {
+                        TokenTree::Ident(ident)
+                            if at_key
+                                && KEYWORDS.contains(&ident.to_string().as_str())
+                                && is_punct(inner.get(i + 1), ':') =>
+                        {
+                            out.push(TokenTree::Ident(Ident::new_raw(
+                                &ident.to_string(),
+                                ident.span(),
+                            )));
+                        }
+                        other => out.push(other.clone()),
+                    }
+                }
+                let mut new = Group::new(Delimiter::Brace, out.into_iter().collect());
+                new.set_span(group.span());
+                TokenTree::Group(new)
+            }
+            other => other,
+        })
+        .collect()
 }
 
 fn contains_ident(tokens: TokenStream2, name: &str) -> bool {

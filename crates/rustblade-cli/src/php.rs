@@ -309,6 +309,9 @@ enum Keyed {
     Tuples,
     /// `{ key: value }`, as `@include` data.
     Fields,
+    /// `route()`'s parameters in a compiled template, as Laravel Rust's `url::route` takes
+    /// them: keys as `[("key", value)]`, a list as a tuple `(a, b)`.
+    Route,
 }
 
 /// Helpers with the same name and meaning: RustBlade's `json` and the framework helpers the
@@ -943,7 +946,32 @@ impl Parser {
                             "the constant `{word}` reaches PHP, which RustBlade can't"
                         ));
                     }
-                    let args = self.arguments()?;
+                    let is_route =
+                        self.target == Target::Compiled && word.eq_ignore_ascii_case("route");
+                    let saved = self.keyed;
+                    if is_route {
+                        self.keyed = Keyed::Route;
+                    }
+                    let args = self.arguments();
+                    self.keyed = saved;
+                    let args = args?;
+                    if is_route {
+                        // `route(…)` in a compiled template (decision R-7).
+                        if !(1..=3).contains(&args.len()) {
+                            return Err("`route()` takes 1 to 3 arguments".to_owned());
+                        }
+                        if let Some(parameter) = args.get(1) {
+                            let plain = parameter
+                                .chars()
+                                .all(|c| c.is_alphanumeric() || c == '_' || c == '.');
+                            if plain && parameter.chars().next().is_some_and(char::is_alphabetic) {
+                                warn(
+                                    "`route()`'s parameter in a compiled template: a string or a number fills the placeholder; for a model, pass its field (`article.slug`) or `rustblade::compiled::model(&article)`",
+                                );
+                            }
+                        }
+                        return Ok((format!("route({})", args.join(", ")), None));
+                    }
                     if let Some(translation) = rust_equivalent(&word, &args, self.target) {
                         return Ok((translation?, None));
                     }
@@ -1082,6 +1110,14 @@ impl Parser {
         }
         if with_keys == 0 {
             let items: Vec<String> = entries.into_iter().map(|(_, value)| value).collect();
+            if keyed == Keyed::Route {
+                // Positional route parameters: one value, or a tuple in order.
+                return Ok(match items.as_slice() {
+                    [] => "()".to_owned(),
+                    [one] => one.clone(),
+                    _ => format!("({})", items.join(", ")),
+                });
+            }
             return Ok(format!("[{}]", items.join(", ")));
         }
         if with_keys < entries.len() {
@@ -1089,7 +1125,7 @@ impl Parser {
         }
         match keyed {
             Keyed::Refuse => Err("a PHP array with keys has no single Rust equivalent: build a struct or a map in Rust and pass it in".into()),
-            Keyed::Tuples => {
+            Keyed::Tuples | Keyed::Route => {
                 let pairs = entries
                     .into_iter()
                     .map(|(key, value)| {
@@ -1109,7 +1145,6 @@ impl Parser {
                         let name = rust_string_text(&key).filter(|name| {
                             name.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_')
                                 && name.chars().all(|c| c.is_alphanumeric() || c == '_')
-                                && !KEYWORDS.contains(&name.as_str())
                                 && name != "self"
                         });
                         let Some(name) = name else {
@@ -1204,6 +1239,12 @@ fn translate_css(source: &str) -> Result<String, Refusal> {
 /// [`translate_css`] for `target`.
 pub(crate) fn translate_css_for(source: &str, target: Target) -> Result<String, Refusal> {
     translate_with(source, true, target, Keyed::Refuse)
+}
+
+/// A PHP array with keys as a compiled template's `[("key", value)]`, as attribute bags and
+/// `@slot`'s attributes take.
+pub(crate) fn translate_pairs(source: &str) -> Result<String, Refusal> {
+    translate_with(source, false, Target::Compiled, Keyed::Tuples)
 }
 
 /// An `@include`'s data array as a compiled template's `{ name: value }`.
@@ -1527,6 +1568,20 @@ mod compiled_tests {
                 r#"attributes.class([("badge", true), ("warn", tone == "warn")]).merge([("role", "alert")])"#,
             ),
             ("$attributes->get('id')", r#"attributes.get("id")"#),
+            ("route('home')", r#"route("home")"#),
+            (
+                "route('articles', ['tag' => $tag])",
+                r#"route("articles", [("tag", tag)])"#,
+            ),
+            (
+                "route('articles.show', $article->slug())",
+                r#"route("articles.show", article.slug())"#,
+            ),
+            (
+                "route('archive', [$year, $month], false)",
+                r#"route("archive", (year, month), false)"#,
+            ),
+            ("route('archive', [$year])", r#"route("archive", year)"#),
         ] {
             assert_eq!(rust(php).as_deref(), Ok(expected), "{php}");
         }
@@ -1538,7 +1593,7 @@ mod compiled_tests {
             ("$a ?? 'x'", "`??` has no Rust operator"),
             ("$a ?: 'x'", "`?:` has no Rust operator"),
             ("$user?->name", "`?->`"),
-            ("route('home')", "exists only in runtime templates"),
+            ("url('/home')", "exists only in runtime templates"),
             ("now()", "has no Rust std equivalent"),
             ("url('/')", "exists only in runtime templates"),
             ("Str::limit($a, 3)", "static access"),
@@ -1577,7 +1632,11 @@ mod compiled_tests {
             Ok("{ user, hasShadow: true }")
         );
         assert!(translate_include_data("['data-x' => 1]").is_err());
-        assert!(translate_include_data("['type' => 1]").is_err());
+        // A keyword key is fine: the macro writes it raw.
+        assert_eq!(
+            translate_include_data("['type' => 1]").as_deref(),
+            Ok("{ type: 1 }")
+        );
         assert!(translate_include_data("$data").is_err());
     }
 

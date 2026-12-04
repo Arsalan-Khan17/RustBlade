@@ -11,7 +11,7 @@
 use crate::blade::{Piece, Range, is_built_in, looks_like_custom, scan};
 use crate::php::{
     receiver, split_arguments, take_warnings, translate, translate_arguments, translate_css_for,
-    translate_for, translate_include_data, warn_compiled,
+    translate_for, translate_include_data, translate_pairs, warn_compiled,
 };
 
 /// How to migrate.
@@ -127,6 +127,18 @@ fn canonical(lower: &str) -> Option<&'static str> {
         "endsession" => "endsession",
         "endenv" => "endenv",
         "stop" => "stop",
+        "auth" => "auth",
+        "guest" => "guest",
+        "elseauth" => "elseauth",
+        "elseguest" => "elseguest",
+        "endauth" => "endauth",
+        "endguest" => "endguest",
+        "endcan" => "endcan",
+        "endcomponent" => "endcomponent",
+        "endcomponentfirst" => "endComponentFirst",
+        "endslot" => "endslot",
+        "endcannot" => "endcannot",
+        "endcanany" => "endcanany",
         "append" => "append",
         "overwrite" => "overwrite",
         "production" => "production",
@@ -177,6 +189,19 @@ fn with_arguments(lower: &str) -> Option<(&'static str, usize, usize)> {
         "session" => ("session", 1, 1),
         "vite" => ("vite", 1, 8),
         "each" => ("each", 3, 4),
+        "can" => ("can", 1, 2),
+        "component" => ("component", 1, 2),
+        "componentfirst" => ("componentFirst", 1, 2),
+        "slot" => ("slot", 1, 3),
+        "cannot" => ("cannot", 1, 2),
+        "canany" => ("canany", 1, 2),
+        "elsecan" => ("elsecan", 1, 2),
+        "elsecannot" => ("elsecannot", 1, 2),
+        "elsecanany" => ("elsecanany", 1, 2),
+        "auth" => ("auth", 1, 1),
+        "guest" => ("guest", 1, 1),
+        "elseauth" => ("elseauth", 1, 1),
+        "elseguest" => ("elseguest", 1, 1),
         "env" => ("env", 1, 8),
         _ => return None,
     })
@@ -191,19 +216,10 @@ fn unsupported(lower: &str) -> Option<&'static str> {
         "php" | "endphp" | "unset" | "inject" | "use" => {
             "this runs PHP, which RustBlade can't; move the logic to Rust and pass the result in the context"
         }
-        "auth" | "endauth" | "guest" | "endguest" | "elseauth" | "elseguest" | "can" | "endcan"
-        | "cannot" | "endcannot" | "canany" | "endcanany" | "elsecan" | "elsecannot"
-        | "elsecanany" => {
-            "authorization directives aren't supported; compute a boolean in Rust and use `@if`"
-        }
         "lang" | "endlang" | "choice" => {
             "translation directives aren't supported yet; translate in Rust or register a helper"
         }
         "dd" | "dump" => "debugging directives aren't supported; remove them",
-        "component" | "endcomponent" | "componentfirst" | "endcomponentfirst" | "slot"
-        | "endslot" => {
-            "directive-style components aren't supported; use `<x-…>` components and `<x-slot>`"
-        }
         "includeisolated" | "extendsfirst" | "context" | "endcontext" | "hasstack" | "elsepush"
         | "elsepushif" | "fonts" | "aware" | "props" | "class" | "style" | "foreach"
         | "forelse" | "verbatim" | "endverbatim" | "vitereactrefresh" => {
@@ -571,6 +587,57 @@ impl Migrator<'_> {
             ) => Err(format!(
                 "Laravel's `@{name}` exists only in runtime templates (the Laravel Rust adapter); compute the value in Rust, pass it in, and write the HTML"
             )),
+            (
+                "can" | "cannot" | "canany" | "elsecan" | "elsecannot" | "elsecanany" | "auth"
+                | "guest" | "elseauth" | "elseguest",
+                Some(args),
+            ) => {
+                let canonical = with_arguments(lower).expect("listed").0;
+                split_arguments(args).and_then(|parts| {
+                    parts
+                        .iter()
+                        .map(|part| translate_for(part, Target::Compiled))
+                        .collect::<Result<Vec<_>, _>>()
+                        .map(|parts| format!("@{canonical}({})", parts.join(", ")))
+                })
+            }
+            ("component" | "componentfirst", Some(args)) => {
+                let canonical = with_arguments(lower).expect("listed").0;
+                split_arguments(args).and_then(|parts| match parts.as_slice() {
+                    [views] | [views, _] => {
+                        let views = if lower == "componentfirst" {
+                            let list = translate(views)?;
+                            if !list.starts_with('[') {
+                                return Err("`@componentFirst` needs a literal list of view names in compiled templates".to_owned());
+                            }
+                            list
+                        } else {
+                            view_name(views)?
+                        };
+                        match parts.get(1) {
+                            Some(data) => Ok(format!(
+                                "@{canonical}({views}, {})",
+                                translate_include_data(data)?
+                            )),
+                            None => Ok(format!("@{canonical}({views})")),
+                        }
+                    }
+                    _ => Err(format!("`@{canonical}` takes a view and its data")),
+                })
+            }
+            ("slot", Some(args)) => split_arguments(args).and_then(|parts| {
+                let Some(slot_name) = parts.first() else {
+                    return Err("`@slot` needs a name".to_owned());
+                };
+                let mut out = vec![view_name(slot_name)?];
+                if let Some(value) = parts.get(1) {
+                    out.push(translate_for(value, Target::Compiled)?);
+                }
+                if let Some(attributes) = parts.get(2) {
+                    out.push(translate_pairs(attributes)?);
+                }
+                Ok(format!("@slot({})", out.join(", ")))
+            }),
             ("env", Some(args)) => split_arguments(args).and_then(|parts| {
                 parts
                     .iter()
@@ -1240,6 +1307,26 @@ mod blade_coverage_tests {
                 .filter(|i| i.severity == Severity::Manual)
                 .count(),
             1
+        );
+    }
+}
+
+#[cfg(test)]
+mod component_directive_tests {
+    use super::*;
+
+    #[test]
+    fn directive_components_convert_in_both_modes() {
+        let source = "@component('alerts.box', ['type' => 'error']) @slot('title', null, ['class' => 'big']) T @endslot @slot('footer', 'F') Body @endcomponent";
+        let runtime = migrate(source);
+        assert_eq!(
+            runtime.output,
+            "@component('alerts.box', { 'type': 'error' }) @slot('title', null, { 'class': 'big' }) T @endslot @slot('footer', 'F') Body @endcomponent"
+        );
+        let compiled = migrate_with(source, &Target::Compiled.into());
+        assert_eq!(
+            compiled.output,
+            r#"@component('alerts.box', { type: "error" }) @slot('title', None, [("class", "big")]) T @endslot @slot('footer', "F") Body @endcomponent"#
         );
     }
 }

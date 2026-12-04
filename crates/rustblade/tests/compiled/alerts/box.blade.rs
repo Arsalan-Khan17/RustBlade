@@ -1,0 +1,1 @@
+<div class="alert alert-{{ type }}"><h3 {{ title.attributes }}>{{ title }}</h3>{{ slot }}<small>{{ footer }}</small></div>

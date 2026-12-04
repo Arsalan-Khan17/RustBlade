@@ -44,6 +44,7 @@ pub fn parse_with(source: &str, custom: &CustomDirectives) -> Result<Vec<Node>, 
         extends: false,
         closing: Vec::new(),
         components: 0,
+        directive_components: 0,
     };
     let (nodes, _) = parser.block(&[])?;
     Ok(nodes)
@@ -70,6 +71,8 @@ struct Parser<'s> {
     extends: bool,
     /// The names of the component and slot tags currently open, innermost last.
     closing: Vec<String>,
+    /// How many `@component` blocks are open, for `@slot`.
+    directive_components: usize,
     /// How many components are open, for `<x-slot>`.
     components: usize,
 }
@@ -228,6 +231,63 @@ impl Parser<'_> {
             "hasSection" => self.conditional(token, "hasSection", Test::HasSection),
             "sectionMissing" => self.conditional(token, "sectionMissing", Test::SectionMissing),
             "env" | "production" => self.environment(token, spec.name),
+            "can" | "cannot" | "canany" | "auth" | "guest" => self.gate(token, spec.name),
+            "component" | "componentFirst" => {
+                let first = spec.name == "componentFirst";
+                let closer = if first {
+                    "endComponentFirst"
+                } else {
+                    "endcomponent"
+                };
+                let args = self.arguments(token, 1, 2)?;
+                self.directive_components += 1;
+                let result = self.nested(spec.name, token.span, &[closer]);
+                self.directive_components -= 1;
+                let (body, stop) = result?;
+                if stop.is_none() {
+                    return Err(self.unclosed(spec.name, closer, token.span));
+                }
+                Ok(Node::DirectiveComponent {
+                    first,
+                    args,
+                    body,
+                    span: token.span,
+                })
+            }
+            "slot" => {
+                if self.directive_components == 0 {
+                    return Err(Diagnostic::syntax(
+                        "`@slot` is only valid inside `@component`; in an `<x-…>` component, use `<x-slot>`",
+                        token.span,
+                    ));
+                }
+                let args = self.arguments(token, 1, 3)?;
+                // As Laravel's `slot()`: two arguments, or a value other than `null`, set the
+                // slot to that value; otherwise the slot is the content up to `@endslot`.
+                let inline = args.len() == 2
+                    || (args.len() == 3
+                        && !matches!(
+                            args[1],
+                            Expr::Literal {
+                                value: crate::expression::Literal::Null,
+                                ..
+                            }
+                        ));
+                let body = if inline {
+                    None
+                } else {
+                    let (body, stop) = self.nested("slot", token.span, &["endslot"])?;
+                    if stop.is_none() {
+                        return Err(self.unclosed("slot", "endslot", token.span));
+                    }
+                    Some(body)
+                };
+                Ok(Node::DirectiveSlot {
+                    args,
+                    body,
+                    span: token.span,
+                })
+            }
             "each" => Ok(Node::Each {
                 args: self.arguments(token, 3, 4)?,
                 span: token.span,
@@ -499,6 +559,49 @@ impl Parser<'_> {
         self.conditional_from(token, name, test)
     }
 
+    /// `@can`, `@cannot`, `@canany`, `@auth` and `@guest`, with their `@else…` forms: tests
+    /// on the gate the application provides (`__gate`), as calls to the renderer's internal
+    /// `@gate` function.
+    fn gate(&mut self, token: &Token, name: &'static str) -> Result<Node, Diagnostic> {
+        let test = self.gate_test(token, name)?;
+        self.conditional_from(token, name, test)
+    }
+
+    fn gate_test(&self, token: &Token, kind: &str) -> Result<Test, Diagnostic> {
+        let args = match kind {
+            "auth" | "guest" => self.arguments(token, 0, 1)?,
+            "can" | "cannot" | "canany" => self.arguments(token, 1, 2)?,
+            _ => unreachable!("a gate directive"),
+        };
+        let span = token.span;
+        // `__gate ?? null`: a missing gate is the renderer's error to explain.
+        let gate = Expr::Binary {
+            op: crate::expression::BinaryOp::Coalesce,
+            lhs: Box::new(Expr::Var {
+                name: "__gate".to_owned(),
+                span,
+            }),
+            rhs: Box::new(Expr::Literal {
+                value: crate::expression::Literal::Null,
+                span,
+            }),
+            span,
+        };
+        let mut call_args = vec![
+            Expr::Literal {
+                value: crate::expression::Literal::Str(kind.to_owned()),
+                span,
+            },
+            gate,
+        ];
+        call_args.extend(args);
+        Ok(Test::Truthy(Expr::Call {
+            name: "@gate".to_owned(),
+            args: call_args,
+            span,
+        }))
+    }
+
     fn conditional_from(
         &mut self,
         token: &Token,
@@ -511,18 +614,36 @@ impl Parser<'_> {
             "isset" => "endisset",
             "env" => "endenv",
             "production" => "endproduction",
+            "can" => "endcan",
+            "cannot" => "endcannot",
+            "canany" => "endcanany",
+            "auth" => "endauth",
+            "guest" => "endguest",
             _ => "endempty",
+        };
+        // Blade's `@elsecan`, `@elseauth` …: an `@elseif` with the same kind of test.
+        let alternative = match name {
+            "can" => "elsecan",
+            "cannot" => "elsecannot",
+            "canany" => "elsecanany",
+            "auth" => "elseauth",
+            "guest" => "elseguest",
+            _ => "elseif",
         };
         let mut branches = Vec::new();
         let mut test = test;
         let otherwise = loop {
-            let (body, stop) = self.nested(name, token.span, &["elseif", "else", closer])?;
+            let (body, stop) =
+                self.nested(name, token.span, &["elseif", alternative, "else", closer])?;
             let Some((key, stop)) = stop else {
                 return Err(self.unclosed(name, closer, token.span));
             };
             branches.push(Branch { test, body });
             match key {
                 "elseif" => test = Test::Truthy(self.expression(&stop)?),
+                "elsecan" | "elsecannot" | "elsecanany" | "elseauth" | "elseguest" => {
+                    test = self.gate_test(&stop, &key["else".len()..])?;
+                }
                 "else" => {
                     let (body, stop) = self.nested(name, token.span, &[closer])?;
                     if stop.is_none() {
@@ -1269,10 +1390,10 @@ mod tests {
             error.message,
             "`@php` is not supported: RustBlade templates don't run PHP"
         );
-        let error = parse("@can('edit', post) x @endcan").unwrap_err();
+        let error = parse("@lang('x')").unwrap_err();
         assert_eq!(
             error.message,
-            "`@can` is not supported yet in this version of RustBlade"
+            "`@lang` is not supported yet in this version of RustBlade"
         );
     }
 

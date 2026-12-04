@@ -139,6 +139,9 @@ impl Functions for Layered<'_> {
         if name == "@env" {
             return Some(environment(args, self.environment));
         }
+        if name == "@gate" {
+            return Some(crate::gate::test(args));
+        }
         self.render
             .call(name, args)
             .or_else(|| self.engine.call(name, args))

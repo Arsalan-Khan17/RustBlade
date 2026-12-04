@@ -43,6 +43,7 @@ mod context;
 mod engine;
 mod error;
 mod format;
+pub(crate) mod gate;
 mod helpers;
 mod loader;
 mod renderer;
@@ -56,12 +57,36 @@ pub use engine::{
     RawOutput, RenderRequest, RustBlade,
 };
 pub use error::{Error, ErrorKind};
+pub use gate::{GATE_VARIABLE, Gate};
 pub use helpers::HelperFn;
 pub use loader::{
     DEFAULT_MAX_TEMPLATE_BYTES, EXTENSION, FileSystemLoader, InvalidName, LoadError, Loader,
     MemoryLoader, Source, Stamp, ViewName,
 };
 pub use routes::Routes;
+
+/// `route(…)` in a compiled template, with Blade's one to three arguments.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __route {
+    ($name:expr $(,)?) => {
+        $crate::compiled::route($name, $crate::compiled::RouteArgs::to_route_value(()), true)
+    };
+    ($name:expr, $parameters:expr $(,)?) => {
+        $crate::compiled::route(
+            $name,
+            $crate::compiled::RouteArgs::to_route_value($parameters),
+            true,
+        )
+    };
+    ($name:expr, $parameters:expr, $absolute:expr $(,)?) => {
+        $crate::compiled::route(
+            $name,
+            $crate::compiled::RouteArgs::to_route_value($parameters),
+            $absolute,
+        )
+    };
+}
 pub use rustblade_core::component::{AttributeBag, Slot};
 pub use rustblade_core::{Html, Map, MapIntoIter, MapIter, Value, escape_html};
 

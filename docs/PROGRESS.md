@@ -1,5 +1,58 @@
 # RustBlade Progress Log
 
+## 0.4, step 5: `route()` through Laravel Rust's handlers, `@can`/`@auth`, `@component`
+
+**Date:** 2026-12-05
+**Status:** Done, unreleased. The owner asked for all three remaining options, and to check Laravel Rust's handlers and follow them.
+
+**What Laravel Rust 0.1.4 allows, checked in its source:**
+- **Routes are named by their handlers.** An outside engine can't reach the route table during a render:
+  - `Context::part` comes from a trait the `laravel` crate doesn't export;
+  - a `Template` doesn't carry the table;
+  - `Application::routes()` is only reachable after `create()`, which apps that `.run()` never see.
+- **The public way is `laravel::url::route(handler, params)`.** It builds the URL from the route table inside a request. `RouteParam` can be implemented for template values; positional parameters are a value or a tuple (at most 4), and named ones are pairs.
+- **Authorization:** `request.can(PostPolicy::update, &post).await` is asynchronous and typed, and templates render synchronously, which is why Laravel Rust's own MiniJinja views have no `can()`.
+- **`laravel::view::share`** is request-scoped.
+
+**Built:**
+- **`rustblade_laravel::RouteHandlers`:**
+  - `.add("articles.show", handlers::articles::show)` maps a Blade name to a handler; `BladeEngine::route_handlers` uses it, and `use_in_compiled_templates` makes compiled templates use it too;
+  - each name stores a closure calling `laravel::url::route(handler, …)`, so URIs aren't repeated and renaming a handler is a compile error;
+  - a template map is a model: `id`, or the `{name:field}` field, as in Laravel Rust's MiniJinja `route()`;
+  - `absolute = false` drops the scheme and host.
+- **`route()` in compiled templates:**
+  - the macro rewrites `route(…)` to `rustblade::__route!`, which accepts one to three arguments as Blade does;
+  - parameters are written as Laravel Rust takes them, through `RouteArg`/`RouteArgs`: one value, a tuple, or `[("k", v)]`, with models via `compiled::model`;
+  - routes come from `compiled::set_routes`, or from a resolver;
+  - a failure is `fmt::Error`, with the message in `compiled::last_error`.
+- **`rustblade::Gate`,** for `@can`/`@cannot`/`@canany`, `@auth`/`@guest` and their `@else…` forms, in both modes:
+  - the application fills it in Rust before rendering, through `RenderRequest::gate`, `rustblade_laravel::share_gate` (`laravel::view::share`), or `__gate` in `view!`;
+  - arguments are wrapped as `Arr::wrap` does and matched by value;
+  - an unasked question, or a missing gate, is a render error.
+- **`@component`/`@componentFirst` and `@slot`** (block, inline, and with attributes), following Laravel's `ManagesComponents`, in both modes. Compiled `@componentFirst` chooses its view at build time.
+- **A fix found on the way:** compiled include and component data couldn't use a Rust keyword as a key, such as Blade's usual `type`. Such keys are now written raw.
+- **Migration** converts all of these:
+  - runtime and compiled templates for `@can`, `@auth` and `@component`;
+  - compiled templates for `route()`: `['k' => v]` becomes pairs, `[a, b]` a tuple, and passing a model gives a warning.
+
+**Checks:**
+- **Laravel conformance:** 24 pages; 8 identical, 9 equal apart from whitespace, 3 equal as parsed HTML, and the same 4 known differences.
+  - `gate` is **byte-identical**: Laravel's `Gate::define` and a signed-in `GenericUser` on one side, the same answers in a `Gate` on the other.
+  - `directive-component` differs only by one blank line.
+- **Real Laravel Rust app:** `route()` through handlers, in and outside a request.
+  - Finding: Laravel Rust encodes a query-string space as `+` (Laravel: `%20`). It's documented, because these are Laravel Rust's routes.
+  - A handler that shares a `Gate` renders `@auth`/`@can`.
+- **Compiled equivalence:** `route()`, the gate directives and `@component` give the same HTML in both modes.
+- **Full suite:**
+  - 395 Rust tests pass, 0 fail;
+  - fmt and clippy are clean;
+  - MSRV 1.85 passes;
+  - the fuzz targets type-check;
+  - the public-API listings only grow.
+- **laravel.io** (four directives registered): runtime `report` gives **597** manual items (647 before this step, 793 at 0.3.0); `--compiled` gives **337**, below the 0.4 target of 500.
+
+---
+
 ## 0.4, step 4: the rest of the roadmap's 0.4 items
 
 **Date:** 2026-12-04

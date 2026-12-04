@@ -95,6 +95,12 @@ They convert as written. In compiled templates `@env`'s patterns become Rust str
 
 On laravel.io, registering its four (`title`, `canonical`, `shareImage`, `svg`) converts 38 of their 46 uses; the other 8 pass method calls (`@title($article->title())`), concatenation or interpolation.
 
+### `@can`, `@auth`, `@component` and `route()` in compiled templates (0.4, later)
+
+- `@can`, `@cannot`, `@canany`, `@auth`, `@guest` and their `@else…` forms convert as written; the application then passes a `rustblade::Gate` with the answers (`docs/SYNTAX.md` §5.10).
+- `@component`/`@componentFirst` and `@slot` convert as written (compiled: data as `{ name: value }`, slot attributes as `[("class", "big")]`).
+- With `--compiled`, `route('articles.show', $article->slug())` becomes `route("articles.show", article.slug())`, `['tag' => $tag]` becomes `[("tag", tag)]`, and `[$a, $b]` the tuple `(a, b)`. A model (`$article`) is passed as is, with a warning: pass its field or `rustblade::compiled::model(&article)`.
+
 ### `route()` and the conditional operator (0.4)
 
 - `$a ? 'x' : 'y'` and `$a ?: 'x'` convert as written (R-2). PHP 8's error for an unparenthesised nested conditional (`a ? b : c ? d : e`) is RustBlade's too, so such an expression stays as a TODO.
@@ -111,8 +117,7 @@ On laravel.io, registering its four (`title`, `canonical`, `shareImage`, `svg`) 
 | PHP functions without a helper (`__()`, `auth()`, `now()` …) | no RustBlade helper of the same meaning | register a helper, or pass the value |
 | `@php`, `<?php ?>`, `@inject`, `@use`, `@unset` | they run PHP | move the logic to Rust |
 | `@for`, `@while` | templates can't loop without bound | `@foreach` over a list from Rust |
-| `@auth`, `@guest`, `@can` … | authorisation isn't a template concern here | compute a boolean in Rust, use `@if` |
-| `@lang`, `@choice`, `@component`/`@slot` directives, `@dd`, `@dump` | not supported (see `docs/COMPATIBILITY.md`) | the replacement in the reason |
+| `@lang`, `@choice`, `@dd`, `@dump` | not supported (see `docs/COMPATIBILITY.md`) | the replacement in the reason |
 | `@isset($a, $b)`, `@json($x, flags)` | RustBlade takes one argument | nest, or drop the flags |
 | arrays that mix keyed and unkeyed entries (outside `@class`/`@style`) | no RustBlade value has that shape | split it |
 
@@ -190,15 +195,15 @@ View, section and stack names keep Blade's quotes (`@include('rows.user')`). Eac
 |---|---|
 | `??`, `?:` | for an `Option`, `value.unwrap_or(default)` (`.as_deref().unwrap_or("…")` for text); `if … { … } else { … }` |
 | `?->` | `value.as_ref().map(\|v\| …)`, or unwrap it in Rust |
-| PHP functions without a Rust std equivalent (`route()`, `__()`, `now()` …), static calls, `$this` | compute the value in Rust and pass it in, or call your own Rust function |
+| PHP functions without a Rust std equivalent (`__()`, `now()` …), static calls, `$this` | compute the value in Rust and pass it in, or call your own Rust function |
 | Laravel's helpers and directives (`url()`, `asset()`, `old()`, `@error`, `@session`, `@vite`) | they exist only in runtime templates, through the Laravel Rust adapter: pass the values in |
 | PHP arrays with keys, outside include data, `@class`/`@style` and attribute-bag methods | build a struct or a map in Rust |
 | `@case($variable)` | a name in a Rust pattern matches anything: use `@if` |
 | `@extends` with data, `@includeIf`/`@includeWhen`/`@includeUnless`/`@includeFirst`, `<x-dynamic-component>`, namespaced components, `@append`/`@overwrite`, custom directives | not supported in compiled templates (`docs/COMPILED.md`, "Not supported") |
-| everything listed as manual for runtime templates that isn't in the tables above (`@php`, `@auth`, class components …) | as for runtime templates |
+| everything listed as manual for runtime templates that isn't in the tables above (`@php`, class components …) | as for runtime templates |
 
 ### Measured
 
-- **laravel.io** (136 views, commit `8a95a7a`): `report --compiled` lists **573** items needing manual work, with 1,353 constructs converting automatically. Of the 573, `route()` accounts for 154 (it's a Laravel helper, so compiled templates take the URL as a value) and probable class components for 111. For comparison, runtime `report` listed 793 at 0.3.0 and lists 688 with `route()` and the conditional operator (0.4).
+- **laravel.io** (136 views, commit `8a95a7a`), with its four custom directives registered: runtime `report` lists **597** items needing manual work (793 at 0.3.0), and `report --compiled` **337** (573 when `--compiled` first shipped). What's left in runtime templates is mostly method calls on models (D-6); in compiled templates, probable class components (111).
 - **End to end:** `crates/rustblade/tests/migrated` holds Blade views (a layout, a partial, a component, a page with method calls, a ternary, concatenation, arithmetic, `@isset`, `@switch`, `@csrf` and `@method`). `rustblade migrate --compiled` converts them with no TODO, and `tests/migrated.rs` renders the result with `view!` and Rust types mirroring the PHP classes. The HTML equals what Laravel 13.45 renders from the originals, apart from whitespace (D-8, as in the Laravel conformance suite).
 - **What the compiler then asks for** in that test: Rust types for the data, and `@switch` on a `&str` (a `String` field needs `@switch(team.plan.as_str())`).

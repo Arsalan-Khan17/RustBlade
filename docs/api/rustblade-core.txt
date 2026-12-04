@@ -65,6 +65,15 @@ pub rustblade_core::ast::Node::Custom::args: alloc::vec::Vec<rustblade_core::exp
 pub rustblade_core::ast::Node::Custom::kind: rustblade_core::directives::CustomKind
 pub rustblade_core::ast::Node::Custom::name: alloc::string::String
 pub rustblade_core::ast::Node::Custom::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::DirectiveComponent
+pub rustblade_core::ast::Node::DirectiveComponent::args: alloc::vec::Vec<rustblade_core::expression::Expr>
+pub rustblade_core::ast::Node::DirectiveComponent::body: alloc::vec::Vec<rustblade_core::ast::Node>
+pub rustblade_core::ast::Node::DirectiveComponent::first: bool
+pub rustblade_core::ast::Node::DirectiveComponent::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::DirectiveSlot
+pub rustblade_core::ast::Node::DirectiveSlot::args: alloc::vec::Vec<rustblade_core::expression::Expr>
+pub rustblade_core::ast::Node::DirectiveSlot::body: core::option::Option<alloc::vec::Vec<rustblade_core::ast::Node>>
+pub rustblade_core::ast::Node::DirectiveSlot::span: rustblade_core::diagnostics::Span
 pub rustblade_core::ast::Node::Each
 pub rustblade_core::ast::Node::Each::args: alloc::vec::Vec<rustblade_core::expression::Expr>
 pub rustblade_core::ast::Node::Each::span: rustblade_core::diagnostics::Span

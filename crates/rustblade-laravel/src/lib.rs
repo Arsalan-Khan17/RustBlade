@@ -36,8 +36,10 @@ struct ReadmeDoctests;
 mod engine;
 mod helpers;
 mod provider;
+mod routes;
 mod views;
 
 pub use engine::BladeEngine;
 pub use provider::RustBladeServiceProvider;
+pub use routes::{RouteHandlers, share_gate};
 pub use views::from_json;

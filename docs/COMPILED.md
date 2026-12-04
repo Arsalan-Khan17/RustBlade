@@ -154,7 +154,11 @@ These are compile errors that say so:
 - `@aware(['color' => "gray"])`: the component's own attribute, else the nearest enclosing component's passed attribute (cloned), else the default, as Blade's component stack.
 - Slot attributes: named slots are `rustblade::compiled::Slot` values, which print as their content and have `attributes` (`{{ title.attributes }}`). `Slot` dereferences to `Html`, so `slot.is_empty()` works as before.
 
-Equivalence tests render `@each`, `@env`, `@stop`, `@aware` and slot attributes with both engines and require identical HTML.
+- `route(…)` (one to three arguments, as in Blade): parameters as Laravel Rust takes them, one value, a tuple `(a, b)` or `[("tag", tag)]`, and a model through `rustblade::compiled::model(&post)`. Register the routes once with `rustblade::compiled::set_routes` or, in Laravel Rust, `RouteHandlers::use_in_compiled_templates`. A missing route fails the render; `rustblade::compiled::last_error()` has Laravel's message.
+- `@can`, `@cannot`, `@canany`, `@auth`, `@guest` and their `@else…` forms: pass the request's `rustblade::Gate` as `__gate` (`view!("posts.show", __gate = &gate, post)`).
+- `@component('view', { data })` / `@componentFirst` with `@slot`: the view is inlined in a scope of its own; `@componentFirst` picks the first view that exists when the crate builds. `@slot` must be directly inside the component.
+
+Equivalence tests render `@each`, `@env`, `@stop`, `@aware`, slot attributes, `route()`, the gate directives and `@component` with both engines and require identical HTML.
 
 Other limits:
 - **`'` starts a string for the template lexer**, so a lifetime (`'a`) can't appear inside `{{ }}`.

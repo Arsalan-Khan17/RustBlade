@@ -369,3 +369,117 @@ fn aware_and_slot_attributes_match_the_runtime_engine() {
         "<ul class=\"menu-purple\"><li class=\"item-purple\">One</li><li class=\"item-red\">Two</li></ul>\n<ul class=\"menu-gray\"><li class=\"item-gray\">Three</li></ul>\n<li class=\"item-gray\">Alone</li>\n<section><h2 class=\"font-bold\" id=\"t\">Title</h2>Body</section>\n"
     );
 }
+
+/// `route()` in compiled templates (decision R-7): Blade's one to three arguments, Laravel
+/// Rust's parameter forms, and the runtime engine's URLs.
+#[test]
+fn route_matches_the_runtime_engine() {
+    let routes = rustblade::Routes::new()
+        .root("https://acme.test")
+        .add("articles", "/articles")
+        .add("articles.show", "/articles/{article:slug}")
+        .add("archive", "/archive/{year}/{month?}");
+    rustblade::compiled::set_routes(routes.clone());
+    #[derive(serde::Serialize)]
+    struct Article {
+        id: u32,
+        slug: &'static str,
+    }
+    let article = Article {
+        id: 1,
+        slug: "hello-world",
+    };
+    let tag = "rust lang";
+    let compiled = rustblade::view!(
+        source = "{{ route(\"articles\") }}|{{ route(\"articles\", [(\"tag\", tag)]) }}|{{ route(\"articles.show\", rustblade::compiled::model(&article)) }}|{{ route(\"articles.show\", article.slug, false) }}|{{ route(\"archive\", (2024, 5)) }}|{{ route(\"archive\", 2024) }}",
+        article = &article,
+        tag,
+    );
+    let engine = RustBlade::builder().routes(routes).build();
+    let runtime = engine
+        .render_source(
+            "{{ route('articles') }}|{{ route('articles', { 'tag': tag }) }}|{{ route('articles.show', [article]) }}|{{ route('articles.show', article.slug, false) }}|{{ route('archive', [2024, 5]) }}|{{ route('archive', 2024) }}",
+            &context! { tag => tag, article => context! { id => 1, slug => "hello-world" } },
+        )
+        .unwrap();
+    assert_eq!(compiled, runtime);
+    assert_eq!(
+        compiled,
+        "https://acme.test/articles|https://acme.test/articles?tag=rust%20lang|https://acme.test/articles/hello-world|/articles/hello-world|https://acme.test/archive/2024/5|https://acme.test/archive/2024"
+    );
+
+    // A missing route fails the render with Laravel's message.
+    let page = MissingRoute;
+    assert!(page.render().is_err());
+    assert_eq!(
+        rustblade::compiled::last_error().as_deref(),
+        Some("Route [nope] not defined.")
+    );
+}
+
+#[derive(rustblade::Template)]
+#[template(source = "{{ route(\"nope\") }}")]
+struct MissingRoute;
+
+/// `@can`, `@cannot`, `@canany`, `@auth` with `@elsecan` (0.4) render as the runtime engine
+/// renders them, from the same `Gate`.
+#[test]
+fn gate_directives_match_the_runtime_engine() {
+    #[derive(serde::Serialize)]
+    struct Post {
+        id: i64,
+        author_id: i64,
+    }
+    let post = Post {
+        id: 1,
+        author_id: 7,
+    };
+    let other = Post {
+        id: 2,
+        author_id: 8,
+    };
+    let gate = rustblade::Gate::new()
+        .authenticated(true)
+        .allow("update", &post)
+        .deny("update", &other)
+        .deny("delete", &post)
+        .allow("publish", ());
+    let compiled = rustblade::view!(
+        "gate",
+        root = "tests/compiled",
+        __gate = &gate,
+        post = &post,
+        other = &other
+    );
+    let mut data = rustblade::Map::new();
+    data.insert("post", rustblade::to_value(&post).unwrap());
+    data.insert("other", rustblade::to_value(&other).unwrap());
+    let expected = runtime("compiled-runtime")
+        .render_with(
+            rustblade::RenderRequest::view("gate")
+                .data(data)
+                .gate(&gate),
+        )
+        .unwrap();
+    assert_eq!(compiled, expected);
+    assert_eq!(
+        compiled,
+        "<p>in</p>\n<p>edit</p>\n<p>publish instead</p>\n<p>keep</p>\n<p>any</p>\n"
+    );
+}
+
+/// `@component`/`@componentFirst` with `@slot` (0.4) render as the runtime engine renders them.
+#[test]
+fn directive_components_match_the_runtime_engine() {
+    let compiled = rustblade::view!("directive-component", root = "tests/compiled");
+    let expected = runtime("compiled-runtime")
+        .render("directive-component", &context! {})
+        .unwrap();
+    assert_eq!(compiled, expected);
+    assert!(
+        compiled.contains(
+            "<h3 class=\"big\">Oops & more</h3>Something went wrong.<small>Fix &lt;it&gt;</small>"
+        ),
+        "{compiled:?}"
+    );
+}

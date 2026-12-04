@@ -16,7 +16,7 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
     },
     {
       "file": "dashboard.blade.php",
-      "converted": 13,
+      "converted": 15,
       "issues": [
         {
           "line": 8,
@@ -87,20 +87,6 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
           "severity": "manual",
           "construct": "@endfor",
           "message": "RustBlade has no `@for` or `@while` (templates can't loop without bound); loop over a list from Rust with `@foreach`"
-        },
-        {
-          "line": 27,
-          "column": 5,
-          "severity": "manual",
-          "construct": "@can('manage-orders')",
-          "message": "authorization directives aren't supported; compute a boolean in Rust and use `@if`"
-        },
-        {
-          "line": 29,
-          "column": 5,
-          "severity": "manual",
-          "construct": "@endcan",
-          "message": "authorization directives aren't supported; compute a boolean in Rust and use `@if`"
         }
       ]
     },
@@ -111,28 +97,14 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
     },
     {
       "file": "partials/account.blade.php",
-      "converted": 2,
+      "converted": 4,
       "issues": [
-        {
-          "line": 1,
-          "column": 1,
-          "severity": "manual",
-          "construct": "@auth",
-          "message": "authorization directives aren't supported; compute a boolean in Rust and use `@if`"
-        },
         {
           "line": 2,
           "column": 21,
           "severity": "manual",
           "construct": "{{ auth()->user()->name }}",
           "message": "the PHP function `auth()` has no Rust std equivalent or RustBlade helper; compute the value in Rust, or register a helper"
-        },
-        {
-          "line": 5,
-          "column": 1,
-          "severity": "manual",
-          "construct": "@endauth",
-          "message": "authorization directives aren't supported; compute a boolean in Rust and use `@if`"
         }
       ]
     },
@@ -147,7 +119,7 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
       "issues": []
     }
   ],
-  "converted": 69,
-  "manual": 13,
+  "converted": 73,
+  "manual": 9,
   "warnings": 2
 }

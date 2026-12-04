@@ -53,23 +53,42 @@ The helpers are:
 The directives are `@csrf`, `@method`, `@error … @enderror`, `@session … @endsession` and `@vite`.
 
 - `config` reads only `app.name`, `app.url`, `app.env` and `app.debug`. Laravel Rust's configuration also holds secrets such as `APP_KEY`, which templates can't reach.
-- `route('name', parameters, absolute)` builds Laravel's URLs for the route names you register (0.4, unreleased; below). Laravel Rust names routes by their handlers and keeps that lookup internal, so Blade's names are registered here.
+- `route('name', parameters, absolute)` builds the URL of a named route (0.4, unreleased; below). Laravel Rust names a route by its handler, so you say which handler each Blade name means, and the URL comes from Laravel Rust's own route table.
 
 ## Named routes
 
-```rust,no_run
-use rustblade::Routes;
+Map Blade's route names to your handlers:
 
-let engine = rustblade_laravel::BladeEngine::new().routes(
-    Routes::new()
-        .add("articles", "/articles")
-        .add("articles.show", "/articles/{article:slug}"),
+```rust,no_run
+# mod handlers { pub mod articles { pub async fn index() {} pub async fn show() {} } }
+use rustblade_laravel::{BladeEngine, RouteHandlers};
+
+let engine = BladeEngine::new().route_handlers(
+    RouteHandlers::new()
+        .add("articles", handlers::articles::index)
+        .add("articles.show", handlers::articles::show),
 );
 // {{ route('articles', { 'tag': tag }) }}   → https://your.host/articles?tag=rust
 // {{ route('articles.show', [article]) }}   → https://your.host/articles/hello-world
 ```
 
-Register the engine in your own provider, as in the next section. URLs follow Laravel's rules, checked against Laravel 13.45.
+The URL is the one `laravel::url::route(handlers::articles::show, …)` gives: Laravel Rust's URI, parameters and encoding (a space in the query string is `+`), on the request's scheme and host. Renaming a handler is a compile error, and changing a route's URI changes every link. A map in the parameters is a model: its `id`, or the field `{article:slug}` names.
+
+For compiled templates (`view!`), call `RouteHandlers::use_in_compiled_templates` once at startup. Register the engine in your own provider, as in the next section. Without a handler, `BladeEngine::routes(rustblade::Routes)` takes URIs instead, with Laravel's own URL rules.
+
+## Authorization: `@can` and `@auth`
+
+Laravel Rust's policies are asynchronous (`request.can(PostPolicy::update, &post).await`), and templates render synchronously, so a handler or middleware asks first and shares the answers:
+
+```rust,no_run
+# async fn show(request: laravel::http::Request) -> laravel::Result<()> {
+let gate = rustblade::Gate::new().authenticated(request.authenticated().await?);
+// .check("update", &post, request.can(PostPolicy::update, &post).await?)
+rustblade_laravel::share_gate(&gate);
+# Ok(()) }
+```
+
+Then `@auth`, `@guest`, `@can('update', post) … @elsecan(…) … @endcan`, `@cannot` and `@canany` work as in Blade. A question the gate wasn't asked is a render error, never a silent answer.
 
 ## Custom directives
 

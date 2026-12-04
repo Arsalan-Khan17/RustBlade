@@ -799,6 +799,254 @@ impl Display for Slot {
     }
 }
 
+// --- `route()` ----------------------------------------------------------------------------------
+
+type RouteResolver = dyn Fn(&str, &crate::Value, bool) -> Result<String, String> + Send + Sync;
+
+static ROUTES: std::sync::RwLock<Option<std::sync::Arc<RouteResolver>>> =
+    std::sync::RwLock::new(None);
+
+thread_local! {
+    static LAST_ERROR: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Makes `route()` in compiled templates use these named routes (decision R-7). Compiled
+/// templates have no engine to register them with, so this is process-wide; call it once at
+/// startup. The Laravel Rust adapter's `RouteHandlers::use_in_compiled_templates` uses
+/// Laravel Rust's handlers instead.
+pub fn set_routes(routes: crate::Routes) {
+    set_route_resolver(move |name, parameters, absolute| routes.url(name, parameters, absolute));
+}
+
+/// Makes `route(name, parameters, absolute)` in compiled templates call `resolver`, which
+/// returns the URL or Laravel's error message.
+pub fn set_route_resolver(
+    resolver: impl Fn(&str, &crate::Value, bool) -> Result<String, String> + Send + Sync + 'static,
+) {
+    *ROUTES
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(std::sync::Arc::new(resolver));
+}
+
+/// The message of the last `route()` that failed on this thread: a failed `route()` makes the
+/// render fail with `fmt::Error`, as compiled templates' other render errors do.
+#[must_use]
+pub fn last_error() -> Option<String> {
+    LAST_ERROR.with(|error| error.borrow().clone())
+}
+
+/// A URL from `route()`: prints the URL, or fails the render with Laravel's message (see
+/// [`last_error`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RouteUrl(Result<String, String>);
+
+impl RouteUrl {
+    /// The URL, or the error message.
+    ///
+    /// # Errors
+    ///
+    /// Laravel's message, such as `Route [x] not defined.`.
+    pub fn into_result(self) -> Result<String, String> {
+        self.0
+    }
+}
+
+impl Display for RouteUrl {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.0 {
+            Ok(url) => f.write_str(url),
+            Err(message) => {
+                LAST_ERROR.with(|error| *error.borrow_mut() = Some(message.clone()));
+                Err(fmt::Error)
+            }
+        }
+    }
+}
+
+/// `route(name, parameters, absolute)` in a compiled template. The template writes `route(…)`
+/// with one to three arguments, as in Blade.
+#[doc(hidden)]
+#[must_use]
+pub fn route(name: &str, parameters: crate::Value, absolute: bool) -> RouteUrl {
+    let resolver = ROUTES
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    RouteUrl(match resolver {
+        Some(resolver) => resolver(name, &parameters, absolute),
+        None => Err(format!(
+            "Route [{name}] not defined: compiled templates' routes are registered with `rustblade::compiled::set_routes`"
+        )),
+    })
+}
+
+/// One route parameter in a compiled template: a string, a number, an `Option` (`None` leaves
+/// an optional parameter out), or a model through [`model`].
+pub trait RouteArg {
+    /// The value, as runtime templates see it.
+    fn to_route_value(&self) -> crate::Value;
+}
+
+macro_rules! route_arg {
+    ($($type:ty),*) => {
+        $(impl RouteArg for $type {
+            fn to_route_value(&self) -> crate::Value {
+                crate::Value::from(self.clone())
+            }
+        })*
+    };
+}
+
+route_arg!(String, bool, f64);
+
+impl RouteArg for str {
+    fn to_route_value(&self) -> crate::Value {
+        crate::Value::from(self)
+    }
+}
+
+macro_rules! route_arg_int {
+    ($($type:ty),*) => {
+        $(impl RouteArg for $type {
+            fn to_route_value(&self) -> crate::Value {
+                i64::try_from(*self).map_or_else(|_| crate::Value::from(self.to_string()), crate::Value::Int)
+            }
+        })*
+    };
+}
+
+route_arg_int!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
+
+impl<T: RouteArg + ?Sized> RouteArg for &T {
+    fn to_route_value(&self) -> crate::Value {
+        (**self).to_route_value()
+    }
+}
+
+impl<T: RouteArg> RouteArg for Option<T> {
+    fn to_route_value(&self) -> crate::Value {
+        self.as_ref()
+            .map_or(crate::Value::Null, RouteArg::to_route_value)
+    }
+}
+
+impl RouteArg for crate::Value {
+    fn to_route_value(&self) -> crate::Value {
+        self.clone()
+    }
+}
+
+/// A model as a route parameter: its `id`, or the field the placeholder names (`{post:slug}`).
+#[derive(Clone, Debug)]
+pub struct Model(crate::Value);
+
+/// `route("posts.show", model(&post))`: `post`, serialized, as a model.
+///
+/// # Panics
+///
+/// Panics if `value` can't be serialized.
+#[must_use]
+pub fn model<T: Serialize + ?Sized>(value: &T) -> Model {
+    Model(crate::to_value(value).expect("a model must serialize"))
+}
+
+impl RouteArg for Model {
+    fn to_route_value(&self) -> crate::Value {
+        self.0.clone()
+    }
+}
+
+/// `route()`'s parameters in a compiled template, as Laravel Rust's `url::route` takes them:
+/// `()`, one [`RouteArg`], a tuple of two to four in order, or `[("name", value)]` pairs.
+pub trait RouteArgs {
+    /// The parameters, as runtime templates pass them.
+    fn to_route_value(self) -> crate::Value;
+}
+
+impl RouteArgs for () {
+    fn to_route_value(self) -> crate::Value {
+        crate::Value::Null
+    }
+}
+
+impl<T: RouteArg> RouteArgs for T {
+    fn to_route_value(self) -> crate::Value {
+        crate::Value::from(vec![RouteArg::to_route_value(&self)])
+    }
+}
+
+macro_rules! route_args_tuple {
+    ($($name:ident),+) => {
+        impl<$($name: RouteArg),+> RouteArgs for ($($name,)+) {
+            #[allow(non_snake_case)]
+            fn to_route_value(self) -> crate::Value {
+                let ($($name,)+) = self;
+                crate::Value::from(vec![$(RouteArg::to_route_value(&$name)),+])
+            }
+        }
+    };
+}
+
+route_args_tuple!(A, B);
+route_args_tuple!(A, B, C);
+route_args_tuple!(A, B, C, D);
+
+impl<K: AsRef<str>, V: RouteArg, const N: usize> RouteArgs for [(K, V); N] {
+    fn to_route_value(self) -> crate::Value {
+        crate::Value::from(
+            self.iter()
+                .map(|(key, value)| (key.as_ref(), value.to_route_value()))
+                .collect::<crate::Map>(),
+        )
+    }
+}
+
+impl<K: AsRef<str>, V: RouteArg> RouteArgs for Vec<(K, V)> {
+    fn to_route_value(self) -> crate::Value {
+        crate::Value::from(
+            self.iter()
+                .map(|(key, value)| (key.as_ref(), value.to_route_value()))
+                .collect::<crate::Map>(),
+        )
+    }
+}
+
+// --- `@can` and `@auth` --------------------------------------------------------------------------
+
+/// A value for `@can`'s arguments, as runtime templates see it.
+///
+/// # Errors
+///
+/// Fails if `value` can't be serialized.
+#[doc(hidden)]
+pub fn gate_value<T: Serialize + ?Sized>(value: &T) -> Result<crate::Value, fmt::Error> {
+    value_of(value)
+}
+
+/// `@can`, `@cannot`, `@canany`, `@auth` and `@guest` in a compiled template: the same test as
+/// at runtime, on the `__gate` passed to `view!`.
+///
+/// # Errors
+///
+/// Fails, with the message in [`last_error`], when the gate wasn't told the answer.
+#[doc(hidden)]
+pub fn gate_test(
+    gate: &crate::Gate,
+    kind: &str,
+    args: &[crate::Value],
+) -> Result<bool, fmt::Error> {
+    let mut all = vec![crate::Value::from(kind), value_of(gate)?];
+    all.extend_from_slice(args);
+    match crate::gate::test(&all) {
+        Ok(crate::Value::Bool(allowed)) => Ok(allowed),
+        Ok(_) => Err(fmt::Error),
+        Err(message) => {
+            LAST_ERROR.with(|error| *error.borrow_mut() = Some(message));
+            Err(fmt::Error)
+        }
+    }
+}
+
 // --- `@env` and `@each` ------------------------------------------------------------------------
 
 static ENVIRONMENT: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);

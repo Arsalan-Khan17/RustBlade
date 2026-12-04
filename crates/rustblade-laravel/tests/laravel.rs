@@ -646,3 +646,124 @@ async fn route_builds_laravels_urls_on_the_request_origin() {
         .assert_ok()
         .assert_see_html("https://acme.test/articles?tag=rust /articles/hello");
 }
+
+// --- route() from Laravel Rust's handlers (decision R-7) -------------------------------------
+
+mod handlers {
+    pub mod articles {
+        pub async fn index() -> &'static str {
+            "index"
+        }
+        pub async fn show() -> &'static str {
+            "show"
+        }
+    }
+    pub mod archive {
+        pub async fn month() -> &'static str {
+            "month"
+        }
+    }
+}
+
+struct HandlerRoutesProvider;
+
+impl ServiceProvider for HandlerRoutesProvider {
+    fn register(&self, app: &mut Registrar) {
+        app.views().engine(
+            "blade.rs",
+            BladeEngine::new().route_handlers(
+                rustblade_laravel::RouteHandlers::new()
+                    .add("articles", handlers::articles::index)
+                    .add("articles.show", handlers::articles::show)
+                    .add("archive", handlers::archive::month),
+            ),
+        );
+    }
+}
+
+/// Blade names map to Laravel Rust handlers, so the URI comes from Laravel Rust's route table:
+/// the template doesn't repeat it.
+#[tokio::test]
+async fn route_uses_laravel_rusts_handlers() {
+    let root = Root::new(
+        "handler-routes",
+        &[(
+            "resources/views/links.blade.rs",
+            "{{ route('articles') }}|{{ route('articles', { 'tag': 'rust lang' }) }}|{{ route('articles.show', [article]) }}|{{ route('articles.show', [article], false) }}|{{ route('archive', [2024, 5]) }}|{{ route('archive', { 'year': 2024, 'month': 5, 'page': 2 }) }}",
+        )],
+    );
+    let app = configure(&root, false)
+        .with_providers(|providers| {
+            providers.add(HandlerRoutesProvider);
+        })
+        .with_routing(|routing, _| {
+            routing.routes(|route: &mut Router| {
+                route.get("/articles", handlers::articles::index);
+                route.get("/articles/{article:slug}", handlers::articles::show);
+                route.get("/archive/{year}/{month}", handlers::archive::month);
+            });
+        })
+        .create();
+    let html = render(
+        &app,
+        view(
+            "links",
+            data! { article => serde_json::json!({ "id": 1, "slug": "hello-world" }) },
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        html,
+        // Laravel Rust's own encoding: a space in the query string is `+` (Laravel: `%20`).
+        "https://acme.test/articles|https://acme.test/articles?tag=rust+lang|https://acme.test/articles/hello-world|/articles/hello-world|https://acme.test/archive/2024/5|https://acme.test/archive/2024/5?page=2"
+    );
+
+    // A name that isn't registered: Laravel's message.
+    let root = Root::new(
+        "handler-routes-missing",
+        &[("resources/views/missing.blade.rs", "{{ route('nope') }}")],
+    );
+    let app = configure(&root, false)
+        .with_providers(|providers| {
+            providers.add(HandlerRoutesProvider);
+        })
+        .create();
+    let error = render(&app, view("missing", data! {})).await.unwrap_err();
+    assert!(
+        format!("{error:?}").contains("Route [nope] not defined."),
+        "{error:?}"
+    );
+}
+
+/// A handler (or middleware) shares the request's gate, and `@can`/`@auth` read it.
+#[tokio::test]
+async fn shared_gate_answers_can_and_auth() {
+    let root = Root::new(
+        "gate",
+        &[(
+            "resources/views/post.blade.rs",
+            "@auth in @endauth|@can('update', post) edit @else read-only @endcan",
+        )],
+    );
+    let app = configure(&root, false)
+        .with_routing(|routing, _| {
+            routing.routes(|route: &mut Router| {
+                route.get("/post", || async {
+                    let post = serde_json::json!({ "id": 1 });
+                    // In an application: `request.authenticated().await?` and
+                    // `request.can(PostPolicy::update, &post).await?`.
+                    let gate = rustblade::Gate::new()
+                        .authenticated(true)
+                        .check("update", &post, false);
+                    rustblade_laravel::share_gate(&gate);
+                    view("post", data! { post })
+                });
+            });
+        })
+        .create();
+    app.get("/post")
+        .await
+        .assert_ok()
+        .assert_see_html(" in | read-only ");
+}

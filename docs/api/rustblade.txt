@@ -38,6 +38,14 @@ pub rustblade::compiled::Loop::last: bool
 pub rustblade::compiled::Loop::odd: bool
 pub rustblade::compiled::Loop::parent: core::option::Option<&'a rustblade::compiled::Loop<'a>>
 pub rustblade::compiled::Loop::remaining: usize
+pub struct rustblade::compiled::Model(_)
+impl rustblade::compiled::RouteArg for rustblade::compiled::Model
+pub fn rustblade::compiled::Model::to_route_value(&self) -> rustblade_core::value::Value
+pub struct rustblade::compiled::RouteUrl(_)
+impl rustblade::compiled::RouteUrl
+pub fn rustblade::compiled::RouteUrl::into_result(self) -> core::result::Result<alloc::string::String, alloc::string::String>
+impl core::fmt::Display for rustblade::compiled::RouteUrl
+pub fn rustblade::compiled::RouteUrl::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct rustblade::compiled::Slot
 pub rustblade::compiled::Slot::attributes: rustblade::compiled::Attributes
 impl rustblade::compiled::Slot
@@ -103,6 +111,60 @@ impl<T: rustblade::compiled::IsHtml + ?core::marker::Sized> rustblade::compiled:
 pub fn &T::write_html(&self, &mut alloc::string::String)
 impl<T: rustblade::compiled::IsHtml> rustblade::compiled::IsHtml for core::option::Option<T>
 pub fn core::option::Option<T>::write_html(&self, &mut alloc::string::String)
+pub trait rustblade::compiled::RouteArg
+pub fn rustblade::compiled::RouteArg::to_route_value(&self) -> rustblade_core::value::Value
+impl rustblade::compiled::RouteArg for alloc::string::String
+pub fn alloc::string::String::to_route_value(&self) -> rustblade_core::value::Value
+impl rustblade::compiled::RouteArg for bool
+pub fn bool::to_route_value(&self) -> rustblade_core::value::Value
+impl rustblade::compiled::RouteArg for f64
+pub fn f64::to_route_value(&self) -> rustblade_core::value::Value
+impl rustblade::compiled::RouteArg for i16
+pub fn i16::to_route_value(&self) -> rustblade_core::value::Value
+impl rustblade::compiled::RouteArg for i32
+pub fn i32::to_route_value(&self) -> rustblade_core::value::Value
+impl rustblade::compiled::RouteArg for i64
+pub fn i64::to_route_value(&self) -> rustblade_core::value::Value
+impl rustblade::compiled::RouteArg for i8
+pub fn i8::to_route_value(&self) -> rustblade_core::value::Value
+impl rustblade::compiled::RouteArg for isize
+pub fn isize::to_route_value(&self) -> rustblade_core::value::Value
+impl rustblade::compiled::RouteArg for rustblade::compiled::Model
+pub fn rustblade::compiled::Model::to_route_value(&self) -> rustblade_core::value::Value
+impl rustblade::compiled::RouteArg for rustblade_core::value::Value
+pub fn rustblade_core::value::Value::to_route_value(&self) -> rustblade_core::value::Value
+impl rustblade::compiled::RouteArg for str
+pub fn str::to_route_value(&self) -> rustblade_core::value::Value
+impl rustblade::compiled::RouteArg for u16
+pub fn u16::to_route_value(&self) -> rustblade_core::value::Value
+impl rustblade::compiled::RouteArg for u32
+pub fn u32::to_route_value(&self) -> rustblade_core::value::Value
+impl rustblade::compiled::RouteArg for u64
+pub fn u64::to_route_value(&self) -> rustblade_core::value::Value
+impl rustblade::compiled::RouteArg for u8
+pub fn u8::to_route_value(&self) -> rustblade_core::value::Value
+impl rustblade::compiled::RouteArg for usize
+pub fn usize::to_route_value(&self) -> rustblade_core::value::Value
+impl<T: rustblade::compiled::RouteArg + ?core::marker::Sized> rustblade::compiled::RouteArg for &T
+pub fn &T::to_route_value(&self) -> rustblade_core::value::Value
+impl<T: rustblade::compiled::RouteArg> rustblade::compiled::RouteArg for core::option::Option<T>
+pub fn core::option::Option<T>::to_route_value(&self) -> rustblade_core::value::Value
+pub trait rustblade::compiled::RouteArgs
+pub fn rustblade::compiled::RouteArgs::to_route_value(self) -> rustblade_core::value::Value
+impl rustblade::compiled::RouteArgs for ()
+pub fn ()::to_route_value(self) -> rustblade_core::value::Value
+impl<A: rustblade::compiled::RouteArg, B: rustblade::compiled::RouteArg, C: rustblade::compiled::RouteArg, D: rustblade::compiled::RouteArg> rustblade::compiled::RouteArgs for (A, B, C, D)
+pub fn (A, B, C, D)::to_route_value(self) -> rustblade_core::value::Value
+impl<A: rustblade::compiled::RouteArg, B: rustblade::compiled::RouteArg, C: rustblade::compiled::RouteArg> rustblade::compiled::RouteArgs for (A, B, C)
+pub fn (A, B, C)::to_route_value(self) -> rustblade_core::value::Value
+impl<A: rustblade::compiled::RouteArg, B: rustblade::compiled::RouteArg> rustblade::compiled::RouteArgs for (A, B)
+pub fn (A, B)::to_route_value(self) -> rustblade_core::value::Value
+impl<K: core::convert::AsRef<str>, V: rustblade::compiled::RouteArg, const N: usize> rustblade::compiled::RouteArgs for [(K, V); N]
+pub fn [(K, V); N]::to_route_value(self) -> rustblade_core::value::Value
+impl<K: core::convert::AsRef<str>, V: rustblade::compiled::RouteArg> rustblade::compiled::RouteArgs for alloc::vec::Vec<(K, V)>
+pub fn alloc::vec::Vec<(K, V)>::to_route_value(self) -> rustblade_core::value::Value
+impl<T: rustblade::compiled::RouteArg> rustblade::compiled::RouteArgs for T
+pub fn T::to_route_value(self) -> rustblade_core::value::Value
 pub trait rustblade::compiled::Template
 pub fn rustblade::compiled::Template::render(&self) -> core::result::Result<alloc::string::String, core::fmt::Error>
 pub fn rustblade::compiled::Template::render_fragment(&self, &str) -> core::result::Result<core::option::Option<alloc::string::String>, core::fmt::Error>
@@ -152,7 +214,11 @@ pub fn &T::to_attr_value(&self) -> core::option::Option<rustblade::compiled::Att
 impl<T: rustblade::compiled::ToAttrValue> rustblade::compiled::ToAttrValue for core::option::Option<T>
 pub fn core::option::Option<T>::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
 pub fn rustblade::compiled::environment() -> alloc::string::String
+pub fn rustblade::compiled::last_error() -> core::option::Option<alloc::string::String>
+pub fn rustblade::compiled::model<T: serde_core::ser::Serialize + ?core::marker::Sized>(&T) -> rustblade::compiled::Model
 pub fn rustblade::compiled::set_environment(impl core::convert::Into<alloc::string::String>)
+pub fn rustblade::compiled::set_route_resolver(impl core::ops::function::Fn(&str, &rustblade_core::value::Value, bool) -> core::result::Result<alloc::string::String, alloc::string::String> + core::marker::Send + core::marker::Sync + 'static)
+pub fn rustblade::compiled::set_routes(rustblade::Routes)
 pub macro rustblade::context!
 #[non_exhaustive] pub enum rustblade::ErrorKind
 pub rustblade::ErrorKind::Context
@@ -242,6 +308,16 @@ pub fn rustblade::FileSystemLoader::with_root(self, impl core::convert::Into<std
 impl rustblade::Loader for rustblade::FileSystemLoader
 pub fn rustblade::FileSystemLoader::load(&self, &rustblade::ViewName) -> core::result::Result<rustblade::Source, rustblade::LoadError>
 pub fn rustblade::FileSystemLoader::stamp(&self, &rustblade::ViewName) -> core::option::Option<rustblade::Stamp>
+pub struct rustblade::Gate
+impl rustblade::Gate
+pub fn rustblade::Gate::allow(self, impl core::convert::Into<alloc::string::String>, impl serde_core::ser::Serialize) -> Self
+pub const fn rustblade::Gate::authenticated(self, bool) -> Self
+pub fn rustblade::Gate::check(self, impl core::convert::Into<alloc::string::String>, impl serde_core::ser::Serialize, bool) -> Self
+pub fn rustblade::Gate::deny(self, impl core::convert::Into<alloc::string::String>, impl serde_core::ser::Serialize) -> Self
+pub fn rustblade::Gate::guard(self, impl core::convert::Into<alloc::string::String>, bool) -> Self
+pub fn rustblade::Gate::new() -> Self
+impl serde_core::ser::Serialize for rustblade::Gate
+pub fn rustblade::Gate::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct rustblade::InvalidName
 pub rustblade::InvalidName::name: alloc::string::String
 pub struct rustblade::MemoryLoader
@@ -257,6 +333,7 @@ impl rustblade::RenderRequest
 pub fn rustblade::RenderRequest::data(self, rustblade_core::value::Map) -> Self
 pub const fn rustblade::RenderRequest::escape(self, rustblade::Escape) -> Self
 pub fn rustblade::RenderRequest::fragment(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rustblade::RenderRequest::gate(self, &rustblade::Gate) -> Self
 pub fn rustblade::RenderRequest::helper(self, &str, impl core::ops::function::Fn(&[rustblade_core::value::Value]) -> core::result::Result<rustblade_core::value::Value, alloc::string::String> + core::marker::Send + core::marker::Sync + 'static) -> Self
 pub fn rustblade::RenderRequest::shared(self, rustblade_core::value::Map) -> Self
 pub fn rustblade::RenderRequest::source(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
@@ -316,6 +393,7 @@ pub const rustblade::DEFAULT_MAX_LOOP_ITERATIONS: u64
 pub const rustblade::DEFAULT_MAX_OUTPUT_BYTES: usize
 pub const rustblade::DEFAULT_MAX_TEMPLATE_BYTES: u64
 pub const rustblade::EXTENSION: &str
+pub const rustblade::GATE_VARIABLE: &str
 pub trait rustblade::Component: core::marker::Send + core::marker::Sync + 'static
 pub fn rustblade::Component::data(&self, &rustblade_core::value::Map) -> core::result::Result<rustblade::Context, alloc::string::String>
 pub fn rustblade::Component::props(&self) -> &[&str]

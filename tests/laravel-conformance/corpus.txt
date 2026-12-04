@@ -365,3 +365,51 @@ child e
 Body</x-apanel>
 === data/aware-slots.json
 {}
+=== views/cases/gate.blade.php
+@auth
+<p>signed in</p>
+@endauth
+@guest
+<p>guest</p>
+@else
+<p>member</p>
+@endguest
+@can('update', $post)
+<p>edit 1</p>
+@elsecan('publish')
+<p>publish</p>
+@else
+<p>no</p>
+@endcan
+@can('update', $other)
+<p>edit 2</p>
+@elsecan('publish')
+<p>publish instead</p>
+@endcan
+@cannot('delete', $post)
+<p>cannot delete</p>
+@endcannot
+@canany(['delete', 'update'], $post)
+<p>any</p>
+@endcanany
+=== data/gate.json
+{"post": {"id": 1, "author_id": 7}, "other": {"id": 2, "author_id": 8}, "__gate": {"authenticated": true, "guards": {}, "abilities": [{"ability": "update", "arguments": [{"id": 1, "author_id": 7}], "allowed": true}, {"ability": "update", "arguments": [{"id": 2, "author_id": 8}], "allowed": false}, {"ability": "delete", "arguments": [{"id": 1, "author_id": 7}], "allowed": false}, {"ability": "publish", "arguments": [], "allowed": true}]}}
+=== views/alerts/box.blade.php
+<div class="alert alert-{{ $type }}"><h3 {{ $title->attributes }}>{{ $title }}</h3>{{ $slot }}<small>{{ $footer }}</small>{{ $secret ?? 'isolated' }}</div>
+=== views/cases/directive-component.blade.php
+@component('alerts.box', ['type' => 'error'])
+@slot('title', null, ['class' => 'big'])
+Oops & more
+@endslot
+@slot('footer', 'Fix <it>')
+Something went wrong.
+@endcomponent
+@componentFirst(['alerts.missing', 'alerts.box'], ['type' => 'info'])
+@slot('title')
+Note
+@endslot
+@slot('footer', 'ok')
+Plain
+@endComponentFirst
+=== data/directive-component.json
+{"secret": "s"}

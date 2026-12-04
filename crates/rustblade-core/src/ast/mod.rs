@@ -207,6 +207,30 @@ pub enum Node {
         /// The opening tag.
         span: Span,
     },
+    /// `@component('view', data?) … @endcomponent` and `@componentFirst([views], data?) …
+    /// @endComponentFirst`: Blade's directive form of a component. The view renders in a scope
+    /// of its own with the data, `slot` (the trimmed content) and the named slots, as Laravel's
+    /// `ManagesComponents`.
+    DirectiveComponent {
+        /// `@componentFirst`: the first argument is a list of views, the first that exists.
+        first: bool,
+        /// `[view or views, data?]`.
+        args: Vec<Expr>,
+        /// The content, including `@slot`s.
+        body: Vec<Node>,
+        /// The directive.
+        span: Span,
+    },
+    /// `@slot('name') … @endslot`, `@slot('name', null, { attributes })` with a body, or
+    /// `@slot('name', value)` without one, inside a directive component.
+    DirectiveSlot {
+        /// `[name, value?, attributes?]`.
+        args: Vec<Expr>,
+        /// The content; `None` for `@slot('name', value)`.
+        body: Option<Vec<Node>>,
+        /// The directive.
+        span: Span,
+    },
     /// `@each(view, data, iterator, empty?)`: `view` once per item of `data`, in a scope of
     /// its own holding `key` and the item named `iterator`, as Laravel's `renderEach`; when
     /// `data` is empty, the `empty` view, or the text after `raw|`.

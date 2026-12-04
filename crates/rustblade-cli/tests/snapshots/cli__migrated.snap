@@ -42,9 +42,9 @@ expression: migrated
         <span>{{ i }}</span>
     {{-- RUSTBLADE-TODO: RustBlade has no `@for` or `@while` (templates can't loop without bound); loop over a list from Rust with `@foreach` --}}@endfor
 
-    {{-- RUSTBLADE-TODO: authorization directives aren't supported; compute a boolean in Rust and use `@if` --}}@can('manage-orders')
+    @can('manage-orders')
         <a href="/orders">Manage</a>
-    {{-- RUSTBLADE-TODO: authorization directives aren't supported; compute a boolean in Rust and use `@if` --}}@endcan
+    @endcan
 
     <style>
         @media (max-width: 600px) { h1 { font-size: 1rem; } }
@@ -69,11 +69,11 @@ expression: migrated
 </body>
 </html>
 ==== partials/account.blade.rs ====
-{{-- RUSTBLADE-TODO: authorization directives aren't supported; compute a boolean in Rust and use `@if` --}}@auth
+@auth
     <p>Signed in as {{-- RUSTBLADE-TODO: the PHP function `auth()` has no Rust std equivalent or RustBlade helper; compute the value in Rust, or register a helper --}}{{ auth()->user()->name }}</p>
 @else
     <a href="{{ route('login') }}">Sign in</a>
-{{-- RUSTBLADE-TODO: authorization directives aren't supported; compute a boolean in Rust and use `@if` --}}@endauth
+@endauth
 ==== partials/footer-links.blade.rs ====
 <nav class="links">
     @foreach(links as link)
