@@ -10,4 +10,9 @@ fuzz_target!(|source: &str| {
         assert_eq!(migration.output, source);
     }
     let _ = rustblade_cli::check_source(&migration.output);
+    // Compiled templates (decision R-9): the same guarantee.
+    let compiled = rustblade_cli::migrate_with(source, rustblade_cli::Target::Compiled);
+    if compiled.converted == 0 && compiled.issues.is_empty() {
+        assert_eq!(compiled.output, source);
+    }
 });

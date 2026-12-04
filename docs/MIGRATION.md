@@ -4,13 +4,15 @@
 
 | Command | Reads | Writes | Exit code |
 |---|---|---|---|
-| `rustblade report <dir> [--json]` | `.blade.php` | nothing | 0, or 2 on an I/O error |
-| `rustblade migrate <dir> [--dry-run] [--force] [--json]` | `.blade.php` | `.blade.rs` beside each original | 0, or 2 on an I/O error |
+| `rustblade report <dir> [--compiled] [--json]` | `.blade.php` | nothing | 0, or 2 on an I/O error |
+| `rustblade migrate <dir> [--dry-run] [--force] [--compiled] [--json]` | `.blade.php` | `.blade.rs` beside each original | 0, or 2 on an I/O error |
 | `rustblade check <dir> [--json]` | `.blade.rs` | nothing | 1 if any template has an error, else 0; 2 on an I/O error |
 
 `<dir>` is a view directory such as `resources/views`. Subdirectories are included; symbolic links aren't followed.
 
 The tool never runs PHP and never changes a `.blade.php` file. `migrate` doesn't overwrite an existing `.blade.rs` file unless you pass `--force`.
+
+By default `migrate` writes **runtime templates**, rendered by `RustBlade::new` and the framework adapters. With `--compiled` it writes **compiled templates**, rendered by `view!` and `#[derive(Template)]`, whose expressions are Rust; see [Migrating to compiled templates](#migrating-to-compiled-templates---compiled).
 
 ## Workflow
 
@@ -124,3 +126,65 @@ These need a human, because they depend on the data's types at run time:
 - dynamic view names (`@include($name)`) aren't checked for existence.
 
 `check` reports the first syntax error in each file; fix it and run `check` again for the next.
+
+## Migrating to compiled templates (`--compiled`)
+
+**Decision R-9 (2026-12-04).** Compiled templates ([`docs/COMPILED.md`](COMPILED.md)) take any Rust expression, so much of what has to stay PHP in a runtime template has a Rust translation. `--compiled` writes that translation and leaves checking it to the compiler: `cargo build` reports a method your type doesn't have, or a type that doesn't fit, at the template line.
+
+```sh
+rustblade report resources/views --compiled    # what converts, for compiled templates
+rustblade migrate resources/views --compiled   # writes compiled templates
+```
+
+Then render the views with `rustblade::view!("users.index", users = &users, …)` (feature `derive`), passing the values the templates read.
+
+### What converts differently
+
+| Blade (PHP) | Compiled template (Rust) |
+|---|---|
+| `$user->fullName()`, `$post->excerpt(100)` | `user.full_name()`, `post.excerpt(100)`: method names in snake_case; property names unchanged |
+| `$post->type` | `post.r#type` (a Rust keyword after `.` is written raw) |
+| `'text'`, `"text"` | `"text"`, a Rust string |
+| `$a + $b * 2`, `-$x` | the same: Rust's operators |
+| `'Hi ' . $name . '!'` | `format!("Hi {}!", name)` |
+| `$n === 1 ? 'post' : 'posts'` | `if n == 1 { "post" } else { "posts" }` |
+| `null`, `$x === null` | `None`, `x == None` |
+| `isset($x)`, `empty($x)` | `x.is_some()`, `x.is_empty()` |
+| `@isset($notice) … @endisset` | `@if(let Some(notice) = notice) … @endif`: inside, `notice` is the value |
+| `@isset($user->nick)` | `@if(user.nick.is_some())` |
+| `@empty($items) … @endempty` | `@if(items.is_empty()) … @endif` |
+| `[1, 2, 3]` | `[1, 2, 3]` |
+| `@include('row', ['user' => $u])` | `@include('row', { user: u })` |
+| `@class(['p-4', 'on' => $on])`, `$attributes->merge(['role' => 'alert'])` | `@class([("p-4", true), ("on", on)])`, `attributes.merge([("role", "alert")])` |
+| `@props(['user', 'type' => 'info'])` | `@props(['user', 'type' => "info"])` |
+| `@case('admin')` | `@case("admin")`, a Rust pattern |
+| `@csrf` | Laravel's hidden field, reading a `csrf_token` variable you pass in |
+| `:message="'Saved: ' . $name"` | `:message='format!("Saved: {}", name)'`: the attribute takes `'` quotes when the Rust holds `"` |
+
+View, section and stack names keep Blade's quotes (`@include('rows.user')`). Each translation is parsed as a Rust expression before it's written.
+
+### Warnings specific to compiled templates
+
+- `.` became `format!`: values print with Rust's `Display`, so `true` prints `true` (PHP: `1`), and an `Option` doesn't compile there.
+- `/` on two integers is integer division in Rust (`7 / 2` is 3; PHP gives 3.5).
+- `empty()` became `.is_empty()`: PHP's `empty` is also true for `0`, `"0"`, `false` and `null`.
+- `@csrf` needs a `csrf_token` variable.
+
+### Still manual in compiled templates
+
+| Construct | What to do |
+|---|---|
+| `??`, `?:` | for an `Option`, `value.unwrap_or(default)` (`.as_deref().unwrap_or("…")` for text); `if … { … } else { … }` |
+| `?->` | `value.as_ref().map(\|v\| …)`, or unwrap it in Rust |
+| PHP functions without a Rust std equivalent (`route()`, `__()`, `now()` …), static calls, `$this` | compute the value in Rust and pass it in, or call your own Rust function |
+| Laravel's helpers and directives (`url()`, `asset()`, `old()`, `@error`, `@session`, `@vite`) | they exist only in runtime templates, through the Laravel Rust adapter: pass the values in |
+| PHP arrays with keys, outside include data, `@class`/`@style` and attribute-bag methods | build a struct or a map in Rust |
+| `@case($variable)` | a name in a Rust pattern matches anything: use `@if` |
+| `@extends` with data, `@includeIf`/`@includeWhen`/`@includeUnless`/`@includeFirst`, `<x-dynamic-component>`, namespaced components, slot attributes, `@aware` | not supported in compiled templates (`docs/COMPILED.md`, "Not supported") |
+| everything listed as manual for runtime templates that isn't in the tables above (`@php`, `@auth`, class components …) | as for runtime templates |
+
+### Measured
+
+- **laravel.io** (136 views, commit `8a95a7a`): `report` lists 793 items needing manual work; `report --compiled` lists **573**, with 1,353 constructs converting automatically instead of 1,133. Of the 573, `route()` accounts for 154 and probable class components for 111.
+- **End to end:** `crates/rustblade/tests/migrated` holds Blade views (a layout, a partial, a component, a page with method calls, a ternary, concatenation, arithmetic, `@isset`, `@switch`, `@csrf` and `@method`). `rustblade migrate --compiled` converts them with no TODO, and `tests/migrated.rs` renders the result with `view!` and Rust types mirroring the PHP classes. The HTML equals what Laravel 13.45 renders from the originals, apart from whitespace (D-8, as in the Laravel conformance suite).
+- **What the compiler then asks for** in that test: Rust types for the data, and `@switch` on a `&str` (a `String` field needs `@switch(team.plan.as_str())`).

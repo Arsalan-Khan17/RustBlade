@@ -294,3 +294,19 @@ fn class_and_style_take_rust_tuples() {
         "<div class=\"p-4 active\"></div><p style=\"color: red; font-weight: bold;\"></p>"
     );
 }
+
+/// Regression test: a child's `@push` outside its sections was dropped (0.3.0). Blade runs the
+/// whole child template, in source order, before its layout.
+#[test]
+fn pushes_outside_sections_reach_the_layouts_stacks() {
+    let title = "Pushed";
+    let compiled = rustblade::view!("pushing", root = "tests/compiled", title);
+    let expected = runtime("compiled-runtime")
+        .render("pushing", &context! { title => title })
+        .unwrap();
+    assert_eq!(compiled, expected);
+    assert!(
+        compiled.contains("<link rel=\"c\">\n<link rel=\"a\">\n<link rel=\"b\">"),
+        "{compiled:?}"
+    );
+}

@@ -686,9 +686,10 @@ rustblade report resources/views             # what converts, what needs work, a
 rustblade migrate resources/views --dry-run  # what would be written
 rustblade migrate resources/views            # writes .blade.rs beside each .blade.php
 rustblade check resources/views              # parses every .blade.rs; exit code 1 on errors
+rustblade migrate resources/views --compiled # compiled templates for view!: expressions become Rust
 ```
 
-The tool never runs PHP and never changes `.blade.php` files. It converts only constructs with an exact RustBlade equivalent; everything else is kept as written behind a `{{-- RUSTBLADE-TODO: reason --}}` comment. See [docs/MIGRATION.md](docs/MIGRATION.md).
+The tool never runs PHP and never changes `.blade.php` files. It converts only constructs with an exact RustBlade equivalent; everything else is kept as written behind a `{{-- RUSTBLADE-TODO: reason --}}` comment. With `--compiled` (unreleased), method calls on your data, arithmetic, concatenation and the ternary operator become Rust, which `cargo build` checks: on laravel.io's views, that leaves 573 items for manual work instead of 793. See [docs/MIGRATION.md](docs/MIGRATION.md).
 
 ## Crates
 

@@ -3,7 +3,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::migrate::{Migration, migrate};
+use crate::migrate::{Migration, Target, migrate_with};
 
 /// Every file under `root` whose name ends with `suffix`, sorted. Symbolic links aren't followed.
 ///
@@ -110,7 +110,8 @@ pub struct WriteResult {
     pub converted: usize,
     /// How many places carry a `RUSTBLADE-TODO` comment.
     pub todo: usize,
-    /// Whether the migrated file is valid RustBlade as written. Files with TODOs usually aren't
+    /// Whether the migrated file is valid RustBlade as written (for compiled templates: its
+    /// template syntax; `cargo build` checks the Rust). Files with TODOs usually aren't
     /// until they are finished; `rustblade check` shows where.
     pub parses: bool,
 }
@@ -121,6 +122,20 @@ pub struct WriteResult {
 ///
 /// Fails if a file can't be read or written.
 pub fn migrate_dir(root: &Path, dry_run: bool, force: bool) -> io::Result<Vec<WriteResult>> {
+    migrate_dir_with(root, dry_run, force, Target::Runtime)
+}
+
+/// Migrates every `.blade.php` file under `root` for `target`.
+///
+/// # Errors
+///
+/// Fails if a file can't be read or written.
+pub fn migrate_dir_with(
+    root: &Path,
+    dry_run: bool,
+    force: bool,
+    kind: Target,
+) -> io::Result<Vec<WriteResult>> {
     let mut results = Vec::new();
     for path in find(root, ".blade.php")? {
         let source = std::fs::read_to_string(&path)?;
@@ -129,7 +144,7 @@ pub fn migrate_dir(root: &Path, dry_run: bool, force: bool) -> io::Result<Vec<Wr
             issues,
             converted,
             ..
-        } = migrate(&source);
+        } = migrate_with(&source, kind);
         let target = target(&path);
         // `symlink_metadata` doesn't follow links, so a link at the target (even a dangling
         // one) is never written through to wherever it points.
@@ -160,7 +175,12 @@ pub fn migrate_dir(root: &Path, dry_run: bool, force: bool) -> io::Result<Vec<Wr
                 .iter()
                 .filter(|issue| issue.severity == crate::Severity::Manual)
                 .count(),
-            parses: rustblade_core::parser::parse(&output).is_ok(),
+            parses: match kind {
+                Target::Runtime => rustblade_core::parser::parse(&output).is_ok(),
+                // The expressions are Rust, checked when the crate builds; the template's own
+                // syntax is read by RustBlade's lexer, as `view!` reads it.
+                Target::Compiled => rustblade_core::lexer::tokenize(&output).is_ok(),
+            },
         });
     }
     Ok(results)

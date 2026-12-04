@@ -17,6 +17,9 @@ rustblade report resources/views             # what converts automatically, what
 rustblade migrate resources/views --dry-run  # what would be written
 rustblade migrate resources/views            # writes a .blade.rs beside each .blade.php
 rustblade check resources/views              # parses every .blade.rs and reports problems
+
+rustblade report resources/views --compiled  # the same, for compiled templates (view!)
+rustblade migrate resources/views --compiled
 ```
 
 Every command takes `--json` for machine-readable output. `migrate` never overwrites an existing `.blade.rs` unless given `--force`.
@@ -45,7 +48,20 @@ It handles the rest in one of two ways:
 
 `check` fails until those lines are rewritten.
 
-Run on [laravel.io](https://github.com/laravelio/laravel.io)'s 136 views, 1,133 constructs converted automatically and 793 needed manual work. The main blockers were method calls on models, `route()`, class components and `@can`. The [migration guide](https://github.com/Arsalan-Khan17/RustBlade/blob/main/docs/MIGRATION.md) lists every rule and reason.
+Run on [laravel.io](https://github.com/laravelio/laravel.io)'s 136 views, 1,133 constructs converted automatically and 793 needed manual work. The main blockers were method calls on models, `route()`, class components and `@can`.
+
+## Migrating to compiled templates
+
+With `--compiled`, `migrate` writes templates for `rustblade::view!` (feature `derive`), whose expressions are Rust. Method calls on your data, arithmetic, concatenation and the ternary operator then convert, and `cargo build` checks them:
+
+```blade
+{{-- Blade --}}
+<li>{{ $user->fullName() }}: {{ $user->posts_count === 1 ? 'post' : 'posts' }}</li>
+{{-- rustblade migrate --compiled --}}
+<li>{{ user.full_name() }}: {{ if user.posts_count == 1 { "post" } else { "posts" } }}</li>
+```
+
+On laravel.io, `report --compiled` leaves 573 items for manual work instead of 793. A test in the repository renders migrated views with `view!` and compares them with Laravel 13.45's HTML for the original views. The [migration guide](https://github.com/Arsalan-Khan17/RustBlade/blob/main/docs/MIGRATION.md) lists every rule and reason.
 
 ## Stability
 

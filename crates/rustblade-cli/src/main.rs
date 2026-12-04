@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use rustblade_cli::{Outcome, Severity, check_dir, migrate_dir, report_dir};
+use rustblade_cli::{Outcome, Severity, Target, check_dir, migrate_dir_with, report_dir_with};
 
 #[derive(Parser)]
 #[command(name = "rustblade", version, about)]
@@ -28,6 +28,9 @@ enum Command {
     Report {
         /// The view directory, such as `resources/views`.
         path: PathBuf,
+        /// Report on migrating to compiled templates (`view!`), whose expressions are Rust.
+        #[arg(long)]
+        compiled: bool,
         /// Print JSON instead of text.
         #[arg(long)]
         json: bool,
@@ -42,10 +45,22 @@ enum Command {
         /// Overwrite existing `.blade.rs` files.
         #[arg(long)]
         force: bool,
+        /// Write compiled templates (`view!`, `#[derive(Template)]`), whose expressions are
+        /// Rust: method calls on your data convert, and `cargo build` checks them.
+        #[arg(long)]
+        compiled: bool,
         /// Print JSON instead of text.
         #[arg(long)]
         json: bool,
     },
+}
+
+fn target(compiled: bool) -> Target {
+    if compiled {
+        Target::Compiled
+    } else {
+        Target::Runtime
+    }
 }
 
 fn json<T: serde::Serialize>(value: &T) -> String {
@@ -99,9 +114,10 @@ fn run(cli: Cli) -> std::io::Result<ExitCode> {
         }
         Command::Report {
             path,
+            compiled,
             json: as_json,
         } => {
-            let report = report_dir(&path)?;
+            let report = report_dir_with(&path, target(compiled))?;
             if as_json {
                 println!("{}", json(&report));
             } else {
@@ -143,9 +159,10 @@ fn run(cli: Cli) -> std::io::Result<ExitCode> {
             path,
             dry_run,
             force,
+            compiled,
             json: as_json,
         } => {
-            let results = migrate_dir(&path, dry_run, force)?;
+            let results = migrate_dir_with(&path, dry_run, force, target(compiled))?;
             if as_json {
                 println!("{}", json(&results));
             } else {
@@ -173,12 +190,17 @@ fn run(cli: Cli) -> std::io::Result<ExitCode> {
                 }
                 let todo: usize = results.iter().map(|r| r.todo).sum();
                 println!(
-                    "{} file(s){}; {todo} RUSTBLADE-TODO item(s). Run `rustblade report` for the reasons and `rustblade check` after finishing them.",
+                    "{} file(s){}; {todo} RUSTBLADE-TODO item(s). {}",
                     results.len(),
                     if dry_run {
                         ", nothing written (dry run)"
                     } else {
                         ""
+                    },
+                    if compiled {
+                        "Run `rustblade report --compiled` for the reasons; after finishing them, `cargo build` checks the templates you render with `view!`."
+                    } else {
+                        "Run `rustblade report` for the reasons and `rustblade check` after finishing them."
                     }
                 );
             }

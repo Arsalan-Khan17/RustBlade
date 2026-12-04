@@ -3,7 +3,7 @@
 use std::io;
 use std::path::Path;
 
-use crate::migrate::{Issue, Severity, migrate};
+use crate::migrate::{Issue, Severity, Target, migrate_with};
 use crate::project::{component_exists, display, find, view_exists};
 
 /// The report for one `.blade.php` file.
@@ -36,10 +36,19 @@ pub struct Report {
 ///
 /// Fails if the directory or a file can't be read.
 pub fn report_dir(root: &Path) -> io::Result<Report> {
+    report_dir_with(root, Target::Runtime)
+}
+
+/// Reports on every `.blade.php` file under `root`, migrating for `target`.
+///
+/// # Errors
+///
+/// Fails if the directory or a file can't be read.
+pub fn report_dir_with(root: &Path, target: Target) -> io::Result<Report> {
     let mut files = Vec::new();
     for path in find(root, ".blade.php")? {
         let source = std::fs::read_to_string(&path)?;
-        let migration = migrate(&source);
+        let migration = migrate_with(&source, target);
         let mut issues = migration.issues;
         for reference in &migration.references {
             let name = reference.name.as_str();

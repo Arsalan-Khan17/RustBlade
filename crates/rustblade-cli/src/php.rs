@@ -1,5 +1,10 @@
 //! Translates the subset of PHP expressions that has a RustBlade equivalent.
 //!
+//! Two targets ([`Target`]): runtime templates take RustBlade's expression language; compiled
+//! templates (decision R-9) take Rust, so method calls, arithmetic, concatenation (as
+//! `format!`) and the ternary operator (as `if … else …`) convert too, and every translation
+//! is checked by parsing it as a Rust expression.
+//!
 //! Anything else is refused with a reason, never guessed: string concatenation, arithmetic,
 //! ternaries, method calls on application data, static calls, closures, string interpolation,
 //! casts, and functions without a RustBlade helper. Every translation is checked by parsing it
@@ -7,6 +12,8 @@
 
 use rustblade_core::diagnostics::Span;
 use rustblade_core::expression::parse_expression;
+
+use crate::migrate::Target;
 
 #[derive(Clone, Debug, PartialEq)]
 enum Tok {
@@ -151,6 +158,159 @@ fn quote(value: &str) -> String {
     out
 }
 
+/// A Rust string literal for `value`.
+fn rust_string(value: &str) -> String {
+    let mut out = String::from("\"");
+    for c in value.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\0' => out.push_str("\\0"),
+            c if c.is_control() => out.push_str(&format!("\\u{{{:x}}}", u32::from(c))),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// The text of a literal written by [`rust_string`], or `None` for any other expression.
+fn rust_string_text(expr: &str) -> Option<String> {
+    let inner = expr.strip_prefix('"')?.strip_suffix('"')?;
+    let mut out = String::new();
+    let mut chars = inner.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => return None,
+            '\\' => match chars.next()? {
+                '\\' => out.push('\\'),
+                '"' => out.push('"'),
+                'n' => out.push('\n'),
+                'r' => out.push('\r'),
+                't' => out.push('\t'),
+                '0' => out.push('\0'),
+                'u' => {
+                    let code: String = chars.by_ref().take_while(|&c| c != '}').collect();
+                    let code = code.strip_prefix('{')?;
+                    out.push(char::from_u32(u32::from_str_radix(code, 16).ok()?)?);
+                }
+                _ => return None,
+            },
+            c => out.push(c),
+        }
+    }
+    Some(out)
+}
+
+/// PHP's `a . b . c` as Rust: `format!("{}{}{}", a, b, c)`, with literal parts written into the
+/// format string.
+fn concat(parts: Vec<String>) -> String {
+    let mut format = String::new();
+    let mut text = String::new();
+    let mut args = Vec::new();
+    for part in parts {
+        match rust_string_text(&part) {
+            Some(literal) => {
+                format.push_str(&literal.replace('{', "{{").replace('}', "}}"));
+                text.push_str(&literal);
+            }
+            None => {
+                format.push_str("{}");
+                args.push(part);
+            }
+        }
+    }
+    if args.is_empty() {
+        return rust_string(&text);
+    }
+    format!("format!({}, {})", rust_string(&format), args.join(", "))
+}
+
+/// Rust keywords that can be written as raw identifiers (`r#type`).
+const KEYWORDS: &[&str] = &[
+    "as", "async", "await", "break", "const", "continue", "dyn", "else", "enum", "extern", "fn",
+    "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref",
+    "return", "static", "struct", "trait", "type", "unsafe", "use", "where", "while", "abstract",
+    "become", "box", "do", "final", "gen", "macro", "override", "priv", "try", "typeof", "unsized",
+    "virtual", "yield",
+];
+
+/// A field or method name after `.`: a Rust keyword is written raw (`post.r#type`).
+fn member(name: &str) -> String {
+    if KEYWORDS.contains(&name) {
+        format!("r#{name}")
+    } else {
+        name.to_owned()
+    }
+}
+
+/// `fullName` → `full_name`, `getURL` → `get_url`: PHP's camelCase method names in Rust's
+/// spelling.
+pub(crate) fn snake_case(name: &str) -> String {
+    let chars: Vec<char> = name.chars().collect();
+    let mut out = String::with_capacity(name.len() + 4);
+    for (i, &c) in chars.iter().enumerate() {
+        if c.is_uppercase() {
+            let previous = i.checked_sub(1).map(|j| chars[j]);
+            let next = chars.get(i + 1).copied();
+            let boundary = previous.is_some_and(|p| p.is_lowercase() || p.is_ascii_digit())
+                || (previous.is_some_and(char::is_uppercase)
+                    && next.is_some_and(char::is_lowercase));
+            if boundary {
+                out.push('_');
+            }
+            out.extend(c.to_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Checks that `expr` parses as a Rust expression, as the `view!` macro will read it: names
+/// that are Rust keywords (`loop`, `type`) are taken as raw identifiers first.
+fn check_rust(expr: &str) -> Result<(), String> {
+    fn raw_keywords(tokens: proc_macro2::TokenStream) -> proc_macro2::TokenStream {
+        use proc_macro2::{Group, Ident, TokenTree};
+        tokens
+            .into_iter()
+            .map(|tree| match tree {
+                TokenTree::Group(group) => {
+                    let mut new = Group::new(group.delimiter(), raw_keywords(group.stream()));
+                    new.set_span(group.span());
+                    TokenTree::Group(new)
+                }
+                // `if`/`else` are the ternary's translation.
+                TokenTree::Ident(ident)
+                    if KEYWORDS.contains(&ident.to_string().as_str())
+                        && !matches!(ident.to_string().as_str(), "if" | "else") =>
+                {
+                    TokenTree::Ident(Ident::new_raw(&ident.to_string(), ident.span()))
+                }
+                other => other,
+            })
+            .collect()
+    }
+    let tokens: proc_macro2::TokenStream = expr.parse().map_err(|error| format!("{error}"))?;
+    syn::parse2::<syn::Expr>(raw_keywords(tokens))
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+/// How a PHP array with keys translates in a compiled template, which has no map literal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Keyed {
+    /// Refused: build the map or struct in Rust.
+    Refuse,
+    /// `[("key", value)]`, as attribute-bag methods take.
+    Tuples,
+    /// `{ key: value }`, as `@include` data.
+    Fields,
+}
+
 /// Helpers with the same name and meaning: RustBlade's `json` and the framework helpers the
 /// Laravel Rust adapter registers.
 fn helper(name: &str) -> Option<&'static str> {
@@ -179,13 +339,18 @@ fn warn(message: impl Into<String>) {
     WARNINGS.with(|warnings| warnings.borrow_mut().push(message.into()));
 }
 
+/// Records a warning for the construct being migrated to a compiled template.
+pub(crate) fn warn_compiled(message: &str) {
+    warn(message);
+}
+
 /// Takes the warnings recorded since the last call.
 pub(crate) fn take_warnings() -> Vec<String> {
     WARNINGS.with(|warnings| std::mem::take(&mut *warnings.borrow_mut()))
 }
 
 /// `expr` as a method receiver: parenthesised unless it is a plain path such as `user.name`.
-fn receiver(expr: &str) -> String {
+pub(crate) fn receiver(expr: &str) -> String {
     let plain = !expr.is_empty()
         && !expr.starts_with('-')
         && expr.chars().all(|c| {
@@ -200,15 +365,18 @@ fn receiver(expr: &str) -> String {
 
 /// A PHP string literal's translation, `'text'`, as its text.
 fn literal_text(expr: &str) -> Option<&str> {
-    expr.strip_prefix('\'')
-        .and_then(|rest| rest.strip_suffix('\''))
-        .filter(|text| !text.contains(['\\', '\'']))
+    ['\'', '"'].into_iter().find_map(|quote| {
+        expr.strip_prefix(quote)
+            .and_then(|rest| rest.strip_suffix(quote))
+            .filter(|text| !text.contains(['\\', '\'', '"']))
+    })
 }
 
 /// PHP functions with a Rust std method or `format!` of the same meaning (decision D-10).
 /// `None`: no Rust equivalent.
-fn rust_equivalent(name: &str, args: &[String]) -> Option<Result<String, Refusal>> {
+fn rust_equivalent(name: &str, args: &[String], target: Target) -> Option<Result<String, Refusal>> {
     let lower = name.to_ascii_lowercase();
+    let compiled = target == Target::Compiled;
     let one = |method: &str| -> Result<String, Refusal> {
         match args {
             [arg] => Ok(format!("{}.{method}()", receiver(arg))),
@@ -272,7 +440,11 @@ fn rust_equivalent(name: &str, args: &[String]) -> Option<Result<String, Refusal
             }
             [list] => {
                 warn("Rust's `join` needs a list of str; PHP also joined numbers");
-                Ok(format!("{}.join('')", receiver(list)))
+                Ok(format!(
+                    "{}.join({})",
+                    receiver(list),
+                    if compiled { "\"\"" } else { "''" }
+                ))
             }
             _ => Err(format!("`{name}()` with {} arguments has no Rust equivalent", args.len())),
         },
@@ -301,7 +473,11 @@ fn rust_equivalent(name: &str, args: &[String]) -> Option<Result<String, Refusal
                     && decimals.parse::<u16>().is_ok() =>
             {
                 warn("Rust's `format!` rounds the exact binary value, halves to even: 2.675 prints 2.67 and 2.5 prints 2 with `{:.0}` (PHP: 2.68 and 3)");
-                Ok(format!("format('{{:.{decimals}}}', {number})"))
+                Ok(if compiled {
+                    format!("format!(\"{{:.{decimals}}}\", {number})")
+                } else {
+                    format!("format('{{:.{decimals}}}', {number})")
+                })
             }
             _ => Err("`number_format()` adds thousands separators (`1,234.50`), and Rust's `format!` has none: format the number in Rust or with a registered helper, or use `format('{:.2}', x)` if the value never reaches 1,000".to_owned()),
         },
@@ -332,6 +508,10 @@ struct Parser {
     pos: usize,
     /// For `@class`/`@style`: list entries without keys mean "always on".
     css_arrays: bool,
+    /// What the translation is for.
+    target: Target,
+    /// Compiled templates: how the next array with keys translates.
+    keyed: Keyed,
 }
 
 impl Parser {
@@ -379,6 +559,96 @@ impl Parser {
         }
     }
 
+    /// Why an operator has no translation in a compiled template.
+    fn compiled_refusal(op: &str) -> Refusal {
+        match op {
+            "??" => "`??` has no Rust operator: for an `Option`, write `value.unwrap_or(default)` (`.as_deref().unwrap_or(\"…\")` for text)".into(),
+            "?:" => "`?:` has no Rust operator; write `if … { … } else { … }`".into(),
+            "**" => "`**`: write `x.pow(n)` or `x.powf(y)`".into(),
+            "<=>" => "`<=>`: write `a.cmp(&b)`".into(),
+            // Only reached before an operand: PHP's spread, `...$args`.
+            "." => "the spread operator `...` has no Rust equivalent; pass the values one by one".into(),
+            "&" | "|" | "^" => format!("the bitwise operator `{op}`: PHP's and Rust's differ on mixed types; write it in Rust"),
+            other => Self::refuse_operator(other),
+        }
+    }
+
+    fn refusal(&self, op: &str) -> Refusal {
+        if self.target == Target::Compiled {
+            Self::compiled_refusal(op)
+        } else {
+            Self::refuse_operator(op)
+        }
+    }
+
+    /// Binary operators for compiled templates, by PHP 8 precedence (loosest first); `0`
+    /// means refused. `?` is the ternary, handled by [`Self::compiled_expression`].
+    fn compiled_binary(&self) -> Option<(&'static str, u8)> {
+        let op = match self.peek()? {
+            Tok::Punct(op) => *op,
+            Tok::Ident(word) => match word.to_ascii_lowercase().as_str() {
+                "or" => "||",
+                "and" => "&&",
+                "instanceof" => "instanceof",
+                _ => return None,
+            },
+            _ => return None,
+        };
+        Some(match op {
+            "||" => ("||", 2),
+            "&&" => ("&&", 3),
+            "==" | "===" => ("==", 4),
+            "!=" | "!==" | "<>" => ("!=", 4),
+            "<" | "<=" | ">" | ">=" => (op, 5),
+            "." => (".", 6),
+            "+" | "-" => (op, 7),
+            "*" | "/" | "%" => (op, 8),
+            "??" | "**" | "?:" | "=" | "<=>" | "&" | "|" | "^" | "instanceof" => (op, 0),
+            _ => return None,
+        })
+    }
+
+    /// An expression in a compiled template: Rust's operators, `.` as `format!`, and the
+    /// ternary as `if … { … } else { … }`.
+    fn compiled_expression(&mut self, min: u8) -> Result<String, Refusal> {
+        let mut lhs = self.unary()?;
+        while let Some((op, precedence)) = self.compiled_binary() {
+            if precedence == 0 {
+                return Err(Self::compiled_refusal(op));
+            }
+            if precedence < min {
+                break;
+            }
+            self.pos += 1;
+            if op == "." {
+                let mut parts = vec![lhs, self.compiled_expression(precedence + 1)?];
+                while self.compiled_binary().is_some_and(|(op, _)| op == ".") {
+                    self.pos += 1;
+                    parts.push(self.compiled_expression(precedence + 1)?);
+                }
+                warn(
+                    "`.` became `format!`: values print with Rust's `Display`, so `true` prints `true` (PHP: `1`) and an `Option` doesn't print at all",
+                );
+                lhs = concat(parts);
+                continue;
+            }
+            if op == "/" {
+                warn(
+                    "PHP's `/` on two integers can give a float (`7 / 2` is 3.5); Rust's integer division gives 3",
+                );
+            }
+            let rhs = self.compiled_expression(precedence + 1)?;
+            lhs = format!("{lhs} {op} {rhs}");
+        }
+        if min <= 1 && self.eat("?") {
+            let then = self.compiled_expression(1)?;
+            self.expect(":")?;
+            let otherwise = self.compiled_expression(1)?;
+            lhs = format!("if {lhs} {{ {then} }} else {{ {otherwise} }}");
+        }
+        Ok(lhs)
+    }
+
     /// Binary operators by precedence (loosest first), in RustBlade spelling.
     fn binary(&self) -> Option<(&'static str, u8)> {
         let op = match self.peek()? {
@@ -405,6 +675,9 @@ impl Parser {
     }
 
     fn expression(&mut self, min: u8) -> Result<String, Refusal> {
+        if self.target == Target::Compiled {
+            return self.compiled_expression(min);
+        }
         let mut lhs = self.unary()?;
         while let Some((op, precedence)) = self.binary() {
             if precedence < min {
@@ -434,7 +707,9 @@ impl Parser {
         }
         if self.eat("-") {
             let operand = self.unary()?;
-            return if operand.chars().all(|c| c.is_ascii_digit() || c == '.') {
+            return if self.target == Target::Compiled
+                || operand.chars().all(|c| c.is_ascii_digit() || c == '.')
+            {
                 Ok(format!("-{operand}"))
             } else {
                 Err(Self::refuse_operator("-"))
@@ -494,6 +769,35 @@ impl Parser {
                         return Err("dynamic property access has no RustBlade equivalent".into());
                     };
                     self.pos += 1;
+                    if self.target == Target::Compiled {
+                        if arrow == "?->" {
+                            return Err("`?->`: in Rust the value is an `Option`; write `value.as_ref().map(|v| …)`, or unwrap it in Rust".into());
+                        }
+                        if self.eat("(") {
+                            let on_attributes = receiver.as_deref() == Some("attributes");
+                            let saved = (self.css_arrays, self.keyed);
+                            self.css_arrays =
+                                on_attributes && matches!(name.as_str(), "class" | "style");
+                            self.keyed = if on_attributes {
+                                Keyed::Tuples
+                            } else {
+                                Keyed::Refuse
+                            };
+                            let args = self.arguments();
+                            (self.css_arrays, self.keyed) = saved;
+                            expr = format!(
+                                "{expr}.{}({})",
+                                member(&snake_case(&name)),
+                                args?.join(", ")
+                            );
+                            receiver = (on_attributes && BAG_RETURNING.contains(&name.as_str()))
+                                .then(|| "attributes".to_owned());
+                        } else {
+                            expr = format!("{expr}.{}", member(&name));
+                            receiver = None;
+                        }
+                        continue;
+                    }
                     if self.eat("(") {
                         let is_engine_value =
                             receiver.as_deref().is_some_and(|r| RECEIVERS.contains(&r));
@@ -553,7 +857,38 @@ impl Parser {
             }
             Tok::Var(name) => (name.clone(), Some(name)),
             Tok::Num(number) => (number, None),
+            Tok::Str(value) if self.target == Target::Compiled => (rust_string(&value), None),
             Tok::Str(value) => (quote(&value), None),
+            Tok::Ident(word)
+                if self.target == Target::Compiled && word.eq_ignore_ascii_case("null") =>
+            {
+                ("None".to_owned(), None)
+            }
+            Tok::Ident(word)
+                if self.target == Target::Compiled
+                    && matches!(word.to_ascii_lowercase().as_str(), "isset" | "empty") =>
+            {
+                self.expect("(")?;
+                let args = self.arguments()?;
+                if args.is_empty() {
+                    return Err(format!("`{word}()` needs an argument"));
+                }
+                if word.eq_ignore_ascii_case("empty") {
+                    let [arg] = args.as_slice() else {
+                        return Err("`empty()` takes one argument".into());
+                    };
+                    warn(
+                        "`empty()` became `.is_empty()`, which Rust has for text and collections; PHP's is also true for 0, \"0\", false and null",
+                    );
+                    (format!("{}.is_empty()", receiver(arg)), None)
+                } else {
+                    let tests: Vec<String> = args
+                        .iter()
+                        .map(|arg| format!("{}.is_some()", receiver(arg)))
+                        .collect();
+                    (tests.join(" && "), None)
+                }
+            }
             Tok::Ident(word) => match word.to_ascii_lowercase().as_str() {
                 "true" | "false" | "null" => (word.to_ascii_lowercase(), None),
                 "new" | "fn" | "function" | "match" | "static" | "self" | "clone" | "print"
@@ -591,8 +926,19 @@ impl Parser {
                         ));
                     }
                     let args = self.arguments()?;
-                    if let Some(translation) = rust_equivalent(&word, &args) {
+                    if let Some(translation) = rust_equivalent(&word, &args, self.target) {
                         return Ok((translation?, None));
+                    }
+                    if self.target == Target::Compiled {
+                        return Err(if helper(&word).is_some() {
+                            format!(
+                                "Laravel's `{word}()` helper exists only in runtime templates (the Laravel Rust adapter); compute the value in Rust and pass it in"
+                            )
+                        } else {
+                            format!(
+                                "the PHP function `{word}()` has no Rust std equivalent; compute the value in Rust and pass it in, or call your own Rust function"
+                            )
+                        });
                     }
                     let Some(helper) = helper(&word) else {
                         return Err(format!(
@@ -608,13 +954,16 @@ impl Parser {
                 (format!("({inner})"), None)
             }
             Tok::Punct("[") => (self.array()?, None),
-            Tok::Punct(op) => return Err(Self::refuse_operator(op)),
+            Tok::Punct(op) => return Err(self.refusal(op)),
         })
     }
 
     /// `[…]`: a list, or a map when every entry has a key. In `@class`/`@style`, entries
     /// without keys are always on.
     fn array(&mut self) -> Result<String, Refusal> {
+        if self.target == Target::Compiled {
+            return self.compiled_array();
+        }
         let mut entries: Vec<(Option<String>, String)> = Vec::new();
         loop {
             if self.eat("]") {
@@ -667,12 +1016,123 @@ impl Parser {
     }
 }
 
+impl Parser {
+    /// `[…]` in a compiled template: a list is a Rust array; an array with keys depends on
+    /// where it is ([`Keyed`]); `@class`/`@style` entries are `("class", condition)` pairs.
+    fn compiled_array(&mut self) -> Result<String, Refusal> {
+        let (css, keyed) = (self.css_arrays, self.keyed);
+        // Nested arrays are plain values.
+        self.css_arrays = false;
+        self.keyed = Keyed::Refuse;
+        let entries = self.entries();
+        (self.css_arrays, self.keyed) = (css, keyed);
+        let entries = entries?;
+        let with_keys = entries.iter().filter(|(key, _)| key.is_some()).count();
+        if css {
+            let pairs = entries
+                .into_iter()
+                .map(|(key, value)| match key {
+                    Some(key) if rust_string_text(&key).is_some() => {
+                        Ok(format!("({key}, {value})"))
+                    }
+                    None if rust_string_text(&value).is_some() => Ok(format!("({value}, true)")),
+                    _ => Err(Refusal::from(
+                        "`@class`/`@style` entries need literal class names",
+                    )),
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            return Ok(format!("[{}]", pairs.join(", ")));
+        }
+        if with_keys == 0 {
+            let items: Vec<String> = entries.into_iter().map(|(_, value)| value).collect();
+            return Ok(format!("[{}]", items.join(", ")));
+        }
+        if with_keys < entries.len() {
+            return Err("an array mixing keyed and unkeyed entries has no Rust equivalent".into());
+        }
+        match keyed {
+            Keyed::Refuse => Err("a PHP array with keys has no single Rust equivalent: build a struct or a map in Rust and pass it in".into()),
+            Keyed::Tuples => {
+                let pairs = entries
+                    .into_iter()
+                    .map(|(key, value)| {
+                        let key = key.expect("all entries have keys");
+                        rust_string_text(&key)
+                            .map(|_| format!("({key}, {value})"))
+                            .ok_or_else(|| Refusal::from("array keys must be literal strings"))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(format!("[{}]", pairs.join(", ")))
+            }
+            Keyed::Fields => {
+                let fields = entries
+                    .into_iter()
+                    .map(|(key, value)| {
+                        let key = key.expect("all entries have keys");
+                        let name = rust_string_text(&key).filter(|name| {
+                            name.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_')
+                                && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+                                && !KEYWORDS.contains(&name.as_str())
+                                && name != "self"
+                        });
+                        let Some(name) = name else {
+                            return Err(format!(
+                                "the include variable {key} isn't a Rust name; rename it"
+                            ));
+                        };
+                        Ok(if value == name {
+                            name
+                        } else {
+                            format!("{name}: {value}")
+                        })
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(format!("{{ {} }}", fields.join(", ")))
+            }
+        }
+    }
+
+    /// The entries of `[…]` after its `[`, with their keys.
+    fn entries(&mut self) -> Result<Vec<(Option<String>, String)>, Refusal> {
+        let mut entries = Vec::new();
+        loop {
+            if self.eat("]") {
+                return Ok(entries);
+            }
+            let first = self.expression(1)?;
+            if self.eat("=>") {
+                let value = self.expression(1)?;
+                entries.push((Some(first), value));
+            } else {
+                entries.push((None, first));
+            }
+            if self.eat("]") {
+                return Ok(entries);
+            }
+            self.expect(",")?;
+        }
+    }
+}
+
 fn finish(parser: &Parser, translated: String) -> Result<String, Refusal> {
     if parser.pos < parser.tokens.len() {
         return Err(match &parser.tokens[parser.pos] {
-            Tok::Punct(op) => Parser::refuse_operator(op),
+            Tok::Punct(op) => parser.refusal(op),
             other => format!("unexpected {other:?} in the expression"),
         });
+    }
+    if parser.target == Target::Compiled {
+        // Belt and braces: the translation must be a Rust expression.
+        // Include data is read as a struct literal's fields.
+        let code = if parser.keyed == Keyed::Fields && translated.starts_with('{') {
+            format!("Data {translated}")
+        } else {
+            translated.clone()
+        };
+        check_rust(&code).map_err(|error| {
+            format!("the translation `{translated}` isn't a Rust expression: {error}")
+        })?;
+        return Ok(translated);
     }
     // Belt and braces: the translation must be valid RustBlade.
     parse_expression(&translated, Span::new(0, translated.len())).map_err(|error| {
@@ -690,19 +1150,46 @@ fn finish(parser: &Parser, translated: String) -> Result<String, Refusal> {
 ///
 /// Returns why the expression has no RustBlade equivalent.
 pub(crate) fn translate(source: &str) -> Result<String, Refusal> {
-    translate_with(source, false)
+    translate_with(source, false, Target::Runtime, Keyed::Refuse)
+}
+
+/// Translates one PHP expression for `target`.
+pub(crate) fn translate_for(source: &str, target: Target) -> Result<String, Refusal> {
+    translate_with(source, false, target, Keyed::Refuse)
 }
 
 /// Translates a PHP expression where keyless array entries mean "always on", as in `@class`.
-pub(crate) fn translate_css(source: &str) -> Result<String, Refusal> {
-    translate_with(source, true)
+#[cfg(test)]
+fn translate_css(source: &str) -> Result<String, Refusal> {
+    translate_with(source, true, Target::Runtime, Keyed::Refuse)
 }
 
-fn translate_with(source: &str, css_arrays: bool) -> Result<String, Refusal> {
+/// [`translate_css`] for `target`.
+pub(crate) fn translate_css_for(source: &str, target: Target) -> Result<String, Refusal> {
+    translate_with(source, true, target, Keyed::Refuse)
+}
+
+/// An `@include`'s data array as a compiled template's `{ name: value }`.
+pub(crate) fn translate_include_data(source: &str) -> Result<String, Refusal> {
+    let translated = translate_with(source, false, Target::Compiled, Keyed::Fields)?;
+    if !translated.starts_with('{') {
+        return Err("an include's data must be a literal array with keys".into());
+    }
+    Ok(translated)
+}
+
+fn translate_with(
+    source: &str,
+    css_arrays: bool,
+    target: Target,
+    keyed: Keyed,
+) -> Result<String, Refusal> {
     let mut parser = Parser {
         tokens: tokenize(source)?,
         pos: 0,
         css_arrays,
+        target,
+        keyed,
     };
     let translated = parser.expression(1)?;
     finish(&parser, translated)
@@ -714,9 +1201,17 @@ fn translate_with(source: &str, css_arrays: bool) -> Result<String, Refusal> {
 ///
 /// Returns why an argument has no RustBlade equivalent.
 pub(crate) fn translate_arguments(source: &str) -> Result<Vec<String>, Refusal> {
+    translate_arguments_for(source, Target::Runtime)
+}
+
+/// [`translate_arguments`] for `target`.
+pub(crate) fn translate_arguments_for(
+    source: &str,
+    target: Target,
+) -> Result<Vec<String>, Refusal> {
     split_arguments(source)?
         .into_iter()
-        .map(|argument| translate(&argument))
+        .map(|argument| translate_for(&argument, target))
         .collect()
 }
 
@@ -927,5 +1422,121 @@ mod tests {
         );
         assert_eq!(split_arguments("").unwrap(), Vec::<String>::new());
         assert_eq!(split_arguments("'a', 'b',\n").unwrap(), ["'a'", "'b'"]);
+    }
+}
+
+#[cfg(test)]
+mod compiled_tests {
+    use super::*;
+
+    fn rust(php: &str) -> Result<String, Refusal> {
+        take_warnings();
+        translate_for(php, Target::Compiled)
+    }
+
+    #[test]
+    fn translates_php_to_rust() {
+        for (php, expected) in [
+            ("$user->name", "user.name"),
+            ("$user->fullName()", "user.full_name()"),
+            ("$user->getURL()", "user.get_url()"),
+            ("$post->excerpt(100)", "post.excerpt(100)"),
+            ("$post->type", "post.r#type"),
+            ("$post->type()", "post.r#type()"),
+            ("$loop->iteration", "loop.iteration"),
+            (r#"'it\'s "x"'"#, r#""it's \"x\"""#),
+            ("$a === 'b' && !$c", r#"a == "b" && !c"#),
+            ("$a + $b * 2 - -$c", "a + b * 2 - -c"),
+            ("count($items) > 0", "items.len() > 0"),
+            ("strtoupper($role)", "role.to_ascii_uppercase()"),
+            (
+                "$n === 1 ? 'post' : 'posts'",
+                r#"if n == 1 { "post" } else { "posts" }"#,
+            ),
+            ("'Hi ' . $name . '!'", r#"format!("Hi {}!", name)"#),
+            ("'{a}' . $b", r#"format!("{{a}}{}", b)"#),
+            ("'a' . 'b'", r#""ab""#),
+            ("$x . 'y' === 'zy'", r#"format!("{}y", x) == "zy""#),
+            ("[1, 2, 3]", "[1, 2, 3]"),
+            ("$x === null", "x == None"),
+            ("isset($nick)", "nick.is_some()"),
+            ("empty($items)", "items.is_empty()"),
+            ("number_format($x, 2, '.', '')", r#"format!("{:.2}", x)"#),
+            ("implode(', ', $tags)", r#"tags.join(", ")"#),
+            (
+                "$attributes->class(['badge', 'warn' => $tone === 'warn'])->merge(['role' => 'alert'])",
+                r#"attributes.class([("badge", true), ("warn", tone == "warn")]).merge([("role", "alert")])"#,
+            ),
+            ("$attributes->get('id')", r#"attributes.get("id")"#),
+        ] {
+            assert_eq!(rust(php).as_deref(), Ok(expected), "{php}");
+        }
+    }
+
+    #[test]
+    fn refuses_what_has_no_rust_equivalent() {
+        for (php, reason) in [
+            ("$a ?? 'x'", "`??` has no Rust operator"),
+            ("$a ?: 'x'", "`?:` has no Rust operator"),
+            ("$user?->name", "`?->`"),
+            ("route('home')", "has no Rust std equivalent"),
+            ("url('/')", "exists only in runtime templates"),
+            ("Str::limit($a, 3)", "static access"),
+            ("$this->title", "`$this`"),
+            ("['a' => 1]", "a PHP array with keys"),
+            ("$user->update(['a' => 1])", "a PHP array with keys"),
+            ("2 ** 3", "`**`"),
+            (r#""Hi $name""#, "string interpolation"),
+            ("(int) $x", "casts"),
+        ] {
+            let refusal = rust(php).expect_err(php);
+            assert!(refusal.contains(reason), "{php}: {refusal}");
+        }
+    }
+
+    #[test]
+    fn warns_where_rust_behaves_differently() {
+        for (php, warning) in [
+            ("$a / $b", "integer division"),
+            ("'n: ' . $n", "Display"),
+            ("empty($s)", r#""0""#),
+        ] {
+            rust(php).unwrap();
+            let warnings = take_warnings();
+            assert!(
+                warnings.iter().any(|w| w.contains(warning)),
+                "{php}: {warnings:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn include_data_becomes_fields() {
+        assert_eq!(
+            translate_include_data("['user' => $user, 'hasShadow' => true]").as_deref(),
+            Ok("{ user, hasShadow: true }")
+        );
+        assert!(translate_include_data("['data-x' => 1]").is_err());
+        assert!(translate_include_data("['type' => 1]").is_err());
+        assert!(translate_include_data("$data").is_err());
+    }
+
+    #[test]
+    fn rust_strings_round_trip() {
+        for text in [
+            "",
+            "plain",
+            "q\"uote",
+            "back\\slash",
+            "line\nbreak",
+            "\u{1}ctl",
+            "{}",
+        ] {
+            assert_eq!(rust_string_text(&rust_string(text)).as_deref(), Some(text));
+        }
+        assert_eq!(rust_string_text(r#""a" == "b""#), None);
+        assert_eq!(snake_case("fullName"), "full_name");
+        assert_eq!(snake_case("isHTML5"), "is_html5");
+        assert_eq!(snake_case("already_snake"), "already_snake");
     }
 }

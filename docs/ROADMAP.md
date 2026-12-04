@@ -51,7 +51,7 @@ Performance is **not** a 1.0 criterion. It is a goal with measured targets (0.5)
 | R-2 | The ternary `a ? b : c` in runtime templates (42 uses) | **Add it in 0.4**, with PHP's precedence. Compiled templates use Rust's `if … { } else { }` expression. | open; 0.4 |
 | R-6 | Custom directives (`Blade::directive`, 47 uses in laravel.io) | **In 0.4, limited:** a directive registered in Rust maps `@name(args)` to a helper or a component, in both modes. | open; 0.4 |
 | R-7 | `route('name')` (145 uses); Laravel Rust keeps route-name lookup internal | **Both:** let applications register a route map with the adapter in 0.4, and ask Laravel Rust upstream for a public lookup. | open; 0.4 |
-| R-9 | Should `rustblade migrate` produce compiled templates? Method calls on models (256 uses) and class components (111) are the biggest blockers, and compiled templates can call methods. | **Yes, as an option:** `rustblade migrate --compiled` keeps method calls (`$user->fullName()` → `user.full_name()`) and leaves checking them to the compiler. Runtime output stays the default. | **new; needs the owner's decision** before 0.4 |
+| R-9 | Should `rustblade migrate` produce compiled templates? Method calls on models (256 uses) and class components (111) are the biggest blockers, and compiled templates can call methods. | **Yes, as an option:** `rustblade migrate --compiled` keeps method calls (`$user->fullName()` → `user.full_name()`) and leaves checking them to the compiler. Runtime output stays the default. | **decided by the owner, 2026-12-04; done** for 0.4 (unreleased) |
 
 ## 4. Releases
 
@@ -78,7 +78,10 @@ The goal is to cut the "manual work" count on real views. The baseline is larave
 - **Language** (R-2): the ternary operator in runtime templates, which `rustblade migrate` converts. Review R-1 against any real-use evidence.
 - **Custom directives** (R-6), in both modes, with `rustblade migrate` mapping registered ones.
 - **`route()`** (R-7): `rustblade-laravel` accepts a route-name map, and `route('name', params)` builds URLs from it. An upstream issue is filed with Laravel Rust.
-- **Migration to compiled templates** (R-9, if the owner agrees): `rustblade migrate --compiled` keeps method calls on models and produces templates for `view!`.
+- **Migration to compiled templates** (R-9): **done, unreleased.** `rustblade migrate --compiled` and `report --compiled` write templates for `view!`: method calls, arithmetic, concatenation, the ternary operator and `@isset` convert to Rust (`docs/MIGRATION.md`).
+  - Measured on laravel.io: 793 manual items with `report`, **573** with `report --compiled`. The largest remaining groups are `route()` (154) and class components (111).
+  - Validated end to end: `crates/rustblade/tests/migrated` converts Blade views, renders them with `view!`, and matches Laravel 13.45's HTML apart from whitespace.
+  - Found on the way and fixed: compiled templates dropped a `@push` outside the sections of a template that uses `@extends`.
 - **Blade coverage:**
   - `@each`;
   - `@env`/`@production` through the adapter;
@@ -89,7 +92,7 @@ The goal is to cut the "manual work" count on real views. The baseline is larave
 
 **Acceptance:**
 - each new construct has conformance cases against Laravel, and an equivalence test in compiled mode;
-- `rustblade report` on laravel.io (the same pinned commit) shows **fewer than 500** manual items, a target down from 793;
+- `rustblade report` on laravel.io (the same pinned commit) shows **fewer than 500** manual items, a target down from 793 (with `--compiled`, 573 so far);
 - the owner's projects convert with no TODO other than class components and method calls on data, or with none at all under `--compiled`.
 
 ### 0.5: performance (M–L)

@@ -1,5 +1,40 @@
 # RustBlade Progress Log
 
+## 0.4, step 1: migration to compiled templates (R-9)
+
+**Date:** 2026-12-04
+**Status:** Done, unreleased. The owner approved R-9 and asked to start 0.4.
+
+**Implemented:**
+- **`rustblade migrate --compiled` and `rustblade report --compiled`** write and report on templates for `view!`, whose expressions are Rust (`docs/MIGRATION.md`, "Migrating to compiled templates").
+  - **What converts:**
+    - method calls (snake_case names) and arithmetic;
+    - concatenation (as `format!`) and the ternary (as `if … else …`);
+    - `null` (as `None`), `isset`/`empty`;
+    - `@isset` (as `if let Some`) and `@empty`;
+    - include data (as `{ name: value }`), and `@class` and attribute-bag arrays (as tuples);
+    - `@csrf` (as Laravel's hidden field reading `csrf_token`).
+  - **Checked before writing:** every translation is parsed as a Rust expression with `syn`.
+  - **Kept as TODOs, with reasons:** what compiled templates don't support, and what has no Rust translation (`??`, `?->`, PHP functions, Laravel helpers, keyed arrays elsewhere).
+  - **Runtime output is unchanged**, as the existing snapshots show.
+- **Fix in compiled templates (from 0.3.0):** in a template that uses `@extends`, code outside the sections, such as a `@push`, was dropped. The template now runs in source order before its layout, as in Blade and the runtime engine. The end-to-end test found it; a regression test compares the result with the runtime engine.
+
+**Checks:**
+- **End to end** (`crates/rustblade/tests/migrated`): Blade views with a layout, a partial, a component, method calls, a ternary, concatenation, arithmetic, `@isset`, `@switch`, `@csrf` and `@method`.
+  - `migrate --compiled` converts them with no TODO.
+  - `view!` renders them with Rust types that mirror the PHP classes.
+  - The HTML equals Laravel 13.45.0's (PHP 8.5.13) apart from whitespace (D-8).
+  - A CLI test keeps the committed `.blade.rs` files equal to the migrator's output.
+- **laravel.io** (136 views, commit `8a95a7a`): `report` gives 1,133 converted and 793 manual; `report --compiled` gives 1,353 converted and **573 manual**. The largest remaining groups are `route()` (154) and probable class components (111).
+- **Full suite:**
+  - 354 Rust tests pass, 0 fail;
+  - fmt and clippy (`-D warnings`, all features) are clean;
+  - CI's MSRV checks pass on Rust 1.85, now including `rustblade-macros`;
+  - the public-API listing for `rustblade-cli` was regenerated, and every change is an addition.
+- **Fuzzing:** the `migrate` fuzz target now covers the compiled target too. It hasn't been run locally; the nightly scheduled run will.
+
+---
+
 ## Release 0.3.0
 
 **Date:** 2026-12-04

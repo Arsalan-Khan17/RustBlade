@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use rustblade::{Html, RenderRequest, RustBlade, Value};
-use rustblade_cli::{Outcome, check_dir, migrate_dir, report_dir};
+use rustblade_cli::{Outcome, Target, check_dir, migrate_dir, migrate_with, report_dir};
 
 fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/laravel-blade/views")
@@ -195,4 +195,38 @@ fn migrated_templates_render_with_rustblade() {
     assert_eq!(failing, ["dashboard.blade.rs", "partials/account.blade.rs"]);
 
     std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// `crates/rustblade/tests/migrated` holds Blade views and their `migrate --compiled` output,
+/// which `rustblade`'s `tests/migrated.rs` renders with `view!` and compares with Laravel's HTML.
+/// This keeps that output current: regenerate it with `tests/migrated/run.sh`.
+#[test]
+fn compiled_migration_fixture_is_current() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../rustblade/tests/migrated/views");
+    let mut checked = 0;
+    for dir in ["layouts", "components", "partials", "users"] {
+        for entry in std::fs::read_dir(root.join(dir)).unwrap() {
+            let path = entry.unwrap().path();
+            let Some(name) = path.to_str().and_then(|p| p.strip_suffix(".blade.php")) else {
+                continue;
+            };
+            let source = std::fs::read_to_string(&path).unwrap();
+            let migration = migrate_with(&source, Target::Compiled);
+            assert!(
+                migration
+                    .issues
+                    .iter()
+                    .all(|issue| issue.severity != rustblade_cli::Severity::Manual),
+                "{name}: {:?}",
+                migration.issues
+            );
+            let committed = std::fs::read_to_string(format!("{name}.blade.rs")).unwrap();
+            assert_eq!(
+                migration.output, committed,
+                "{name}.blade.rs is stale: run crates/rustblade/tests/migrated/run.sh"
+            );
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 4);
 }

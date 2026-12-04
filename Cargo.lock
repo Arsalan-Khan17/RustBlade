@@ -2946,10 +2946,12 @@ version = "0.3.0"
 dependencies = [
  "clap",
  "insta",
+ "proc-macro2",
  "rustblade",
  "rustblade-core",
  "serde",
  "serde_json",
+ "syn 2.0.119",
 ]
 
 [[package]]

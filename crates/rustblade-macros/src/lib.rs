@@ -580,7 +580,9 @@ impl Expander {
             return generator.nodes(self, &nodes, file);
         };
         let mut definitions: Definitions = Vec::new();
-        collect_sections(nodes, file, &mut definitions);
+        collect_sections(nodes.clone(), file, &mut definitions);
+        // The templates that extend a layout, child first.
+        let mut extending = vec![(file, nodes)];
         let mut chain = vec![self.files[file].name.clone()];
         let (mut layout, mut at) = (layout, at);
         let (layout_file, layout_nodes) = loop {
@@ -595,7 +597,8 @@ impl Expander {
             let layout_nodes = self.parse(layout_file)?;
             match extends(&layout_nodes) {
                 Some((next, next_at)) => {
-                    collect_sections(layout_nodes, layout_file, &mut definitions);
+                    collect_sections(layout_nodes.clone(), layout_file, &mut definitions);
+                    extending.push((layout_file, layout_nodes));
                     layout = next;
                     at = next_at;
                 }
@@ -612,20 +615,63 @@ impl Expander {
             })
             .collect();
         let mut out = TokenStream2::new();
-        // Sections render first, eagerly, in source order, as in Blade.
-        for (index, (_, defs)) in definitions.iter().enumerate() {
-            let var = format_ident!("__section_{index}");
-            let content = generator.section(self, defs, 0)?;
-            out.extend(quote! {
-                let #var: ::rustblade::compiled::Buffer = {
-                    let mut __buffer = ::rustblade::compiled::Buffer::new();
-                    { let __out = &mut __buffer; #content }
-                    __buffer
-                };
-            });
+        let mut rendered = BTreeSet::new();
+        // Each extending template runs in source order, as in Blade: a section renders where
+        // it is first defined, and everything else runs with its output discarded, so a
+        // `@push` outside the sections still fills its stack.
+        for (extending_file, extending_nodes) in &extending {
+            for node in extending_nodes {
+                match node {
+                    Node::Extends { .. } | Node::Text(_) => {}
+                    Node::Section { name, .. } => {
+                        let index = definitions
+                            .iter()
+                            .position(|(n, _)| n == name)
+                            .expect("collected");
+                        if rendered.insert(index) {
+                            out.extend(self.section_buffer(generator, &definitions, index)?);
+                        }
+                    }
+                    other => {
+                        let code = generator.node(self, other, *extending_file)?;
+                        out.extend(quote! {
+                            {
+                                let mut __discard = ::rustblade::compiled::Buffer::new();
+                                #[allow(unused_variables)]
+                                let __out = &mut __discard;
+                                #code
+                            }
+                        });
+                    }
+                }
+            }
+        }
+        // Sections only the layout defines (`@section … @show`).
+        for index in 0..definitions.len() {
+            if rendered.insert(index) {
+                out.extend(self.section_buffer(generator, &definitions, index)?);
+            }
         }
         out.extend(generator.nodes(self, &layout_nodes, layout_file)?);
         Ok(out)
+    }
+
+    /// `let __section_N = …;`: a section's content, with `@parent` resolved.
+    fn section_buffer(
+        &mut self,
+        generator: &mut Generator,
+        definitions: &Definitions,
+        index: usize,
+    ) -> Result<TokenStream2, String> {
+        let var = format_ident!("__section_{index}");
+        let content = generator.section(self, &definitions[index].1, 0)?;
+        Ok(quote! {
+            let #var: ::rustblade::compiled::Buffer = {
+                let mut __buffer = ::rustblade::compiled::Buffer::new();
+                { let __out = &mut __buffer; #content }
+                __buffer
+            };
+        })
     }
 }
 

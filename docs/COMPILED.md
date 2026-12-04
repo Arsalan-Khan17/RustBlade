@@ -19,11 +19,13 @@ They are opt-in; the runtime engine (`RustBlade::new`) stays the default.
 
 Use compiled templates where a rebuild on template changes is acceptable and type checking or full Rust matters. Keep runtime templates for hot reload, views loaded by a framework, or templates edited without a Rust toolchain.
 
+Coming from PHP Laravel, `rustblade migrate --compiled` converts Blade views to compiled templates ([`docs/MIGRATION.md`](MIGRATION.md#migrating-to-compiled-templates---compiled)).
+
 ## Setup
 
 ```toml
 [dependencies]
-rustblade = { version = "0.2", features = ["derive"] }
+rustblade = { version = "0.3", features = ["derive"] }
 ```
 
 ### `view!`: like Blade's `view()`

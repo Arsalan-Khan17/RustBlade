@@ -3,9 +3,27 @@
 //! The rule: convert only what has an exact RustBlade equivalent. Everything else is kept
 //! verbatim, preceded by a `{{-- RUSTBLADE-TODO: … --}}` comment and reported, so nothing is
 //! silently dropped. `rustblade check` then points at what is left.
+//!
+//! With [`Target::Compiled`] (decision R-9) the output is a compiled template for `view!` or
+//! `#[derive(Template)]`, whose expressions are Rust: method calls on application data convert
+//! (`$user->fullName()` → `user.full_name()`), and the compiler checks them.
 
 use crate::blade::{Piece, Range, is_built_in, looks_like_custom, scan};
-use crate::php::{split_arguments, take_warnings, translate, translate_arguments, translate_css};
+use crate::php::{
+    receiver, split_arguments, take_warnings, translate, translate_arguments, translate_css_for,
+    translate_for, translate_include_data, warn_compiled,
+};
+
+/// What `migrate` writes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Target {
+    /// Runtime templates, in RustBlade's expression language (the default).
+    #[default]
+    Runtime,
+    /// Compiled templates (`view!`, `#[derive(Template)]`), whose expressions are Rust.
+    Compiled,
+}
 
 /// How much attention an item needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
@@ -178,6 +196,7 @@ fn unsupported(lower: &str) -> Option<&'static str> {
 
 struct Migrator<'a> {
     source: &'a str,
+    target: Target,
     output: String,
     issues: Vec<Issue>,
     converted: usize,
@@ -246,7 +265,7 @@ impl Migrator<'_> {
                     &range,
                     "PHP code can't run in RustBlade; move the logic to Rust and pass the result in the context",
                 ),
-                Piece::Echo { raw, inner, span } => match translate(&self.source[inner]) {
+                Piece::Echo { raw, inner, span } => match translate_for(&self.source[inner], self.target) {
                     Ok(expr) => {
                         self.converted += 1;
                         self.translation_warnings(&span);
@@ -295,19 +314,26 @@ impl Migrator<'_> {
             return;
         }
 
+        let compiled = match self.target {
+            Target::Compiled => self.compiled_directive(&lower, name, args_text, span),
+            Target::Runtime => None,
+        };
         let result: Result<String, String> = match (lower.as_str(), args_text) {
+            _ if compiled.is_some() => compiled.expect("checked"),
             ("foreach" | "forelse", Some(args)) => {
                 let canonical = if lower == "foreach" {
                     "foreach"
                 } else {
                     "forelse"
                 };
-                foreach_head(args).map(|head| format!("@{canonical}({head})"))
+                foreach_head(args, self.target).map(|head| format!("@{canonical}({head})"))
             }
             ("class" | "style", Some(args)) => {
-                translate_css(args).map(|map| format!("@{lower}({map})"))
+                translate_css_for(args, self.target).map(|map| format!("@{lower}({map})"))
             }
-            ("props" | "aware", Some(args)) => props(args).map(|list| format!("@{lower}({list})")),
+            ("props" | "aware", Some(args)) => {
+                props(args, self.target).map(|list| format!("@{lower}({list})"))
+            }
             ("vitereactrefresh", None) => Ok("{!! vite_react_refresh() !!}".to_owned()),
             ("isset", Some(args)) if split_arguments(args).is_ok_and(|parts| parts.len() > 1) => {
                 Err("`@isset` with several values: RustBlade takes one; nest `@isset`s".to_owned())
@@ -354,12 +380,173 @@ impl Migrator<'_> {
         }
     }
 
+    /// Directives that translate differently in a compiled template. `None`: as at runtime.
+    fn compiled_directive(
+        &mut self,
+        lower: &str,
+        name: &str,
+        args: Option<&str>,
+        span: &Range,
+    ) -> Option<Result<String, String>> {
+        let expr = |args: &str| -> Result<String, String> {
+            match split_arguments(args)?.as_slice() {
+                [one] => translate_for(one, Target::Compiled),
+                parts => Err(format!("`@{name}` takes one argument, not {}", parts.len())),
+            }
+        };
+        // A view, section or stack name: a literal, in Blade's quotes, as compiled templates
+        // take it.
+        let view_name = |arg: &str| -> Result<String, String> {
+            let translated = translate(arg)?;
+            if literal(&translated).is_some() {
+                Ok(translated)
+            } else {
+                Err(format!(
+                    "`@{name}` with a computed name: compiled templates resolve names at build time, so it must be a literal"
+                ))
+            }
+        };
+        Some(match (lower, args) {
+            (
+                "if" | "elseif" | "unless" | "checked" | "selected" | "disabled" | "readonly"
+                | "required" | "json" | "js" | "method" | "switch" | "break" | "continue",
+                Some(args),
+            ) => {
+                let canonical = with_arguments(lower).expect("listed").0;
+                expr(args).map(|e| format!("@{canonical}({e})"))
+            }
+            ("case", Some(args)) => expr(args).and_then(|e| {
+                let literal = e.starts_with('"')
+                    || e.trim_start_matches('-').chars().all(|c| c.is_ascii_digit() || c == '.')
+                    || matches!(e.as_str(), "true" | "false");
+                if literal {
+                    Ok(format!("@case({e})"))
+                } else {
+                    Err("a `@case` value that isn't a literal: in a compiled template a case is a Rust pattern, and a name there matches anything; use `@if`".to_owned())
+                }
+            }),
+            ("isset", Some(args)) => expr(args).map(|e| {
+                // A variable is unwrapped under its own name, so `{{ notice }}` inside prints
+                // the value, as in Blade; a path is tested.
+                if e.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                    format!("@if(let Some({e}) = {e})")
+                } else {
+                    format!("@if({}.is_some())", receiver(&e))
+                }
+            }),
+            ("endisset", None) => Ok("@endif".to_owned()),
+            ("empty", Some(args)) => expr(args).map(|e| {
+                warn_compiled("`@empty(x)` became `@if(x.is_empty())`, which Rust has for text and collections; PHP's is also true for 0, \"0\", false and null");
+                format!("@if({}.is_empty())", receiver(&e))
+            }),
+            ("endempty", None) => Ok("@endif".to_owned()),
+            ("include", Some(args)) => match split_arguments(args).map(|p| p.into_iter()) {
+                Err(reason) => Err(reason),
+                Ok(mut parts) => {
+                    let view = parts.next().map_or_else(|| Err("`@include` needs a view".to_owned()), |v| view_name(&v));
+                    let data = parts.next().map(|data| translate_include_data(&data)).transpose();
+                    match (view, data, parts.next()) {
+                        (_, _, Some(_)) => Err("`@include` takes a view and its data".to_owned()),
+                        (Err(reason), _, _) | (_, Err(reason), _) => Err(reason),
+                        (Ok(view), Ok(data), None) => {
+                            if let Some(name) = literal(&view) {
+                                self.reference("view", name, span);
+                            }
+                            Ok(match data {
+                                Some(data) => format!("@include({view}, {data})"),
+                                None => format!("@include({view})"),
+                            })
+                        }
+                    }
+                }
+            },
+            ("extends", Some(args)) => match split_arguments(args) {
+                Ok(parts) if parts.len() == 1 => view_name(&parts[0]).map(|view| {
+                    if let Some(name) = literal(&view) {
+                        self.reference("view", name, span);
+                    }
+                    format!("@extends({view})")
+                }),
+                Ok(_) => Err("`@extends` with data isn't supported in compiled templates: the layout already sees the template's variables; pass them to `view!`".to_owned()),
+                Err(reason) => Err(reason),
+            },
+            ("section" | "yield", Some(args)) => match split_arguments(args) {
+                Ok(parts) => match parts.as_slice() {
+                    [section] => view_name(section).map(|n| format!("@{lower}({n})")),
+                    [section, value] => view_name(section).and_then(|n| {
+                        translate_for(value, Target::Compiled).map(|v| format!("@{lower}({n}, {v})"))
+                    }),
+                    _ => Err(format!("`@{lower}` takes a name and a value")),
+                },
+                Err(reason) => Err(reason),
+            },
+            ("pushif", Some(args)) => match split_arguments(args) {
+                Ok(parts) => match parts.as_slice() {
+                    [condition, stack] => translate_for(condition, Target::Compiled).and_then(|c| {
+                        view_name(stack).map(|s| format!("@pushIf({c}, {s})"))
+                    }),
+                    _ => Err("`@pushIf` takes a condition and a stack".to_owned()),
+                },
+                Err(reason) => Err(reason),
+            },
+            (
+                "stack" | "push" | "prepend" | "pushonce" | "prependonce" | "fragment"
+                | "hassection" | "sectionmissing",
+                Some(args),
+            ) => {
+                let canonical = with_arguments(lower).expect("listed").0;
+                split_arguments(args).and_then(|parts| {
+                    parts
+                        .iter()
+                        .map(|part| view_name(part))
+                        .collect::<Result<Vec<_>, _>>()
+                        .map(|names| format!("@{canonical}({})", names.join(", ")))
+                })
+            }
+            ("csrf", None) => {
+                warn_compiled("`@csrf` became the hidden field Laravel prints, reading a `csrf_token` variable: pass the session's token to the template");
+                Ok("<input type=\"hidden\" name=\"_token\" value=\"{{ csrf_token }}\" autocomplete=\"off\">".to_owned())
+            }
+            ("includeif" | "includewhen" | "includeunless" | "includefirst", _) => Err(
+                "`@includeIf`, `@includeWhen`, `@includeUnless` and `@includeFirst` aren't supported in compiled templates; put an `@include` inside `@if`".to_owned(),
+            ),
+            (
+                "error" | "enderror" | "session" | "endsession" | "vite" | "vitereactrefresh",
+                _,
+            ) => Err(format!(
+                "Laravel's `@{name}` exists only in runtime templates (the Laravel Rust adapter); compute the value in Rust, pass it in, and write the HTML"
+            )),
+            ("aware", _) => Err(
+                "`@aware` isn't supported in compiled templates; pass the value as a prop".to_owned(),
+            ),
+            _ => return None,
+        })
+    }
+
     fn tag(&mut self, name: &str, closing: bool, span: &Range) {
         if !closing && name != "slot" && !name.starts_with("slot:") && name != "dynamic-component" {
             self.reference("component", name.to_owned(), span);
         }
         let text = &self.source[span.clone()];
-        match rewrite_tag(text) {
+        let unsupported = match self.target {
+            Target::Compiled if name == "dynamic-component" => Some(
+                "`<x-dynamic-component>` isn't supported in compiled templates; choose the component with `@if` or `@switch`",
+            ),
+            Target::Compiled if name.contains("::") => Some(
+                "a package's namespaced component isn't supported in compiled templates; copy it into `components/`",
+            ),
+            _ => None,
+        };
+        if let Some(reason) = unsupported {
+            if closing {
+                // The opening tag carries the TODO.
+                self.output.push_str(text);
+            } else {
+                self.manual(span, reason);
+            }
+            return;
+        }
+        match rewrite_tag(text, self.target) {
             Ok(rewritten) => {
                 self.converted += 1;
                 self.output.push_str(&rewritten);
@@ -382,12 +569,12 @@ impl Migrator<'_> {
 }
 
 /// `$items as $item` or `$items as $key => $value`.
-fn foreach_head(args: &str) -> Result<String, String> {
+fn foreach_head(args: &str, target: Target) -> Result<String, String> {
     let lower = args.to_ascii_lowercase();
     let Some(at) = lower.rfind(" as ") else {
         return Err("`@foreach` without `as`".to_owned());
     };
-    let subject = translate(&args[..at])?;
+    let subject = translate_for(&args[..at], target)?;
     let bindings = args[at + 4..].trim();
     let variable = |text: &str| -> Result<String, String> {
         let text = text.trim();
@@ -413,7 +600,7 @@ fn foreach_head(args: &str) -> Result<String, String> {
 }
 
 /// `['user', 'type' => 'info']` → `['user'], { type: 'info' }`.
-fn props(args: &str) -> Result<String, String> {
+fn props(args: &str, target: Target) -> Result<String, String> {
     let inner = args
         .trim()
         .strip_prefix('[')
@@ -426,7 +613,12 @@ fn props(args: &str) -> Result<String, String> {
             [key, value] if entry.contains("=>") => {
                 let key = translate(key)?;
                 let name = literal(&key).ok_or("prop names must be literal strings")?;
-                defaults.push(format!("'{name}': {}", translate(value)?));
+                defaults.push(match target {
+                    Target::Runtime => format!("'{name}': {}", translate(value)?),
+                    Target::Compiled => {
+                        format!("'{name}' => {}", translate_for(value, Target::Compiled)?)
+                    }
+                });
             }
             [name] => {
                 let name = translate(name)?;
@@ -435,6 +627,11 @@ fn props(args: &str) -> Result<String, String> {
             }
             _ => return Err("an unexpected `@props` entry".to_owned()),
         }
+    }
+    if target == Target::Compiled {
+        // Compiled templates take Blade's own form: `['user', 'type' => "info"]`.
+        required.extend(defaults);
+        return Ok(format!("[{}]", required.join(", ")));
     }
     Ok(match (required.is_empty(), defaults.is_empty()) {
         (false, true) => format!("[{}]", required.join(", ")),
@@ -445,7 +642,8 @@ fn props(args: &str) -> Result<String, String> {
 
 /// Translates a component tag's PHP: `:prop="…"`, `:$var`, and `{{ … }}` in values or as
 /// forwarding.
-fn rewrite_tag(text: &str) -> Result<String, String> {
+fn rewrite_tag(text: &str, target: Target) -> Result<String, String> {
+    let is_slot = text.starts_with("<x-slot");
     let bytes = text.as_bytes();
     let name_end = text
         .find(|c: char| c.is_whitespace() || c == '>' || c == '/')
@@ -469,7 +667,10 @@ fn rewrite_tag(text: &str) -> Result<String, String> {
         }
         if text[pos..].starts_with("{{") {
             let end = text[pos..].find("}}").ok_or("an unclosed `{{` in a tag")? + pos;
-            out.push_str(&format!("{{{{ {} }}}}", translate(&text[pos + 2..end])?));
+            out.push_str(&format!(
+                "{{{{ {} }}}}",
+                translate_for(&text[pos + 2..end], target)?
+            ));
             pos = end + 2;
             continue;
         }
@@ -499,12 +700,19 @@ fn rewrite_tag(text: &str) -> Result<String, String> {
             None
         };
 
+        if target == Target::Compiled && is_slot && !name.is_empty() && name != "name" {
+            return Err("slot attributes aren't supported in compiled templates".to_owned());
+        }
         if let Some(variable) = name.strip_prefix(":$") {
             // `:$user` is Blade's shorthand for `:user="$user"`.
             out.push_str(&format!(":{variable}=\"{variable}\""));
         } else if name.starts_with(':') && !name.starts_with("::") {
-            let (quote, value) = value.ok_or_else(|| format!("`{name}` needs a value"))?;
-            let expr = translate(value)?;
+            let (mut quote, value) = value.ok_or_else(|| format!("`{name}` needs a value"))?;
+            let expr = translate_for(value, target)?;
+            if expr.contains(quote) && quote == '"' && !expr.contains('\'') {
+                // A Rust string in the value: quote the attribute with `'`.
+                quote = '\'';
+            }
             if expr.contains(quote) {
                 return Err(format!(
                     "`{name}`: the translation contains the attribute's quote"
@@ -516,7 +724,7 @@ fn rewrite_tag(text: &str) -> Result<String, String> {
             if let Some((quote, value)) = value {
                 out.push('=');
                 out.push(quote);
-                out.push_str(&rewrite_value(value)?);
+                out.push_str(&rewrite_value(value, target)?);
                 out.push(quote);
             }
         }
@@ -525,7 +733,7 @@ fn rewrite_tag(text: &str) -> Result<String, String> {
 }
 
 /// Translates `{{ … }}` echoes inside a literal attribute value.
-fn rewrite_value(value: &str) -> Result<String, String> {
+fn rewrite_value(value: &str, target: Target) -> Result<String, String> {
     let mut out = String::new();
     let mut rest = value;
     while let Some(open) = rest.find("{{") {
@@ -534,18 +742,28 @@ fn rewrite_value(value: &str) -> Result<String, String> {
             .find("}}")
             .ok_or("an unclosed `{{` in an attribute")?
             + open;
-        out.push_str(&format!("{{{{ {} }}}}", translate(&rest[open + 2..close])?));
+        out.push_str(&format!(
+            "{{{{ {} }}}}",
+            translate_for(&rest[open + 2..close], target)?
+        ));
         rest = &rest[close + 2..];
     }
     out.push_str(rest);
     Ok(out)
 }
 
-/// Migrates one template.
+/// Migrates one template to a runtime template.
 #[must_use]
 pub fn migrate(source: &str) -> Migration {
+    migrate_with(source, Target::Runtime)
+}
+
+/// Migrates one template for `target`.
+#[must_use]
+pub fn migrate_with(source: &str, target: Target) -> Migration {
     let mut migrator = Migrator {
         source,
+        target,
         output: String::with_capacity(source.len()),
         issues: Vec::new(),
         converted: 0,
@@ -716,5 +934,160 @@ mod tests {
                 ("component", "forms.input")
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod compiled_tests {
+    use super::*;
+
+    fn compiled(source: &str) -> Migration {
+        migrate_with(source, Target::Compiled)
+    }
+
+    fn output(source: &str) -> String {
+        let migration = compiled(source);
+        assert!(
+            migration
+                .issues
+                .iter()
+                .all(|i| i.severity != Severity::Manual),
+            "{source}: {:?}",
+            migration.issues
+        );
+        migration.output
+    }
+
+    #[test]
+    fn converts_directives_to_compiled_forms() {
+        for (php, rust) in [
+            (
+                "@if ($user->isAdmin()) A @endif",
+                "@if(user.is_admin()) A @endif",
+            ),
+            (
+                "@isset($nick) {{ $nick }} @endisset",
+                "@if(let Some(nick) = nick) {{ nick }} @endif",
+            ),
+            (
+                "@isset($user->nick) x @endisset",
+                "@if(user.nick.is_some()) x @endif",
+            ),
+            (
+                "@empty($items) none @endempty",
+                "@if(items.is_empty()) none @endif",
+            ),
+            (
+                "@foreach ($user->posts() as $post) x @endforeach",
+                "@foreach(user.posts() as post) x @endforeach",
+            ),
+            (
+                "@forelse ($a as $k => $v) x @empty y @endforelse",
+                "@forelse(a as k => v) x @empty y @endforelse",
+            ),
+            (
+                "@switch($role) @case('admin') A @break @endswitch",
+                r#"@switch(role) @case("admin") A @break @endswitch"#,
+            ),
+            (
+                "@include('rows.user', ['user' => $u])",
+                "@include('rows.user', { user: u })",
+            ),
+            ("@extends('layouts.app')", "@extends('layouts.app')"),
+            (
+                "@section('title', 'Hi ' . $name)",
+                r#"@section('title', format!("Hi {}", name))"#,
+            ),
+            ("@yield('title', 'Site')", r#"@yield('title', "Site")"#),
+            (
+                "@push('scripts') x @endpush @stack('scripts')",
+                "@push('scripts') x @endpush @stack('scripts')",
+            ),
+            (
+                "@pushIf($admin, 'scripts') x @endPushIf",
+                "@pushIf(admin, 'scripts') x @endPushIf",
+            ),
+            (
+                "<div @class(['p-4', 'on' => $on])>",
+                r#"<div @class([("p-4", true), ("on", on)])>"#,
+            ),
+            (
+                "@props(['user', 'type' => 'info'])",
+                r#"@props(['user', 'type' => "info"])"#,
+            ),
+            (
+                "@method('PUT') @json($data)",
+                r#"@method("PUT") @json(data)"#,
+            ),
+            (
+                "<input @checked($user->active())>",
+                "<input @checked(user.active())>",
+            ),
+            (
+                "@csrf",
+                r#"<input type="hidden" name="_token" value="{{ csrf_token }}" autocomplete="off">"#,
+            ),
+        ] {
+            assert_eq!(output(php), rust, "{php}");
+        }
+    }
+
+    #[test]
+    fn converts_component_tags() {
+        assert_eq!(
+            output(
+                r#"<x-alert type="error" :message="'Saved: ' . $name" :$user class="m-{{ $size }}" {{ $attributes }}>x</x-alert>"#
+            ),
+            r#"<x-alert type="error" :message='format!("Saved: {}", name)' :user="user" class="m-{{ size }}" {{ attributes }}>x</x-alert>"#
+        );
+    }
+
+    #[test]
+    fn marks_what_compiled_templates_lack() {
+        for (php, reason) in [
+            ("@case($other)", "isn't a literal"),
+            (
+                "@extends('layouts.app', ['a' => 1])",
+                "`@extends` with data",
+            ),
+            ("@include($view)", "computed name"),
+            ("@includeIf('x')", "`@includeIf`"),
+            (
+                "@error('email') x @enderror",
+                "exists only in runtime templates",
+            ),
+            (
+                r#"<x-dynamic-component :component="$c" />"#,
+                "`<x-dynamic-component>`",
+            ),
+            ("<x-pkg::alert />", "namespaced component"),
+            (
+                r#"<x-card><x-slot:title class="b">T</x-slot></x-card>"#,
+                "slot attributes",
+            ),
+            ("@aware(['color'])", "`@aware`"),
+            ("{{ $a ?? 'b' }}", "`??`"),
+        ] {
+            let migration = compiled(php);
+            assert!(
+                migration
+                    .issues
+                    .iter()
+                    .any(|i| i.severity == Severity::Manual && i.message.contains(reason)),
+                "{php}: {:?}",
+                migration.issues
+            );
+            assert!(migration.output.contains("RUSTBLADE-TODO"), "{php}");
+        }
+    }
+
+    #[test]
+    fn runtime_output_is_unchanged() {
+        let source = "{{ $user->fullName() }} {{ 'a' . $b }}";
+        assert_eq!(
+            migrate(source).output,
+            migrate_with(source, Target::Runtime).output
+        );
+        assert!(migrate(source).output.contains("RUSTBLADE-TODO"));
     }
 }

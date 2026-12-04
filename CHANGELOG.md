@@ -4,6 +4,16 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- **`rustblade migrate --compiled` and `rustblade report --compiled` (decision R-9).** Converts Blade views to compiled templates, whose expressions are Rust. Method calls on application data (`$user->fullName()` → `user.full_name()`), arithmetic, concatenation (as `format!`), the ternary operator (as `if … else …`), `@isset` (as `if let Some`) and `@csrf` convert; each translation is parsed as a Rust expression before it's written, and `cargo build` checks the rest. On laravel.io, manual items drop from 793 to 573.
+  - An end-to-end test converts Blade views, renders them with `view!`, and compares the HTML with Laravel 13.45's.
+  - Library: `migrate_with`, `migrate_dir_with`, `report_dir_with` and `Target` in `rustblade-cli`.
+
+### Fixed
+
+- **Compiled templates:** a `@push`, `@prepend` or other code outside the sections of a template that uses `@extends` was dropped. The template now runs in source order before its layout, as in Blade and the runtime engine.
+
 ## [0.3.0] - 2026-12-04
 
 Compiled templates: any Rust expression in `{{ }}` (decision R-8). No breaking changes from 0.2.
