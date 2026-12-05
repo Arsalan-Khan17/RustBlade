@@ -35,7 +35,9 @@
 - **Laravel conformance:** a new `conditions` page renders byte-identical HTML in Laravel 13.45.0 and RustBlade (25 pages; 9 identical, 9 equal apart from whitespace, 3 equal as parsed HTML, 4 known differences).
 - **The suite:** all 408 tests pass, including the `if_directive` doctest; clippy is clean; it builds on Rust 1.85.
 
-**Next:** follow up laravel/rust-framework#901.
+**laravel/rust-framework#901**, checked 2026-12-06: open, no reviews or comments. Its CI run is `action_required`: GitHub waits for a maintainer to approve workflows from a first-time contributor. Nothing to do on our side until then.
+
+**Next:** the 0.5 release, once the owner decides on syn 3 (the last open 0.5 item).
 
 ---
 

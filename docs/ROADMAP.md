@@ -111,7 +111,7 @@ Planned 2026-12-05, after 0.4.0. Every speed claim comes from a measurement on t
    - it fails at 1.35× the baseline, above the largest rise measured from runner noise (1.29×).
 
 **Carried over from 0.4** (small):
-- **Laravel Rust's route lookup:** follow up laravel/rust-framework#901. If it's merged and released, the adapter resolves `route('articles::show')` itself, as Laravel Rust's own templates do, and `RouteHandlers` becomes optional.
+- **Laravel Rust's route lookup:** follow up laravel/rust-framework#901. **Status 2026-12-06:** open, no reviews; its CI is waiting for a maintainer to approve running it, as GitHub requires for a first-time contributor, so there's nothing to fix on our side yet. If it's merged and released, the adapter resolves `route('articles::show')` itself, as Laravel Rust's own templates do, and `RouteHandlers` becomes optional.
 - **A scheduled build against the newest `laravel-rust`,** so its breaking changes show up before a release (the risk below). **Done:** weekly, in `scheduled.yml`; it opens an issue if the adapter fails. First run (by hand, 2026-12-06): passed.
 - **syn 3** for `rustblade-macros`: a decision for the owner. syn 2 still works, and both support Rust 1.71+.
 - **`Blade::if` custom conditionals,** the one `Blade::directive` form 0.4 didn't build. **Done:** `Builder::if_directive` and `migrate --if-directive NAME`, with the four directives Laravel's `Blade::if` makes.
