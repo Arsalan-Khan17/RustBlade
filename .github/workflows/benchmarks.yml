@@ -1,25 +1,55 @@
 name: Benchmarks
 
-# Runs the Criterion benchmarks on GitHub's runners (see benchmarks/README.md).
+# The Criterion benchmarks on GitHub's runners (see benchmarks/README.md, "Benchmarks in CI").
 #
-# `noise`: the full benchmark on eight runners at once, each uploading its summary, to measure
-# how much results vary between runners. The regression threshold is chosen from this.
+# `check` (pushes and pull requests that touch the code): one run, compared with
+# benchmarks/baseline.json by each engine's ratio to MiniJinja in the same run. Fails if a ratio
+# is more than TOLERANCE times its baseline.
+#
+# `noise` (by hand): the benchmarks on eight runners at once, then their summaries merged into a
+# new baseline (artifact `baseline`). Use it to re-measure the noise, or to make a new baseline
+# after a change that moves the ratios on purpose.
 
 on:
+  push:
+    branches: [main]
+    paths: ["crates/**", "benchmarks/**", "Cargo.lock", ".github/workflows/benchmarks.yml"]
+  pull_request:
+    paths: ["crates/**", "benchmarks/**", "Cargo.lock", ".github/workflows/benchmarks.yml"]
   workflow_dispatch:
     inputs:
       mode:
-        description: "noise"
+        description: "check or noise"
         required: true
-        default: noise
+        default: check
 
 env:
   CARGO_TERM_COLOR: never
+  # Chosen from the noise measured on 2026-12-06: across eight runners (four CPU models), the
+  # largest rise of a RustBlade ratio above the eight-run median was 1.29× (benchmarks/README.md).
+  TOLERANCE: "1.35"
 
 jobs:
+  check:
+    name: Compare with the baseline
+    if: github.event_name != 'workflow_dispatch' || inputs.mode == 'check'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run the benchmarks
+        run: cargo bench -p rustblade-benchmarks --bench engines -- --noplot
+      - name: Compare
+        run: |
+          set -o pipefail
+          lscpu | grep 'Model name' | tee -a "$GITHUB_STEP_SUMMARY"
+          cargo run -q -p rustblade-benchmarks --bin bench-report -- target/criterion \
+            --check benchmarks/baseline.json --tolerance "$TOLERANCE" | tee -a "$GITHUB_STEP_SUMMARY"
+
   noise:
     name: Noise sample ${{ matrix.sample }}
-    if: inputs.mode == 'noise'
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'noise'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -41,3 +71,25 @@ jobs:
         with:
           name: noise-${{ matrix.sample }}
           path: out/
+
+  baseline:
+    name: Merge the samples into a baseline
+    needs: noise
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: noise-*
+          path: samples
+      - name: Merge
+        run: |
+          cat samples/*/cpu.txt | grep 'Model name' | sort | uniq -c >> "$GITHUB_STEP_SUMMARY"
+          cargo run -q -p rustblade-benchmarks --bin bench-report -- \
+            --merge samples/*/summary.json --json baseline.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: baseline
+          path: baseline.json

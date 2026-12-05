@@ -94,6 +94,36 @@ impl Summary {
         Self { medians, ratios }
     }
 
+    /// Several runs combined into one: for each benchmark, the median across runs of its
+    /// median and of its ratio. Used to make a baseline that no single runner decides.
+    #[must_use]
+    pub fn merge(runs: &[Self]) -> Self {
+        fn middle(mut values: Vec<f64>) -> f64 {
+            values.sort_by(f64::total_cmp);
+            let half = values.len() / 2;
+            if values.len().is_multiple_of(2) {
+                (values[half - 1] + values[half]) / 2.0
+            } else {
+                values[half]
+            }
+        }
+        fn combine(maps: Vec<&BTreeMap<String, f64>>) -> BTreeMap<String, f64> {
+            let mut all: BTreeMap<String, Vec<f64>> = BTreeMap::new();
+            for map in maps {
+                for (id, value) in map {
+                    all.entry(id.clone()).or_default().push(*value);
+                }
+            }
+            all.into_iter()
+                .map(|(id, values)| (id, middle(values)))
+                .collect()
+        }
+        Self {
+            medians: combine(runs.iter().map(|run| &run.medians).collect()),
+            ratios: combine(runs.iter().map(|run| &run.ratios).collect()),
+        }
+    }
+
     /// The ratios that are more than `tolerance` times their baseline (`1.25` allows 25%).
     /// Benchmarks missing from either side are skipped.
     #[must_use]
@@ -222,6 +252,33 @@ mod tests {
         let regressions = slower_engine.regressions(&baseline, 1.2);
         assert_eq!(regressions.len(), 1);
         assert!((regressions[0].factor() - 1.3).abs() < 1e-9);
+    }
+
+    #[test]
+    fn merging_takes_the_median_of_each_value() {
+        let runs = [
+            summary(&[
+                ("warm/loop/rustblade", 300.0),
+                ("warm/loop/minijinja", 200.0),
+            ]),
+            summary(&[
+                ("warm/loop/rustblade", 330.0),
+                ("warm/loop/minijinja", 200.0),
+            ]),
+            summary(&[
+                ("warm/loop/rustblade", 900.0),
+                ("warm/loop/minijinja", 300.0),
+            ]),
+            summary(&[
+                ("warm/loop/rustblade", 320.0),
+                ("warm/loop/minijinja", 200.0),
+            ]),
+        ];
+        let merged = Summary::merge(&runs);
+        assert!((merged.medians["warm/loop/rustblade"] - 325.0).abs() < 1e-9);
+        assert!((merged.medians["warm/loop/minijinja"] - 200.0).abs() < 1e-9);
+        // Ratios 1.5, 1.65, 3.0, 1.6: the median of the ratios, not a ratio of medians.
+        assert!((merged.ratios["warm/loop/rustblade"] - 1.625).abs() < 1e-9);
     }
 
     #[test]

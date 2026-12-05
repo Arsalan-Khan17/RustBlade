@@ -104,6 +104,34 @@ RustBlade makes no performance claims beyond these measurements.
 
 **One optimisation came from this work.** The `loop` variable's ten field names are now allocated once per process, not once per iteration. In the same environment this cut warm `loop` by 16% (from 1.018 ms), `includes` by 7% and `components` by 5%. The rest of the gap to MiniJinja hasn't been profiled yet.
 
+## Benchmarks in CI
+
+The `Benchmarks` workflow (`.github/workflows/benchmarks.yml`) runs on every push and pull request that changes the code. It fails if a benchmark got markedly slower **relative to MiniJinja**.
+
+**Why ratios.** GitHub's runners aren't all the same machine: eight runs on 2026-12-06 got four CPU models (AMD EPYC 7763, 9V74 and 9V45, and an Intel Xeon 6975P-C). Absolute medians varied with a coefficient of variation of 11–26%, and one was 1.84× the median of the eight. So each engine's median is divided by MiniJinja's median for the same page, from the same run. A slower runner slows MiniJinja too, so the ratio is what's left of a change in RustBlade. Across the same eight runs, the ratios varied with a coefficient of variation of 2–11% for runtime templates and 5–17% for compiled ones.
+
+**The remaining spread comes from the CPU model, not chance.** On the Xeon, `includes` took 1.48× MiniJinja's time, against 1.07–1.32× on the AMD runners, and compiled templates were relatively fastest on the EPYC 9V45. Repeating runs on one runner wouldn't narrow this.
+
+**Baseline and threshold:**
+- **Baseline:** `baseline.json` holds, for each benchmark, the median across those eight runs (`bench-report --merge`).
+- **Threshold:** a check fails if any ratio is more than **1.35×** its baseline.
+  - The largest rise of a RustBlade ratio above the eight-run median was 1.29× (`includes`, on the Xeon).
+  - So the check catches a change that makes an engine about 35% or more slower relative to MiniJinja, but not smaller regressions; those still need the measurements above.
+  - Eight samples are few. A runner type not seen yet could fail the check without a real regression. If that happens, re-measure rather than raise the threshold blindly.
+- **A new baseline:** after a change that moves the ratios on purpose, or to re-measure the noise:
+  1. Run the workflow by hand with mode `noise`. It runs the benchmarks on eight runners and uploads a merged `baseline` artifact.
+  2. Commit that file as `benchmarks/baseline.json`.
+
+**The tool itself:**
+
+```sh
+cargo run -p rustblade-benchmarks --bin bench-report -- target/criterion                 # a table of medians and ratios
+cargo run -p rustblade-benchmarks --bin bench-report -- target/criterion     --check benchmarks/baseline.json --tolerance 1.35                                  # as in CI
+cargo run -p rustblade-benchmarks --bin bench-report -- --merge a.json b.json --json out.json
+```
+
+**Medians on the runners** (the baseline) differ from the figures above, which are from one development machine. For example, `components` takes 1.65× MiniJinja's time on the runners against 1.49× on that machine, and `loop` 1.03× against 1.13×.
+
 ## Reproducing
 
 ```sh
@@ -119,7 +147,5 @@ docker run --rm -v "$PWD":/work -w /work rust:1 cargo bench -p rustblade-benchma
 ```
 
 Close other heavy programs while measuring. Criterion compares each run with the previous one in `target/criterion`.
-
-CI only compiles the benchmarks (`cargo bench --no-run`). Shared CI runners are too noisy for useful timings.
 
 This crate needs Rust 1.88 (rustlavel-view's minimum) and is never published.

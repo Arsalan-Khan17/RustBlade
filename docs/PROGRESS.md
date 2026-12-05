@@ -1,5 +1,46 @@
 # RustBlade Progress Log
 
+## 0.5, step 3: benchmarks in CI, and the weekly Laravel Rust build
+
+**Date:** 2026-12-06
+
+**Measuring the noise first.**
+- **The run:** a by-hand `Benchmarks` workflow ran the full benchmark on eight runners at once (run 47557200352).
+- **The runners:** they got four CPU models: AMD EPYC 7763 (×3), 9V74 (×3) and 9V45 (×1), and an Intel Xeon 6975P-C (×1).
+- **Absolute medians** had a coefficient of variation of 11–26%. The worst was 1.84× the eight-run median.
+- **Each engine's ratio to MiniJinja**, from the same run, varied far less: 2–11% for runtime templates and 5–17% for compiled ones.
+- **The remaining spread follows the CPU model:**
+  - `includes` was 1.48× MiniJinja's time on the Xeon, against 1.07–1.32× on the AMD runners;
+  - compiled templates were relatively fastest on the 9V45.
+
+**The check:**
+- **`bench-report`** (in `rustblade-benchmarks`) reads Criterion's results and computes the ratios. It can merge several runs (the median of each value) and check a run against a baseline. Four unit tests, one of them checking that a uniformly slower machine is not a regression.
+- **`benchmarks/baseline.json`:** the merged eight runs.
+- **The threshold is 1.35×.** The largest rise of a RustBlade ratio above the eight-run median was 1.29× (`includes`, on the Xeon).
+- **What the check catches:** about a 35% relative slowdown or more, not smaller ones.
+- **The risk:** a runner type not seen in the eight could fail it without a regression.
+- **When it runs:** the `Benchmarks` workflow runs the check on pushes and pull requests that change the code.
+- **A new baseline:** run the workflow by hand with mode `noise`. It produces a new baseline as an artifact.
+- **Local check:** this machine's last run passes against the CI baseline.
+
+**A finding against the 0.5 target.**
+- **On the runners, `components` takes 1.65× MiniJinja's time** (eight-run median; 1.62–1.72× across runners).
+- On the development machine it was 1.49×. So the 1.5× target is met on one machine and **not** on GitHub's hardware.
+- `loop` (1.03×) and `includes` (1.15×) are within it on both.
+
+**Weekly build against the newest Laravel Rust** (carried over from 0.4):
+- **What it does:** a `scheduled.yml` job replaces the adapter's `0.2.0` requirement with the newest stable `laravel-rust` on crates.io, tests `rustblade-laravel` and its example, and opens an issue if they fail.
+- **Manual runs:** the trigger now takes `all`, `fuzz`, `conformance` or `laravel-rust`.
+- **First run:** by hand, it passed.
+
+**Checks:** CI passed on every commit of this step.
+
+**Next:**
+- more work on `components`, to meet 1.5× on the runners too;
+- then the remaining carry-overs: `Blade::if`, and following up laravel/rust-framework#901.
+
+---
+
 ## 0.5, step 2: includes and components
 
 **Date:** 2026-12-05

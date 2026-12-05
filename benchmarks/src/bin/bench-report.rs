@@ -2,9 +2,11 @@
 //!
 //! ```text
 //! bench-report <criterion-dir> [--json <out>] [--check <baseline.json> --tolerance <x>]
+//! bench-report --merge <summary.json>... [--json <out>]
 //! ```
 //!
-//! Prints a Markdown table. With `--check`, exits with status 1 if any engine's ratio to
+//! Prints a Markdown table. `--merge` combines summaries written by `--json` (each value is
+//! the median across them), which is how `benchmarks/baseline.json` is made. With `--check`, exits with status 1 if any engine's ratio to
 //! MiniJinja is more than `tolerance` times the baseline's. See `benchmarks/README.md`.
 
 use std::path::PathBuf;
@@ -22,15 +24,27 @@ fn main() -> ExitCode {
     }
 }
 
+const USAGE: &str =
+    "usage: bench-report <criterion-dir> [--json <out>] [--check <baseline.json> --tolerance <x>]
+       bench-report --merge <summary.json>... [--json <out>]";
+
+fn read_summary(path: &std::path::Path) -> Result<Summary, String> {
+    let text =
+        std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))
+}
+
 fn run() -> Result<ExitCode, String> {
     let mut args = std::env::args().skip(1);
-    let mut criterion = None;
+    let mut inputs = Vec::new();
+    let mut merge = false;
     let mut json = None;
     let mut check = None;
     let mut tolerance = None;
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
+            "--merge" => merge = true,
             "--json" => json = Some(PathBuf::from(value()?)),
             "--check" => check = Some(PathBuf::from(value()?)),
             "--tolerance" => {
@@ -42,15 +56,21 @@ fn run() -> Result<ExitCode, String> {
                         .ok_or_else(|| format!("--tolerance must be a number ≥ 1, not {text}"))?,
                 );
             }
-            _ if criterion.is_none() && !arg.starts_with("--") => {
-                criterion = Some(PathBuf::from(arg))
-            }
+            _ if !arg.starts_with("--") => inputs.push(PathBuf::from(arg)),
             _ => return Err(format!("unexpected argument `{arg}`")),
         }
     }
-    let criterion = criterion.ok_or("usage: bench-report <criterion-dir> [--json <out>] [--check <baseline.json> --tolerance <x>]")?;
-
-    let summary = Summary::read(&criterion)?;
+    let summary = match (merge, inputs.as_slice()) {
+        (false, [criterion]) => Summary::read(criterion)?,
+        (true, files) if !files.is_empty() => {
+            let runs = files
+                .iter()
+                .map(|path| read_summary(path))
+                .collect::<Result<Vec<_>, _>>()?;
+            Summary::merge(&runs)
+        }
+        _ => return Err(USAGE.to_owned()),
+    };
     if let Some(path) = json {
         let text = serde_json::to_string_pretty(&summary).map_err(|error| error.to_string())?;
         std::fs::write(&path, text + "\n")
@@ -62,10 +82,7 @@ fn run() -> Result<ExitCode, String> {
         return Ok(ExitCode::SUCCESS);
     };
     let tolerance = tolerance.ok_or("--check needs --tolerance")?;
-    let text =
-        std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
-    let baseline: Summary =
-        serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?;
+    let baseline = read_summary(&path)?;
     print!("{}", summary.table(Some(&baseline)));
 
     let regressions = summary.regressions(&baseline, tolerance);
