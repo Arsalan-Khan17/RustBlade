@@ -28,6 +28,9 @@ env:
   # Chosen from the noise measured on 2026-12-06: across eight runners (four CPU models), the
   # largest rise of a RustBlade ratio above the eight-run median was 1.29× (benchmarks/README.md).
   TOLERANCE: "1.35"
+  # Benchmarks under 1 µs in the baseline aren't checked: the first check (run 47560489403) failed
+  # on a ~100 ns one with no code change (1.59× its baseline).
+  MIN_TIME_NS: "1000"
 
 jobs:
   check:
@@ -45,7 +48,8 @@ jobs:
           set -o pipefail
           lscpu | grep 'Model name' | tee -a "$GITHUB_STEP_SUMMARY"
           cargo run -q -p rustblade-benchmarks --bin bench-report -- target/criterion \
-            --check benchmarks/baseline.json --tolerance "$TOLERANCE" | tee -a "$GITHUB_STEP_SUMMARY"
+            --check benchmarks/baseline.json --tolerance "$TOLERANCE" --min-time "$MIN_TIME_NS" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
 
   noise:
     name: Noise sample ${{ matrix.sample }}

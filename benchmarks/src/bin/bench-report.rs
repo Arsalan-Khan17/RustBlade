@@ -1,11 +1,12 @@
 //! Summarises a `cargo bench` run and optionally checks it against a baseline.
 //!
 //! ```text
-//! bench-report <criterion-dir> [--json <out>] [--check <baseline.json> --tolerance <x>]
+//! bench-report <criterion-dir> [--json <out>] [--check <baseline.json> --tolerance <x> [--min-time <ns>]]
 //! bench-report --merge <summary.json>... [--json <out>]
 //! ```
 //!
-//! Prints a Markdown table. `--merge` combines summaries written by `--json` (each value is
+//! Prints a Markdown table. `--min-time` leaves benchmarks whose baseline median is shorter
+//! out of the check (they are still in the table). `--merge` combines summaries written by `--json` (each value is
 //! the median across them), which is how `benchmarks/baseline.json` is made. With `--check`, exits with status 1 if any engine's ratio to
 //! MiniJinja is more than `tolerance` times the baseline's. See `benchmarks/README.md`.
 
@@ -25,7 +26,7 @@ fn main() -> ExitCode {
 }
 
 const USAGE: &str =
-    "usage: bench-report <criterion-dir> [--json <out>] [--check <baseline.json> --tolerance <x>]
+    "usage: bench-report <criterion-dir> [--json <out>] [--check <baseline.json> --tolerance <x> [--min-time <ns>]]
        bench-report --merge <summary.json>... [--json <out>]";
 
 fn read_summary(path: &std::path::Path) -> Result<Summary, String> {
@@ -41,10 +42,19 @@ fn run() -> Result<ExitCode, String> {
     let mut json = None;
     let mut check = None;
     let mut tolerance = None;
+    let mut min_time = 0.0;
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
             "--merge" => merge = true,
+            "--min-time" => {
+                let text = value()?;
+                min_time = text
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|x| *x >= 0.0)
+                    .ok_or_else(|| format!("--min-time must be nanoseconds, not {text}"))?;
+            }
             "--json" => json = Some(PathBuf::from(value()?)),
             "--check" => check = Some(PathBuf::from(value()?)),
             "--tolerance" => {
@@ -85,7 +95,24 @@ fn run() -> Result<ExitCode, String> {
     let baseline = read_summary(&path)?;
     print!("{}", summary.table(Some(&baseline)));
 
-    let regressions = summary.regressions(&baseline, tolerance);
+    let unchecked: Vec<&String> = summary
+        .ratios
+        .keys()
+        .filter(|id| {
+            baseline
+                .medians
+                .get(*id)
+                .is_some_and(|&median| median < min_time)
+        })
+        .collect();
+    if !unchecked.is_empty() {
+        let names: Vec<String> = unchecked.iter().map(|id| format!("`{id}`")).collect();
+        println!(
+            "\nNot checked, shorter than {min_time} ns in the baseline: {}.",
+            names.join(", ")
+        );
+    }
+    let regressions = summary.regressions(&baseline, tolerance, min_time);
     if regressions.is_empty() {
         println!("\nNo ratio is more than {tolerance}× its baseline.");
         return Ok(ExitCode::SUCCESS);

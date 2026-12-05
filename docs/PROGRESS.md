@@ -46,9 +46,15 @@
 - the largest rise of a RustBlade ratio above its median was 1.25× (`includes` on the Xeon again), under the 1.35× threshold;
 - its merged medians are the new `benchmarks/baseline.json`, so a slide back to 1.65× would fail the check.
 
+**The first check against the new baseline failed without a regression.**
+- **What happened:** run 47560489403, on commit a14ea9d, which changed only docs and the baseline. `warm/plain/rustblade-compiled` (about 100 ns) came out at 1.59× its baseline on an EPYC 7763; in the 16 noise runs it never rose more than 1.17× above its median.
+- **The fix:** the check now skips benchmarks under 1 µs in the baseline (`--min-time 1000`). Those are the three `warm/plain` pages; they stay in the report. A unit test covers the rule.
+- **What this shows:** the threshold was chosen from 16 runs and can still be crossed by noise. Any future failure should be re-run before it's believed.
+
 **Checks:**
 - all 402 tests pass;
-- CI and the benchmark check passed on cdec1cc and c181794.
+- CI and the benchmark check passed on cdec1cc and c181794;
+- on a14ea9d, the benchmark check failed as described above, and CI passed.
 
 **Next:** the remaining carry-overs: `Blade::if`, and following up laravel/rust-framework#901.
 

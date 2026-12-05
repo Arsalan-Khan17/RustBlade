@@ -125,13 +125,21 @@ impl Summary {
     }
 
     /// The ratios that are more than `tolerance` times their baseline (`1.25` allows 25%).
-    /// Benchmarks missing from either side are skipped.
+    /// Benchmarks missing from either side are skipped, and so are those whose baseline
+    /// median is under `min_nanos`: too short to compare across machines.
     #[must_use]
-    pub fn regressions(&self, baseline: &Self, tolerance: f64) -> Vec<Regression> {
+    pub fn regressions(&self, baseline: &Self, tolerance: f64, min_nanos: f64) -> Vec<Regression> {
         self.ratios
             .iter()
             .filter_map(|(id, &current)| {
                 let &before = baseline.ratios.get(id)?;
+                if baseline
+                    .medians
+                    .get(id)
+                    .is_none_or(|&median| median < min_nanos)
+                {
+                    return None;
+                }
                 (current > before * tolerance).then(|| Regression {
                     id: id.clone(),
                     baseline: before,
@@ -243,15 +251,30 @@ mod tests {
             ("warm/loop/rustblade", 600.0),
             ("warm/loop/minijinja", 400.0),
         ]);
-        assert!(slower_machine.regressions(&baseline, 1.2).is_empty());
+        assert!(slower_machine.regressions(&baseline, 1.2, 0.0).is_empty());
 
         let slower_engine = summary(&[
             ("warm/loop/rustblade", 390.0),
             ("warm/loop/minijinja", 200.0),
         ]);
-        let regressions = slower_engine.regressions(&baseline, 1.2);
+        let regressions = slower_engine.regressions(&baseline, 1.2, 0.0);
         assert_eq!(regressions.len(), 1);
         assert!((regressions[0].factor() - 1.3).abs() < 1e-9);
+    }
+
+    #[test]
+    fn benchmarks_shorter_than_the_minimum_are_not_checked() {
+        let baseline = summary(&[
+            ("warm/plain/rustblade", 300.0),
+            ("warm/plain/minijinja", 200.0),
+        ]);
+        let slower = summary(&[
+            ("warm/plain/rustblade", 600.0),
+            ("warm/plain/minijinja", 200.0),
+        ]);
+        assert_eq!(slower.regressions(&baseline, 1.35, 250.0).len(), 1);
+        // The baseline's 300 ns is under the minimum.
+        assert!(slower.regressions(&baseline, 1.35, 1000.0).is_empty());
     }
 
     #[test]

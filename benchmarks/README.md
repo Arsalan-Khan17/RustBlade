@@ -119,6 +119,10 @@ The `Benchmarks` workflow (`.github/workflows/benchmarks.yml`) runs on every pus
   - The largest rise of a RustBlade ratio above its eight-run median was 1.29× in the first batch and 1.25× in the second, both for `includes` on the Xeon.
   - So the check catches a change that makes an engine about 35% or more slower relative to MiniJinja, but not smaller regressions; those still need the measurements above.
   - Eight samples are few. A runner type not seen yet could fail the check without a real regression. If that happens, re-measure rather than raise the threshold blindly.
+- **Benchmarks under 1 µs aren't checked** (`--min-time 1000`): the three `warm/plain` pages, about 100–510 ns. They stay in the table, and the small pages measured in microseconds (`interpolation`, `conditionals`, `layout`) are still checked.
+  - The first check after the new baseline (run 47560489403, commit a14ea9d, which changed no code) failed: `warm/plain/rustblade-compiled`, about 100 ns, came out at 1.59× its baseline on an EPYC 7763.
+  - In the 16 noise runs, that ratio never rose more than 1.17× above its median. It had the widest spread of all (CV 14–17%), alongside rustlavel-view's `plain`.
+  - At this length, a single run can be far off.
 - **A new baseline:** after a change that moves the ratios on purpose, or to re-measure the noise:
   1. Run the workflow by hand with mode `noise`. It runs the benchmarks on eight runners and uploads a merged `baseline` artifact.
   2. Commit that file as `benchmarks/baseline.json`.
@@ -127,7 +131,8 @@ The `Benchmarks` workflow (`.github/workflows/benchmarks.yml`) runs on every pus
 
 ```sh
 cargo run -p rustblade-benchmarks --bin bench-report -- target/criterion                 # a table of medians and ratios
-cargo run -p rustblade-benchmarks --bin bench-report -- target/criterion     --check benchmarks/baseline.json --tolerance 1.35                                  # as in CI
+cargo run -p rustblade-benchmarks --bin bench-report -- target/criterion \
+    --check benchmarks/baseline.json --tolerance 1.35 --min-time 1000     # as in CI
 cargo run -p rustblade-benchmarks --bin bench-report -- --merge a.json b.json --json out.json
 ```
 
