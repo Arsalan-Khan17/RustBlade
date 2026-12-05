@@ -7,6 +7,8 @@
 //! All three engines get their data converted in advance and cache parsed templates, so the
 //! warm benchmarks measure rendering only, not serde conversion or parsing.
 
+pub mod report;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 

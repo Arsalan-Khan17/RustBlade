@@ -1,0 +1,43 @@
+name: Benchmarks
+
+# Runs the Criterion benchmarks on GitHub's runners (see benchmarks/README.md).
+#
+# `noise`: the full benchmark on eight runners at once, each uploading its summary, to measure
+# how much results vary between runners. The regression threshold is chosen from this.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "noise"
+        required: true
+        default: noise
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  noise:
+    name: Noise sample ${{ matrix.sample }}
+    if: inputs.mode == 'noise'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run the benchmarks
+        run: cargo bench -p rustblade-benchmarks --bench engines -- --noplot
+      - name: Summarise
+        run: |
+          mkdir -p out
+          lscpu | grep -E 'Model name|^CPU\(s\)' > out/cpu.txt
+          cargo run -q -p rustblade-benchmarks --bin bench-report -- target/criterion --json out/summary.json >> "$GITHUB_STEP_SUMMARY"
+          cat out/cpu.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: noise-${{ matrix.sample }}
+          path: out/
