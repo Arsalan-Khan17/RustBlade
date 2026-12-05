@@ -42,6 +42,35 @@ fn the_alert_example() {
 }
 
 #[test]
+fn components_repeated_in_a_loop_get_their_own_props_slots_and_errors() {
+    // After the first use, a component's view comes from the render's own cache, including
+    // a view found by the `index` fallback.
+    let templates = [
+        (
+            "page",
+            "@foreach([1, 2, 3] as n)<x-badge :n=\"n\">s{{ n }}</x-badge><x-panel :n=\"n\" />@endforeach",
+        ),
+        ("components.badge", "@props(['n'])[{{ n }}:{{ slot }}]"),
+        ("components.panel.index", "({{ n }})"),
+    ];
+    assert_eq!(
+        render(&templates, &context! {}),
+        "[1:s1](1)[2:s2](2)[3:s3](3)"
+    );
+
+    let templates = [
+        (
+            "page",
+            "@foreach([{ name: 'a' }, 'not a map'] as item)\n<x-name :item=\"item\" />@endforeach",
+        ),
+        ("components.name", "{{ item.name }}"),
+    ];
+    let error = fail(&templates, &context! {});
+    assert_eq!(error.template(), Some("components.name"));
+    assert_eq!(error.notes(), ["in `<x-name>` at page:2"]);
+}
+
+#[test]
 fn props_attributes_and_merge() {
     let templates = [
         (

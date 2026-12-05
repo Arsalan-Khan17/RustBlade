@@ -126,6 +126,7 @@ pub(crate) fn render(
         loops: Vec::new(),
         reads_loop: HashMap::new(),
         includes: HashMap::new(),
+        component_views: HashMap::new(),
         pinned: Vec::new(),
         iterations: 0,
         depth: 0,
@@ -267,6 +268,9 @@ struct Renderer<'a> {
     /// The view of each `@include` with a literal name (by the address of its arguments),
     /// once loaded: an include in a loop is looked up once per render, not per iteration.
     includes: HashMap<usize, Arc<Compiled>>,
+    /// Each component's view by component name, once found: a component used in a loop
+    /// resolves its view once per render.
+    component_views: HashMap<String, Arc<Compiled>>,
     /// The templates whose node addresses key `reads_loop` and `includes`, kept alive for the
     /// render so that no other template can take an address over.
     pinned: Vec<Arc<Compiled>>,
@@ -1372,15 +1376,23 @@ impl Renderer<'_> {
         };
 
         let rust = self.engine.components.get(name).cloned();
-        let template = match &rust {
-            Some(component) => {
-                let view = ViewName::parse(component.view()).map_err(|error| {
-                    self.error(format!("`<x-{name}>`: {error}"), span)
-                        .with_kind(ErrorKind::InvalidName)
-                })?;
-                self.load(&view, span)?
+        let template = match self.component_views.get(name) {
+            Some(template) => Arc::clone(template),
+            None => {
+                let template = match &rust {
+                    Some(component) => {
+                        let view = ViewName::parse(component.view()).map_err(|error| {
+                            self.error(format!("`<x-{name}>`: {error}"), span)
+                                .with_kind(ErrorKind::InvalidName)
+                        })?;
+                        self.load(&view, span)?
+                    }
+                    None => self.component_view(name, span)?,
+                };
+                self.component_views
+                    .insert(name.to_owned(), Arc::clone(&template));
+                template
             }
-            None => self.component_view(name, span)?,
         };
         if let Some((_, _, extends)) = template.extends() {
             return Err(template.error(Diagnostic::render(
