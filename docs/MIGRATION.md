@@ -126,7 +126,7 @@ On laravel.io, registering its four (`title`, `canonical`, `shareImage`, `svg`) 
 `report` also lists things that convert but need a look:
 
 - **Raw output** `{!! … !!}`: RustBlade prints only trusted HTML (`Html::trusted`) or scalars there, and a plain string is an error (decision D-1).
-- **Possible custom directives**: an unknown `@name(…)` that isn't a CSS at-rule. RustBlade prints an unregistered `@name(…)` as text, as Blade does. Register the directive in Rust (`Builder::directive` or `Builder::assign_directive`, SYNTAX §5.10a) and pass `--directive name` to `report` and `migrate`: the directive is then kept, and its arguments translated.
+- **Possible custom directives**: an unknown `@name(…)` that isn't a CSS at-rule. RustBlade prints an unregistered `@name(…)` as text, as Blade does. Register the directive in Rust (`Builder::directive` or `Builder::assign_directive`, SYNTAX §5.10a) and pass `--directive name` to `report` and `migrate`: the directive is then kept, and its arguments translated. For a `Blade::if` condition, register it with `Builder::if_directive` and pass `--if-directive name`, which keeps `@name`, `@unlessname`, `@elsename` and `@endname`.
 - **Missing views**: an `@include`, `@includeIf` or `@extends` with a literal name not found in the directory.
 - **Probable class components**: an `<x-name>` without `components/name.blade.php`, `components/name/index.blade.php` or `components/name/name.blade.php`. In Laravel this is usually a class in `App\View\Components`.
 - **Package views** (`pkg::name`): register their directory with `Builder::namespace`.

@@ -217,7 +217,7 @@ impl Lexer<'_> {
         let (spec_name, spec_args) = match directives::lookup(text) {
             Some(spec) => (spec.name, spec.args),
             // A custom directive takes arguments or not, as in Blade.
-            None if self.custom.get(text).is_some() => (text, Args::Optional),
+            None if self.custom.recognises(text) => (text, Args::Optional),
             // Not a directive: CSS `@media`, Alpine `@click`, and so on.
             None => return Ok(name.end),
         };
@@ -404,8 +404,12 @@ fn is_structural(source: &str, token: &Token, custom: &CustomDirectives) -> bool
     let name = &source[token.inner.start..token.inner.end];
     match token.kind {
         TokenKind::Directive => directives::lookup(name).map_or_else(
-            // An assigning directive prints nothing, like `@section('title', …)`.
-            || custom.get(name) == Some(CustomKind::Assign),
+            // An assigning directive prints nothing, like `@section('title', …)`, and a
+            // condition's directives are structural like `@if`'s.
+            || {
+                custom.get(name) == Some(CustomKind::Assign)
+                    || custom.condition_form(name).is_some()
+            },
             |spec| spec.structural,
         ),
         // Slot tags only mark where a slot starts and ends.

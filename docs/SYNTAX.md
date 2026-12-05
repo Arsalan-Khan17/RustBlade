@@ -465,12 +465,14 @@ Laravel applications register directives with `Blade::directive`, whose callback
 |---|---|---|
 | `Blade::directive('svg', fn ($e) => "<?php echo svg($e); ?>")` | `Builder::directive("svg", \|args\| …)` | `@svg('logo', 'w-4')` prints the function's result as `{{ }}` does: escaped, unless it is trusted `Html`. `@svg` without parentheses calls it with no arguments. |
 | `Blade::directive('title', fn ($e) => "<?php \$title = $e ?>")` | `Builder::assign_directive("title", "title")` | `@title('Articles')` sets `title` and prints nothing. The rest of the template, its layout and the views it includes afterwards see it, as they see a PHP variable in Blade. A line holding only it is removed (D-8). |
+| `Blade::if('disk', fn ($name) => …)` (0.5) | `Builder::if_directive("disk", \|args\| Ok(…))` | `@disk('local')` … `@elsedisk('s3')` … `@else` … `@enddisk`, and `@unlessdisk('local')` … `@enddisk`: an `@if` on the function's `bool`. `@elseif` and `@else` work inside, as in Blade, where all four compile to PHP's `if`. Without parentheses the function gets no arguments. Lines holding only these directives are removed, as `@if`'s are (D-8). |
 
 - As in Blade, `@name` is a directive only when it's registered; otherwise it's text. `@@name` prints `@name`.
 - Names are case-sensitive. Blade's own directive names can't be registered.
 - A variable set inside `@foreach` lasts until the loop ends (in PHP it outlives the loop).
 - Compiled templates don't take custom directives: call a Rust function in `{{ }}` instead.
-- `Blade::if` conditionals aren't supported yet.
+- A condition named `disk` also makes `@unlessdisk`, `@elsedisk` and `@enddisk`. A name for which one of these would be Blade's own (such as `ComponentFirst`, which would make `@endComponentFirst`) can't be registered. Unlike Blade, `@endif` doesn't close `@disk`: as with `@can` and `@auth`, only `@enddisk` does.
+- An error from the function names the directive: ``"`@disk`: <message>"``.
 
 ### 5.11 Not supported (by design)
 

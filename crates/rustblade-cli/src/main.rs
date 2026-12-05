@@ -37,6 +37,11 @@ enum Command {
         /// in Laravel): `@NAME(args)` is kept and its arguments translated. Repeatable.
         #[arg(long = "directive", value_name = "NAME")]
         directives: Vec<String>,
+        /// A custom condition your application registers with RustBlade (`Blade::if` in
+        /// Laravel): `@NAME(args)`, `@unlessNAME`, `@elseNAME` and `@endNAME` are kept and
+        /// their arguments translated. Repeatable.
+        #[arg(long = "if-directive", value_name = "NAME")]
+        if_directives: Vec<String>,
         /// Print JSON instead of text.
         #[arg(long)]
         json: bool,
@@ -59,13 +64,24 @@ enum Command {
         /// in Laravel): `@NAME(args)` is kept and its arguments translated. Repeatable.
         #[arg(long = "directive", value_name = "NAME")]
         directives: Vec<String>,
+        /// A custom condition your application registers with RustBlade (`Blade::if` in
+        /// Laravel): `@NAME(args)`, `@unlessNAME`, `@elseNAME` and `@endNAME` are kept and
+        /// their arguments translated. Repeatable.
+        #[arg(long = "if-directive", value_name = "NAME")]
+        if_directives: Vec<String>,
         /// Print JSON instead of text.
         #[arg(long)]
         json: bool,
     },
 }
 
-fn options(compiled: bool, directives: Vec<String>) -> Options {
+fn options(compiled: bool, mut directives: Vec<String>, conditions: Vec<String>) -> Options {
+    // A condition is four directives, as `Blade::if` registers them.
+    for name in conditions {
+        for prefix in ["", "unless", "else", "end"] {
+            directives.push(format!("{prefix}{name}"));
+        }
+    }
     Options {
         target: if compiled {
             Target::Compiled
@@ -129,9 +145,10 @@ fn run(cli: Cli) -> std::io::Result<ExitCode> {
             path,
             compiled,
             directives,
+            if_directives,
             json: as_json,
         } => {
-            let report = report_dir_with(&path, &options(compiled, directives))?;
+            let report = report_dir_with(&path, &options(compiled, directives, if_directives))?;
             if as_json {
                 println!("{}", json(&report));
             } else {
@@ -175,9 +192,15 @@ fn run(cli: Cli) -> std::io::Result<ExitCode> {
             force,
             compiled,
             directives,
+            if_directives,
             json: as_json,
         } => {
-            let results = migrate_dir_with(&path, dry_run, force, &options(compiled, directives))?;
+            let results = migrate_dir_with(
+                &path,
+                dry_run,
+                force,
+                &options(compiled, directives, if_directives),
+            )?;
             if as_json {
                 println!("{}", json(&results));
             } else {

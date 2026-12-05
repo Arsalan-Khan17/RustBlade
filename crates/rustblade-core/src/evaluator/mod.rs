@@ -167,6 +167,11 @@ impl Evaluator<'_> {
                 }
                 match self.env.functions.call(name, &args) {
                     Some(Ok(value)) => Ok(value),
+                    // An internal function (`@gate`, `@env`, `@if`: names templates can't
+                    // write) stands for a directive, and its message names that directive.
+                    Some(Err(message)) if name.starts_with('@') => {
+                        Err(Diagnostic::render(message, *span))
+                    }
                     Some(Err(message)) => Err(Diagnostic::render(
                         format!("`{name}(…)` failed: {message}"),
                         *span,

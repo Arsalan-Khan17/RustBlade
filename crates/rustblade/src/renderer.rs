@@ -110,6 +110,7 @@ pub(crate) fn render(
             render: params.helpers,
             engine: &engine.helpers,
             environment: &engine.options.environment,
+            conditions: &engine.directives.condition,
         },
         escape: params.escape.unwrap_or(engine.options.escape),
         fragment: params.fragment,

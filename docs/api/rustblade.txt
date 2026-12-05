@@ -262,6 +262,7 @@ pub fn rustblade::Builder::directive(self, &str, impl core::ops::function::Fn(&[
 pub fn rustblade::Builder::environment(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub const fn rustblade::Builder::escape(self, rustblade::Escape) -> Self
 pub fn rustblade::Builder::helper(self, &str, impl core::ops::function::Fn(&[rustblade_core::value::Value]) -> core::result::Result<rustblade_core::value::Value, alloc::string::String> + core::marker::Send + core::marker::Sync + 'static) -> Self
+pub fn rustblade::Builder::if_directive(self, &str, impl core::ops::function::Fn(&[rustblade_core::value::Value]) -> core::result::Result<bool, alloc::string::String> + core::marker::Send + core::marker::Sync + 'static) -> Self
 pub fn rustblade::Builder::loader(self, impl rustblade::Loader) -> Self
 pub const fn rustblade::Builder::max_depth(self, usize) -> Self
 pub const fn rustblade::Builder::max_loop_iterations(self, u64) -> Self

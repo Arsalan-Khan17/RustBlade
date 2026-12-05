@@ -8,7 +8,7 @@ use crate::ast::{
 };
 use crate::component::camel;
 use crate::diagnostics::{Diagnostic, Span, locate};
-use crate::directives::{self, CustomDirectives, CustomKind, Support};
+use crate::directives::{self, ConditionForm, CustomDirectives, CustomKind, Support};
 use crate::expression::{Expr, parse_arguments, parse_expression, parse_foreach};
 use crate::lexer::{Token, TokenKind, tokenize_with};
 
@@ -62,7 +62,7 @@ struct Parser<'s> {
     tokens: Vec<Token>,
     pos: usize,
     /// The blocks currently open, for messages: the directive's name and span.
-    open: Vec<(&'static str, Span)>,
+    open: Vec<(&'s str, Span)>,
     loops: usize,
     switches: usize,
     /// How many `@section` blocks are open, for `@parent`.
@@ -79,19 +79,26 @@ struct Parser<'s> {
 
 /// What ended a block: the terminator's key (its name, or `empty:bare` for `@empty` without
 /// arguments) and its token.
-type Stop = Option<(&'static str, Token)>;
+type Stop<'s> = Option<(&'s str, Token)>;
 
-impl Parser<'_> {
-    fn name(&self, token: &Token) -> &str {
+impl<'s> Parser<'s> {
+    fn name(&self, token: &Token) -> &'s str {
         text(self.source, token.inner)
     }
 
-    fn key(&self, token: &Token) -> &'static str {
+    fn key(&self, token: &Token) -> &'s str {
         let name = self.name(token);
         if name == "empty" && token.args.is_none() {
             return "empty:bare";
         }
-        directives::lookup(name).map_or("", |spec| spec.name)
+        match directives::lookup(name) {
+            Some(spec) => spec.name,
+            // A custom condition's `@else…` and `@end…` continue or close its block.
+            None => match self.custom.condition_form(name) {
+                Some((_, ConditionForm::Else | ConditionForm::End)) => name,
+                _ => "",
+            },
+        }
     }
 
     fn expression(&self, token: &Token) -> Result<Expr, Diagnostic> {
@@ -135,7 +142,7 @@ impl Parser<'_> {
 
     /// Parses nodes until a directive whose key is in `stops`, which is consumed and returned,
     /// or the end of the template.
-    fn block(&mut self, stops: &[&str]) -> Result<(Vec<Node>, Stop), Diagnostic> {
+    fn block(&mut self, stops: &[&str]) -> Result<(Vec<Node>, Stop<'s>), Diagnostic> {
         let mut nodes = Vec::new();
         while let Some(token) = self.tokens.get(self.pos).copied() {
             self.pos += 1;
@@ -189,10 +196,10 @@ impl Parser<'_> {
     /// Parses a nested block, tracking it for messages and the nesting limit.
     fn nested(
         &mut self,
-        opener: &'static str,
+        opener: &'s str,
         span: Span,
         stops: &[&str],
-    ) -> Result<(Vec<Node>, Stop), Diagnostic> {
+    ) -> Result<(Vec<Node>, Stop<'s>), Diagnostic> {
         if self.open.len() >= MAX_NESTING {
             return Err(Diagnostic::syntax(
                 format!("blocks are nested more than {MAX_NESTING} levels deep"),
@@ -218,7 +225,7 @@ impl Parser<'_> {
     /// and a fat frame here once overflowed the 1 MiB nesting test.
     fn directive(&mut self, token: &Token, stops: &[&str]) -> Result<Node, Diagnostic> {
         let Some(spec) = directives::lookup(self.name(token)) else {
-            return self.custom_directive(token);
+            return self.custom_directive(token, stops);
         };
         if spec.support != Support::Yes {
             return Err(Self::unsupported(spec, token));
@@ -335,8 +342,14 @@ impl Parser<'_> {
     /// Directives without a body.
     #[inline(never)]
     /// A directive the host registered: the lexer only emits Blade's and these.
-    fn custom_directive(&self, token: &Token) -> Result<Node, Diagnostic> {
+    fn custom_directive(&mut self, token: &Token, stops: &[&str]) -> Result<Node, Diagnostic> {
         let name = self.name(token);
+        match self.custom.condition_form(name) {
+            Some((base, ConditionForm::If)) => return self.custom_condition(token, base, false),
+            Some((base, ConditionForm::Unless)) => return self.custom_condition(token, base, true),
+            Some(_) => return Err(self.unexpected(name, token.span, stops)),
+            None => {}
+        }
         let kind = self
             .custom
             .get(name)
@@ -600,6 +613,69 @@ impl Parser<'_> {
             args: call_args,
             span,
         }))
+    }
+
+    /// The test of a custom condition's `@name(args)` or `@elsename(args)`: a call to the
+    /// renderer's internal `@if` function, with the condition's name first.
+    fn custom_test(&self, token: &Token, base: &str) -> Result<Expr, Diagnostic> {
+        let mut args = vec![Expr::Literal {
+            value: crate::expression::Literal::Str(base.to_owned()),
+            span: token.span,
+        }];
+        args.extend(self.arguments(token, 0, usize::MAX)?);
+        Ok(Expr::Call {
+            name: "@if".to_owned(),
+            args,
+            span: token.span,
+        })
+    }
+
+    /// A custom condition (`Blade::if`): `@name(args)` or `@unlessname(args)`, then
+    /// `@elsename(args)`, `@elseif`, `@else`, and `@endname`, as Laravel compiles them.
+    fn custom_condition(
+        &mut self,
+        token: &Token,
+        base: &'s str,
+        negate: bool,
+    ) -> Result<Node, Diagnostic> {
+        let opener = self.name(token);
+        let alternative = format!("else{base}");
+        let closer = format!("end{base}");
+        let first = self.custom_test(token, base)?;
+        let mut test = if negate {
+            Test::Falsy(first)
+        } else {
+            Test::Truthy(first)
+        };
+        let mut branches = Vec::new();
+        let otherwise = loop {
+            let (body, stop) = self.nested(
+                opener,
+                token.span,
+                &["elseif", &alternative, "else", &closer],
+            )?;
+            let Some((key, stop)) = stop else {
+                return Err(self.unclosed(opener, &closer, token.span));
+            };
+            branches.push(Branch { test, body });
+            match key {
+                "elseif" => test = Test::Truthy(self.expression(&stop)?),
+                "else" => {
+                    let (body, stop) = self.nested(opener, token.span, &[&closer])?;
+                    if stop.is_none() {
+                        return Err(self.unclosed(opener, &closer, token.span));
+                    }
+                    break Some(body);
+                }
+                key if key == alternative => test = Test::Truthy(self.custom_test(&stop, base)?),
+                _ => break None,
+            }
+        };
+        Ok(Node::If {
+            branches,
+            otherwise,
+            span: token.span,
+        })
     }
 
     fn conditional_from(
@@ -993,7 +1069,7 @@ impl Parser<'_> {
 
     /// Skips whitespace and comments after `@switch` to the first `@case`, `@default` or
     /// `@endswitch`.
-    fn first_label(&mut self, switch: &Token) -> Result<(&'static str, Token), Diagnostic> {
+    fn first_label(&mut self, switch: &Token) -> Result<(&'s str, Token), Diagnostic> {
         while let Some(token) = self.tokens.get(self.pos).copied() {
             self.pos += 1;
             match token.kind {

@@ -597,7 +597,7 @@ impl Builder {
         {
             panic!("{message}");
         }
-        self.directives.assign.remove(name);
+        self.directives.forget(name);
         self.directives
             .output
             .insert(name.to_owned(), Arc::new(directive));
@@ -634,10 +634,63 @@ impl Builder {
         {
             panic!("{message}");
         }
-        self.directives.output.remove(name);
+        self.directives.forget(name);
         self.directives
             .assign
             .insert(name.to_owned(), Arc::from(variable));
+        self
+    }
+
+    /// Registers a custom condition, as Laravel's `Blade::if('name', …)` does (decision R-6).
+    /// `@name(args)` … `@endname` renders its content when `condition` returns `true` for the
+    /// arguments, and registering `name` also makes the forms Blade makes:
+    ///
+    /// - `@unlessname(args)`, which renders when it returns `false`, also closed by `@endname`;
+    /// - `@elsename(args)`, a branch like `@elseif`;
+    /// - `@else` and `@elseif(…)` work inside the block, as in Blade.
+    ///
+    /// ```
+    /// use rustblade::{RustBlade, Value, context};
+    ///
+    /// let engine = RustBlade::builder()
+    ///     .if_directive("disk", |args: &[Value]| match args {
+    ///         [Value::Str(name)] => Ok(&**name == "local"),
+    ///         _ => Err("@disk(name) takes a disk name".to_owned()),
+    ///     })
+    ///     .build();
+    /// let html = engine.render_source(
+    ///     "@disk('local')local @elsedisk('s3')s3 @else other @enddisk",
+    ///     &context! {},
+    /// )?;
+    /// assert_eq!(html, "local ");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
+    ///
+    /// Runtime templates only: in compiled templates, `@if(disk("local"))` calls a Rust
+    /// function directly.
+    ///
+    /// # Panics
+    ///
+    /// When `name` isn't a valid directive name, is one of Blade's own directives, or would
+    /// make one (`@unless…`, `@else…`, `@end…`).
+    #[must_use]
+    #[track_caller]
+    pub fn if_directive(
+        mut self,
+        name: &str,
+        condition: impl Fn(&[Value]) -> Result<bool, String> + Send + Sync + 'static,
+    ) -> Self {
+        if let Err(message) = self
+            .directives
+            .names
+            .insert(name, rustblade_core::directives::CustomKind::Condition)
+        {
+            panic!("{message}");
+        }
+        self.directives.forget(name);
+        self.directives
+            .condition
+            .insert(name.to_owned(), Arc::new(condition));
         self
     }
 

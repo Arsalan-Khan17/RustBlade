@@ -231,8 +231,14 @@ pub enum rustblade_core::directives::Args
 pub rustblade_core::directives::Args::None
 pub rustblade_core::directives::Args::Optional
 pub rustblade_core::directives::Args::Required
+#[non_exhaustive] pub enum rustblade_core::directives::ConditionForm
+pub rustblade_core::directives::ConditionForm::Else
+pub rustblade_core::directives::ConditionForm::End
+pub rustblade_core::directives::ConditionForm::If
+pub rustblade_core::directives::ConditionForm::Unless
 #[non_exhaustive] pub enum rustblade_core::directives::CustomKind
 pub rustblade_core::directives::CustomKind::Assign
+pub rustblade_core::directives::CustomKind::Condition
 pub rustblade_core::directives::CustomKind::Output
 pub enum rustblade_core::directives::Support
 pub rustblade_core::directives::Support::Later
@@ -240,10 +246,12 @@ pub rustblade_core::directives::Support::Never
 pub rustblade_core::directives::Support::Yes
 pub struct rustblade_core::directives::CustomDirectives
 impl rustblade_core::directives::CustomDirectives
+pub fn rustblade_core::directives::CustomDirectives::condition_form<'n>(&self, &'n str) -> core::option::Option<(&'n str, rustblade_core::directives::ConditionForm)>
 pub fn rustblade_core::directives::CustomDirectives::get(&self, &str) -> core::option::Option<rustblade_core::directives::CustomKind>
 pub fn rustblade_core::directives::CustomDirectives::insert(&mut self, &str, rustblade_core::directives::CustomKind) -> core::result::Result<(), alloc::string::String>
 pub fn rustblade_core::directives::CustomDirectives::is_empty(&self) -> bool
 pub fn rustblade_core::directives::CustomDirectives::new() -> Self
+pub fn rustblade_core::directives::CustomDirectives::recognises(&self, &str) -> bool
 pub struct rustblade_core::directives::Spec
 pub rustblade_core::directives::Spec::args: rustblade_core::directives::Args
 pub rustblade_core::directives::Spec::name: &'static str

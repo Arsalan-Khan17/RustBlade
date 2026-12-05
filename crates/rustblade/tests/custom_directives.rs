@@ -119,3 +119,109 @@ fn unregistered_names_stay_text_as_in_blade() {
 fn blades_own_directives_cant_be_registered() {
     let _ = RustBlade::builder().assign_directive("section", "section");
 }
+
+// --- Custom conditions (`Blade::if`) ----------------------------------------------------------
+
+/// `@disk(name)` is true for `local`, as in Laravel's documentation of `Blade::if`; `@admin`
+/// takes no arguments.
+fn conditions() -> RustBlade {
+    RustBlade::builder()
+        .if_directive("disk", |args: &[Value]| match args {
+            [Value::Str(name)] => Ok(&**name == "local"),
+            _ => Err("@disk(name) takes one disk name".to_owned()),
+        })
+        .if_directive("admin", |args: &[Value]| Ok(args.is_empty()))
+        .build()
+}
+
+fn check(source: &str) -> String {
+    match conditions().render_source(source, &context! { disk => "s3", flag => true }) {
+        Ok(html) => html,
+        Err(error) => panic!("{error}"),
+    }
+}
+
+#[test]
+fn conditions_make_the_four_directives_blade_makes() {
+    // `x@enddisk` would be text, as in Blade (`\B@`), so directives follow a space.
+    assert_eq!(
+        check("@disk('local')A @elsedisk('s3')B @else C @enddisk"),
+        "A "
+    );
+    assert_eq!(
+        check("@disk(disk)A @elsedisk('local')B @else C @enddisk"),
+        "B "
+    );
+    assert_eq!(
+        check("@disk(disk)A @elsedisk(disk)B @else C @enddisk"),
+        " C "
+    );
+    assert_eq!(check("@unlessdisk('s3')yes @enddisk"), "yes ");
+    assert_eq!(check("@unlessdisk('local')yes @else no @enddisk"), " no ");
+    // `@elseif` and `@else` work inside, as Blade compiles all of them to PHP's `if`.
+    assert_eq!(check("@disk(disk)A @elseif(flag)D @enddisk"), "D ");
+    // Without parentheses, the function gets no arguments.
+    assert_eq!(
+        check("@admin yes @endadmin|@unlessadmin no @endadmin"),
+        " yes |"
+    );
+    // Nested, and a line holding only the directive disappears, like `@if`'s (D-8).
+    assert_eq!(
+        check(
+            "@disk('local')
+@admin
+both
+@endadmin
+@enddisk
+"
+        ),
+        "both
+"
+    );
+}
+
+#[test]
+fn condition_errors_name_the_directive() {
+    let error = conditions()
+        .render_source("@disk(1)x @enddisk", &context! {})
+        .unwrap_err();
+    assert_eq!(error.message(), "`@disk`: @disk(name) takes one disk name");
+
+    let error = conditions()
+        .render_source("@disk('local')x", &context! {})
+        .unwrap_err();
+    assert_eq!(
+        error.message(),
+        "`@disk` is never closed: expected `@enddisk`"
+    );
+
+    let error = conditions()
+        .render_source("@disk('local')x @endadmin", &context! {})
+        .unwrap_err();
+    assert_eq!(error.message(), "unexpected `@endadmin`");
+
+    let error = conditions()
+        .render_source("x @elsedisk('s3')", &context! {})
+        .unwrap_err();
+    assert_eq!(error.message(), "unexpected `@elsedisk`");
+}
+
+#[test]
+fn a_condition_can_be_registered_again_as_another_kind() {
+    let engine = RustBlade::builder()
+        .if_directive("disk", |_: &[Value]| Ok(true))
+        .directive("disk", |_: &[Value]| Ok(Value::from("printed")))
+        .build();
+    assert_eq!(
+        engine
+            .render_source("@disk('a') @enddisk", &context! {})
+            .unwrap(),
+        "printed @enddisk"
+    );
+}
+
+#[test]
+#[should_panic(expected = "would make `@endComponentFirst`")]
+fn conditions_cant_make_blades_own_directives() {
+    let _ = RustBlade::builder().if_directive("ComponentFirst", |_: &[Value]| Ok(true));
+}

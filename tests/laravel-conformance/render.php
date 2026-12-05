@@ -18,6 +18,8 @@ Illuminate\Support\Facades\Gate::define('publish', fn ($user) => true);
 // registers the same two.
 Illuminate\Support\Facades\Blade::directive('title', fn ($expression) => "<?php \$title = $expression ?>");
 Illuminate\Support\Facades\Blade::directive('shout', fn ($expression) => "<?php echo e(strtoupper($expression) . '!'); ?>");
+// A custom condition (`Blade::if`); the runner registers the same with `if_directive`.
+Illuminate\Support\Facades\Blade::if('disk', fn ($name, $fallback = null) => $name === 'local' || $fallback === 'local');
 @mkdir($out, 0777, true);
 foreach (glob("$data_dir/*.json") as $file) {
     $name = basename($file, '.json');

@@ -11,9 +11,16 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
   - An `@include` with a literal view name looks its view up once per render, not once per iteration. With `reload` on, an edit to that view during a render shows from the next render, as it already did for every other view.
   - A component's view is looked up once per render, not on every use.
   - Error notes such as "included from page:2" are built only when there is an error.
+- **Error messages from `@can`, `@auth`, `@env` and custom conditions** are the directive's own message, no longer prefixed with an internal function's name (`` `@gate(…)` failed: ``).
 
 ### Added
 
+- **Custom conditions, Laravel's `Blade::if` (decision R-6).**
+  - `Builder::if_directive("disk", |args| Ok(…))` makes `@disk(args)`, `@unlessdisk(args)`, `@elsedisk(args)` and `@enddisk`, as `Blade::if('disk', …)` does.
+  - `@elseif` and `@else` work inside them.
+  - `rustblade report`/`migrate --if-directive NAME` keeps all four.
+  - Runtime templates only.
+- In `rustblade-core`, `CustomKind::Condition` and `ConditionForm`, and `CustomDirectives::condition_form` and `recognises`.
 - `Map::reserve` and `Map::values_mut`.
 
 ## [0.4.0] - 2026-12-05

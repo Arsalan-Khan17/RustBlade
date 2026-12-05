@@ -47,7 +47,7 @@ Items marked **(0.4)** are new in 0.4.
 - **Attributes and data for JavaScript:** `@class`, `@style`, `@checked` and the other boolean attributes; `@json` and `@js`.
 - **Composition:** includes, `@each` **(0.4)**, layouts (`@extends`, `@section`, `@yield`, `@parent`, and `@stop`/`@append`/`@overwrite` **(0.4)**), stacks (`@push`, `@stack`, `@once`) and fragments.
 - **Components:** `<x-alert type="success">`, with `@props`, named slots, attribute bags with Blade's `merge` and `class` rules, `@aware`, and components backed by Rust; `@component`/`@slot` **(0.4)**.
-- **Application** **(0.4)**: `route()` for named routes (`Builder::routes`), `@env`/`@production`, `@can`/`@cannot`/`@canany` and `@auth`/`@guest` answered by a `Gate` your code fills in, and your own directives (`Builder::directive`, `Builder::assign_directive`).
+- **Application** **(0.4)**: `route()` for named routes (`Builder::routes`), `@env`/`@production`, `@can`/`@cannot`/`@canany` and `@auth`/`@guest` answered by a `Gate` your code fills in, and your own directives (`Builder::directive`, `Builder::assign_directive`, and `Builder::if_directive` for `Blade::if` conditions, 0.5).
 - **Expressions:** `??`, `?.`, indexing, and `a ? b : c` **(0.4)**.
   - **Rust's std methods** on values: `trim()`, `len()`, `contains(..)`, `round()`, `join(..)` and more.
   - **`format(..)`**, which is Rust's `format!`.

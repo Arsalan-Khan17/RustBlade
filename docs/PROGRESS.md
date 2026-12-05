@@ -1,5 +1,44 @@
 # RustBlade Progress Log
 
+## 0.5: `Blade::if` custom conditions (carried over from 0.4)
+
+**Date:** 2026-12-06
+
+**What Laravel does**, read from `BladeCompiler::if` in `laravel/framework` 13.45.0:
+- `Blade::if('disk', $fn)` registers four directives:
+  - `@disk(args)` compiles to `if (Blade::check('disk', args))`;
+  - `@unlessdisk` compiles to `if (! …)`;
+  - `@elsedisk` compiles to `elseif (…)`;
+  - `@enddisk` compiles to `endif`.
+- Without arguments, `check` gets none.
+
+**Built:**
+- **`Builder::if_directive(name, fn)`** with `fn(&[Value]) -> Result<bool, String>`.
+- **Core:**
+  - `CustomKind::Condition`, `ConditionForm` and `CustomDirectives::condition_form`/`recognises`;
+  - the lexer recognises the four names;
+  - the parser builds an `@if` whose tests call an internal `@if` function, as `@can` calls `@gate`.
+- **Parser change:** block keys now borrow from the template source instead of being `'static`, so a custom `@elsedisk`/`@enddisk` can continue or close a block. Error messages name them (``expected `@enddisk` ``).
+- **Registration:** a name that would make one of Blade's own directives is refused (`ComponentFirst` would make `@endComponentFirst`).
+- **Errors from internal functions** (`@gate`, `@env`, `@if`) are now the directive's own message, without a `` `@gate(…)` failed: `` prefix.
+- **`rustblade report`/`migrate --if-directive NAME`** keeps all four directives.
+
+**Like Blade:**
+- `@elseif` and `@else` work inside;
+- a directive right after a word character stays text (`\B@`);
+- lines holding only these directives disappear like `@if`'s (D-8).
+
+**Unlike Blade:** `@endif` doesn't close `@disk`, as with the existing `@can` and `@auth`.
+
+**Tests:**
+- **Unit tests** in `custom_directives.rs` cover each form, nesting, no-argument conditions, the function's error, unclosed and stray directives, re-registration as another kind, and the refused name.
+- **Laravel conformance:** a new `conditions` page renders byte-identical HTML in Laravel 13.45.0 and RustBlade (25 pages; 9 identical, 9 equal apart from whitespace, 3 equal as parsed HTML, 4 known differences).
+- **The suite:** all 408 tests pass, including the `if_directive` doctest; clippy is clean; it builds on Rust 1.85.
+
+**Next:** follow up laravel/rust-framework#901.
+
+---
+
 ## 0.5, step 3: benchmarks in CI, the weekly Laravel Rust build, and components again
 
 **Date:** 2026-12-06

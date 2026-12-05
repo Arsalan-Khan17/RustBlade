@@ -191,6 +191,24 @@ pub enum CustomKind {
     /// `Blade::directive('title', fn ($e) => "<?php \$title = $e ?>")` does. The rest of the
     /// template, its layout and the views it includes afterwards see the variable.
     Assign,
+    /// `@name(args)` … `@endname` is an `@if` on what the host's function returns, as
+    /// Laravel's `Blade::if('name', …)` makes it. Registering `name` also makes
+    /// `@unlessname`, `@elsename` and `@endname` directives.
+    Condition,
+}
+
+/// Which of the directives a [`CustomKind::Condition`] named `name` makes a token is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ConditionForm {
+    /// `@name(args)`: opens the block.
+    If,
+    /// `@unlessname(args)`: opens it with the test negated.
+    Unless,
+    /// `@elsename(args)`: another branch, as `@elseif`.
+    Else,
+    /// `@endname`: closes it.
+    End,
 }
 
 /// The directives a host registers, by name.
@@ -226,8 +244,43 @@ impl CustomDirectives {
                 "`@{name}` is one of Blade's own directives and can't be registered"
             ));
         }
+        if kind == CustomKind::Condition {
+            for prefix in ["unless", "else", "end"] {
+                let derived = format!("{prefix}{name}");
+                if lookup(&derived).is_some() {
+                    return Err(format!(
+                        "a condition named `{name}` would make `@{derived}`, which is one of Blade's own directives"
+                    ));
+                }
+            }
+        }
         self.directives.insert(name.to_owned(), kind);
         Ok(())
+    }
+
+    /// For a token named `name`, the condition it belongs to and which of its directives it
+    /// is. A directive registered under the exact name wins over a derived one.
+    #[must_use]
+    pub fn condition_form<'n>(&self, name: &'n str) -> Option<(&'n str, ConditionForm)> {
+        if let Some(kind) = self.get(name) {
+            return (kind == CustomKind::Condition).then_some((name, ConditionForm::If));
+        }
+        [
+            ("unless", ConditionForm::Unless),
+            ("else", ConditionForm::Else),
+            ("end", ConditionForm::End),
+        ]
+        .into_iter()
+        .find_map(|(prefix, form)| {
+            let base = name.strip_prefix(prefix)?;
+            (self.get(base) == Some(CustomKind::Condition)).then_some((base, form))
+        })
+    }
+
+    /// Whether `@name` is a directive the host registered, or one a condition makes.
+    #[must_use]
+    pub fn recognises(&self, name: &str) -> bool {
+        self.get(name).is_some() || self.condition_form(name).is_some()
     }
 
     /// What `@name` does, if it's registered.

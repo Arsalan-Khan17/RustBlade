@@ -6,7 +6,8 @@ fn main() {
     let [_, views, data, out] = args.as_slice() else {
         panic!("usage: rustblade-laravel-conformance <views> <data> <out>");
     };
-    // The custom directives render.php registers with `Blade::directive` (decision R-6).
+    // The custom directives render.php registers with `Blade::directive` and `Blade::if`
+    // (decision R-6).
     let engine = rustblade::RustBlade::builder()
         .root(views)
         .environment("staging")
@@ -17,6 +18,12 @@ fn main() {
                 text.to_ascii_uppercase()
             ))),
             _ => Err("@shout(text)".to_owned()),
+        })
+        .if_directive("disk", |args: &[rustblade::Value]| {
+            let local = |value: Option<&rustblade::Value>| {
+                matches!(value, Some(rustblade::Value::Str(name)) if &**name == "local")
+            };
+            Ok(local(args.first()) || local(args.get(1)))
         })
         .build();
     std::fs::create_dir_all(out).unwrap();

@@ -11,6 +11,9 @@ use rustblade_core::json::to_json;
 /// A helper: takes the call's arguments, returns a value or an error message.
 pub type HelperFn = dyn Fn(&[Value]) -> Result<Value, String> + Send + Sync;
 
+/// A custom condition (`Builder::if_directive`): takes the directive's arguments.
+pub(crate) type ConditionFn = dyn Fn(&[Value]) -> Result<bool, String> + Send + Sync;
+
 /// The directives an application registers (decision R-6): their names for the parser, and
 /// what each does.
 #[derive(Clone, Default)]
@@ -20,6 +23,17 @@ pub(crate) struct Directives {
     pub(crate) output: HashMap<String, Arc<HelperFn>>,
     /// `Builder::assign_directive`: the variable `@name(value)` sets.
     pub(crate) assign: HashMap<String, Arc<str>>,
+    /// `Builder::if_directive`: the test `@name(…)` … `@endname` makes.
+    pub(crate) condition: HashMap<String, Arc<ConditionFn>>,
+}
+
+impl Directives {
+    /// Forgets what `name` did before it is registered again, as one kind or another.
+    pub(crate) fn forget(&mut self, name: &str) {
+        self.output.remove(name);
+        self.assign.remove(name);
+        self.condition.remove(name);
+    }
 }
 
 impl fmt::Debug for Directives {
@@ -89,6 +103,25 @@ pub(crate) struct Layered<'a> {
     pub(crate) engine: &'a Helpers,
     /// For `@env` and `@production`.
     pub(crate) environment: &'a str,
+    /// For custom conditions (`Builder::if_directive`).
+    pub(crate) conditions: &'a HashMap<String, Arc<ConditionFn>>,
+}
+
+/// The internal `@if` call a custom condition parses to: the condition's name, then the
+/// directive's arguments.
+fn condition(
+    args: &[Value],
+    conditions: &HashMap<String, Arc<ConditionFn>>,
+) -> Result<Value, String> {
+    let Some((Value::Str(name), args)) = args.split_first() else {
+        return Err("a custom condition needs its name".to_owned());
+    };
+    let Some(condition) = conditions.get(&**name) else {
+        return Err(format!("`@{name}` has no condition registered"));
+    };
+    condition(args)
+        .map(Value::Bool)
+        .map_err(|message| format!("`@{name}`: {message}"))
 }
 
 /// Laravel's `Str::is`: `*` matches any text, everything else matches itself.
@@ -141,6 +174,9 @@ impl Functions for Layered<'_> {
         }
         if name == "@gate" {
             return Some(crate::gate::test(args));
+        }
+        if name == "@if" {
+            return Some(condition(args, self.conditions));
         }
         self.render
             .call(name, args)

@@ -287,6 +287,35 @@
 @endsection
 === data/directives.json
 {"name": "a <b> c"}
+=== views/cases/conditions.blade.php
+@disk('local')
+<p>local</p>
+@elsedisk('s3')
+<p>s3</p>
+@else
+<p>other</p>
+@enddisk
+@disk($name)
+<p>A</p>
+@elsedisk($name, 'local')
+<p>B {{ $name }}</p>
+@enddisk
+@disk($name)
+<p>C</p>
+@elseif($flag)
+<p>D</p>
+@enddisk
+@unlessdisk('s3')
+<p>not s3</p>
+@enddisk
+@unlessdisk('local')
+<p>X</p>
+@else
+<p>Y</p>
+@enddisk
+<span>@disk('local')inline @enddisk|@unlessdisk('local')hidden @enddisk</span>
+=== data/conditions.json
+{"name": "s3", "flag": true}
 === views/partials/each-row.blade.php
 <li>{{ $key }}: {{ $user->name }} {{ $secret ?? 'isolated' }}</li>
 === views/partials/each-empty.blade.php

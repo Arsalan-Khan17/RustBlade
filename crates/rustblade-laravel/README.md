@@ -94,7 +94,7 @@ Then `@auth`, `@guest`, `@can('update', post) … @elsecan(…) … @endcan`, `@
 
 ## Custom directives (0.4)
 
-A directive registered with `Blade::directive` is registered in Rust with what it does: `builder.directive("svg", |args| …)` prints a value, and `builder.assign_directive("title", "title")` makes `@title('Articles')` set a variable that the layout reads, as laravel.io's `@title` does. Use `BladeEngine::new().configure(..)`, as in the next section.
+A directive registered with `Blade::directive` is registered in Rust with what it does: `builder.directive("svg", |args| …)` prints a value, and `builder.assign_directive("title", "title")` makes `@title('Articles')` set a variable that the layout reads, as laravel.io's `@title` does. A `Blade::if` condition is `builder.if_directive("disk", |args| Ok(…))`. Use `BladeEngine::new().configure(..)`, as in the next section.
 
 ## Your own helpers and components
 
