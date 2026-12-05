@@ -89,8 +89,10 @@ pub fn data() -> Data {
     Data { user, flags, rows }
 }
 
-/// The three engines, each with its data converted in advance.
+/// The engines, each with its data converted in advance. Compiled templates take the typed
+/// [`Data`] itself.
 pub struct Engines {
+    data: Data,
     rustblade: RustBlade,
     rustblade_data: Map,
     minijinja: minijinja::Environment<'static>,
@@ -132,13 +134,15 @@ impl Engines {
         }
 
         let rustlavel = rustlavel_view::Engine::new(templates("rustlavel"));
-        let json = rustlavel_core::Json::parse(&serde_json::to_string(&data).expect("JSON"))
-            .expect("JSON");
+        let json_data = serde_json::to_string(&data).expect("JSON");
+        let minijinja_data = minijinja::Value::from_serialize(&data);
+        let json = rustlavel_core::Json::parse(&json_data).expect("JSON");
         Self {
+            data,
             rustblade,
             rustblade_data: (*map).clone(),
             minijinja,
-            minijinja_data: minijinja::Value::from_serialize(&data),
+            minijinja_data,
             rustlavel,
             rustlavel_data: rustlavel_view::Context::from_json(json),
         }
@@ -154,6 +158,29 @@ impl Engines {
         self.rustblade
             .render_with(RenderRequest::view(scenario).data(self.rustblade_data.clone()))
             .unwrap_or_else(|error| panic!("RustBlade {scenario}: {error}"))
+    }
+
+    /// Renders a scenario with a compiled template (`rustblade::view!`), from
+    /// `templates/compiled/`: the same pages, with Rust expressions over the typed [`Data`].
+    ///
+    /// # Panics
+    ///
+    /// Panics for an unknown scenario.
+    #[must_use]
+    pub fn compiled(&self, scenario: &str) -> String {
+        let Data { user, flags, rows } = &self.data;
+        match scenario {
+            "plain" => rustblade::view!("plain", root = "templates/compiled"),
+            "interpolation" => rustblade::view!("interpolation", root = "templates/compiled", user),
+            "conditionals" => {
+                rustblade::view!("conditionals", root = "templates/compiled", user, flags)
+            }
+            "loop" => rustblade::view!("loop", root = "templates/compiled", rows),
+            "includes" => rustblade::view!("includes", root = "templates/compiled", rows),
+            "layout" => rustblade::view!("layout", root = "templates/compiled", user),
+            "components" => rustblade::view!("components", root = "templates/compiled", rows),
+            other => panic!("no compiled template for {other}"),
+        }
     }
 
     /// Renders a scenario with MiniJinja.
@@ -242,6 +269,11 @@ mod tests {
             if let Some(html) = engines.rustlavel(scenario) {
                 assert_eq!(normalize(&html), expected, "rustlavel-view {scenario}");
             }
+            assert_eq!(
+                normalize(&engines.compiled(scenario)),
+                expected,
+                "compiled {scenario}"
+            );
         }
     }
 

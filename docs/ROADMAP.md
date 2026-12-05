@@ -20,7 +20,7 @@ These are measured facts. The sources are in `docs/PROGRESS.md`.
 | Blade parity | On 24 pages, Laravel 13.45 and RustBlade give the same HTML, apart from whitespace and 4 documented decisions (`docs/COMPATIBILITY.md` §4a); 8 are byte-identical. `route()` matches Laravel on 43 cases. Compiled templates render the same HTML as runtime templates in the equivalence tests, for every construct both support. |
 | Migration on real views | laravel.io (136 files), with its four custom directives named: 597 items need manual work with `rustblade report` (793 at 0.3.0), 337 with `--compiled`. |
 | What blocks migration most | Counted across laravel.io and the owner's two projects:<br>- method calls on application data (256);<br>- `route('name')` (145);<br>- class components (111);<br>- `@can`/`@auth` (85);<br>- `@component` directives (66);<br>- the ternary operator (42). |
-| Performance | **Runtime templates,** measured on one machine with warm templates (`benchmarks/README.md`), are slower than MiniJinja in every scenario: 7–29% on small pages, and 2.1–2.7× its time on loops, includes and components. **Compiled templates haven't been benchmarked**, so no claim is made about them. |
+| Performance | Measured on one machine with warm templates (`benchmarks/README.md`, 2026-12-05): **runtime templates** take 1.02–1.29× MiniJinja's time on small pages and 2.16–2.51× on loops, includes and components; **compiled templates** take 15–55% of MiniJinja's time in every scenario. |
 | API stability | `docs/API.md` lists every public item; CI fails if a listing is stale. `cargo semver-checks` runs against the latest release. `Map` is RustBlade's own type. |
 | Real use | None yet outside tests and the trials on laravel.io and the owner's projects. |
 
@@ -100,19 +100,29 @@ The goal is to cut the "manual work" count on real views. The baseline is larave
 - `rustblade report` on laravel.io (the same pinned commit) shows **fewer than 500** manual items, a target down from 793: **met with `--compiled` (337); not met by runtime `report` (597).** Runtime templates don't call methods on application data (D-6), and that's most of what remains there; with `--compiled`, the largest group left is class components (111).
 - the owner's projects convert with no TODO other than class components and method calls on data, or with none at all under `--compiled`: **not checked** in this step; the projects aren't in this environment.
 
-### 0.5: performance (M–L)
+### 0.5: performance (M–L) — in progress
 
-- **Measure compiled templates first.** Add them to the Criterion benchmarks beside runtime templates, MiniJinja and rustlavel-view, and publish the numbers whatever they are.
-- **Profile runtime templates.** The loop and component benchmarks are 2.1–2.7× MiniJinja's time. Candidates to *measure*, not assume:
-  - cloning the data `Map` for every render;
-  - scope lookup;
-  - building attribute bags.
-- **Benchmarks in CI,** with a stored baseline and a regression threshold chosen after measuring the runners' noise.
+Planned 2026-12-05, after 0.4.0. Every speed claim comes from a measurement on the same machine, before and after; none is made in advance.
+
+1. **Baseline on 0.4.0, with compiled templates.** **Done:** compiled templates (`view!`) are a fourth engine in the Criterion benchmarks, the same seven pages, and the tests check that all four engines render the same page. The numbers are in `benchmarks/README.md`: compiled templates take 15–55% of MiniJinja's time in every warm scenario; runtime templates take 2.16–2.51× MiniJinja's time on loops, includes and components, and 1.02–1.29× on the small pages.
+2. **Profile runtime templates** on the scenarios furthest from MiniJinja (loops, includes, components), with a profiler rather than guesses. Candidates to *measure*, not assume:
+   - cloning the data `Map` for every render;
+   - scope lookup;
+   - building attribute bags.
+
+   Each optimisation is kept only if it measurably helps, and the security, conformance and equivalence tests stay unchanged.
+3. **Benchmarks in CI,** with a stored baseline and a regression threshold chosen after measuring how noisy the runners are.
+
+**Carried over from 0.4** (small):
+- **Laravel Rust's route lookup:** follow up laravel/rust-framework#901. If it's merged and released, the adapter resolves `route('articles::show')` itself, as Laravel Rust's own templates do, and `RouteHandlers` becomes optional.
+- **A scheduled build against the newest `laravel-rust`,** so its breaking changes show up before a release (the risk below).
+- **syn 3** for `rustblade-macros`: a decision for the owner. syn 2 still works, and both support Rust 1.71+.
+- **`Blade::if` custom conditionals,** the one `Blade::directive` form 0.4 didn't build.
 
 **Acceptance:**
-- runtime loop and component scenarios within **1.5×** of MiniJinja's median on the same machine, a target down from 2.1–2.7×;
-- compiled templates measured and documented;
-- all security and equivalence tests unchanged.
+- runtime loop and component scenarios within **1.5×** of MiniJinja's median on the same machine, a target down from 2.16–2.51× (measured on 0.4.0);
+- compiled templates measured and documented: **done**;
+- all security, conformance and equivalence tests unchanged.
 
 ### 0.6: tooling and diagnostics (M)
 

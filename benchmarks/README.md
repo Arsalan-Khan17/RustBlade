@@ -1,6 +1,6 @@
 # Benchmarks
 
-Criterion benchmarks comparing RustBlade with MiniJinja 2.24.0 (the version Laravel Rust 0.1.4 and 0.2.0 use) and rustlavel-view 0.9.1, on the same pages.
+Criterion benchmarks comparing RustBlade (runtime and compiled templates) with MiniJinja 2.24.0 (the version Laravel Rust 0.1.4 and 0.2.0 use) and rustlavel-view 0.9.1, on the same pages.
 
 ## What is measured
 
@@ -16,12 +16,38 @@ Each scenario is written once per engine in `templates/<engine>/`:
 | `layout` | a page extending a layout with three sections, one defaulted |
 | `components` | 1,000 card components, each with a prop, a slot and a nested badge component (MiniJinja: `{% macro %}` and `{% call %}`; rustlavel-view has no components and is left out) |
 
-**Equal work is tested, not assumed.** `cargo test -p rustblade-benchmarks` checks that all three engines produce the same page for every scenario, once whitespace and entity spelling (`&#39;` / `&#x27;`) are normalised. It also checks each page's content: 1,000 rows, 20 escaped values, 10 true flags and the default footer.
+**Equal work is tested, not assumed.** `cargo test -p rustblade-benchmarks` checks that all four engines produce the same page for every scenario, once whitespace and entity spelling (`&#39;` / `&#x27;`) are normalised. It also checks each page's content: 1,000 rows, 20 escaped values, 10 true flags and the default footer.
 
 - **Warm:** rendering a cached template with data converted in advance into each engine's value type. Template parsing and serde conversion are excluded for all three. RustBlade's figure includes cloning the top-level data map, which its `render_with` takes by value.
 - **Cold:** parsing one template from source. MiniJinja's figure includes creating an `Environment`, because that is how a template is compiled there.
 
 ## Results
+
+### 2026-12-05: RustBlade 0.4.0, with compiled templates
+
+The same machine and setup as the earlier run below: Intel Core i9-11900H (16 threads), Docker on WSL2, `rust:1` image, rustc 1.100.1, `cargo bench` release profile. "Compiled" is `rustblade::view!` (feature `derive`), rendering the same pages from `templates/compiled/`; the tests check that all four engines produce the same page.
+
+Medians from Criterion's estimate; the full confidence intervals are in Criterion's output. These figures are for this machine only.
+
+| Scenario | RustBlade runtime | RustBlade compiled | MiniJinja | rustlavel-view |
+|---|---:|---:|---:|---:|
+| warm `plain` | 479 ns | 75 ns | 436 ns | 110 ns |
+| warm `interpolation` | 3.51 µs | 1.91 µs | 3.44 µs | 3.22 µs |
+| warm `conditionals` | 5.79 µs | 1.51 µs | 4.49 µs | 3.27 µs |
+| warm `loop` (1,000 rows) | 860 µs | 88 µs | 343 µs | 872 µs |
+| warm `includes` (1,000) | 1.17 ms | 84 µs | 488 µs | 866 µs |
+| warm `layout` | 3.81 µs | 1.64 µs | 2.95 µs | 2.33 µs |
+| warm `components` (1,000) | 4.46 ms | 314 µs | 2.07 ms | — |
+| cold `loop` | 2.60 µs | — | 2.34 µs | 2.64 µs |
+| cold `conditionals` | 49.7 µs | — | 36.0 µs | 41.3 µs |
+| cold `layout` | 5.72 µs | — | 4.91 µs | 5.21 µs |
+
+**What the numbers say:**
+- **Compiled templates are the fastest of the four in every warm scenario.** They take 15% to 55% of MiniJinja's time (6.6× faster on `components`, 3.9× on `loop`) and are ahead of rustlavel-view too, including on `plain` (75 ns against 110 ns). They have no cold figure: they're compiled with the crate.
+- **Runtime templates** take 1.02× to 1.29× MiniJinja's time on the small pages, and **2.16× to 2.51×** on `loop`, `includes` and `components`, the scenarios 0.5 works on (`docs/ROADMAP.md`).
+- **Since the 2026-12-03 run** (RustBlade 0.2), runtime figures moved by a few percent either way (`loop` 869 → 860 µs, `components` 4.33 → 4.46 ms), within what this setup shows between runs; nothing in 0.3 or 0.4 targeted speed.
+
+### 2026-12-03: RustBlade 0.2
 
 One run on 2026-12-03:
 - Intel Core i9-11900H (16 threads);
@@ -60,8 +86,8 @@ RustBlade makes no performance claims beyond these measurements.
 
 ```sh
 cargo test -p rustblade-benchmarks               # the engines produce the same pages
-cargo bench -p rustblade-benchmarks              # all scenarios (about 5 minutes)
-cargo bench -p rustblade-benchmarks -- warm/loop # one scenario
+cargo bench -p rustblade-benchmarks --bench engines   # all scenarios (about 8 minutes)
+cargo bench -p rustblade-benchmarks --bench engines -- warm/loop # one scenario
 ```
 
 Or in Docker, as these results were produced:

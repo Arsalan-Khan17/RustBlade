@@ -124,6 +124,7 @@ pub(crate) fn render(
         ancestors: Vec::new(),
         component: None,
         loops: Vec::new(),
+        reads_loop: HashMap::new(),
         iterations: 0,
         depth: 0,
         views: Vec::new(),
@@ -259,6 +260,9 @@ struct Renderer<'a> {
     component: Option<String>,
     /// The `loop` values of the enclosing loops, innermost last.
     loops: Vec<Value>,
+    /// For each loop body (by address, while its template is alive), whether it may read
+    /// `loop`: see [`may_read_loop`].
+    reads_loop: HashMap<usize, bool>,
     iterations: u64,
     /// Blocks, includes and layouts currently open: one budget for all nesting.
     depth: usize,
@@ -300,6 +304,115 @@ static LOOP_FIELDS: std::sync::LazyLock<[Arc<str>; 10]> = std::sync::LazyLock::n
     ]
     .map(Arc::from)
 });
+
+/// Whether `nodes` may read the `loop` variable. Building `loop` for every iteration is most of
+/// a simple loop's cost, so a body that can't see it skips it. This errs towards `true`: a node
+/// or expression kind not handled here counts as reading it, and so does an include, whose view
+/// sees the caller's variables, `loop` included, as in Blade. Components, `@each` and directive
+/// components render their views in scopes of their own, but their attributes, data and slot
+/// content are in the loop's scope, so those are checked.
+fn may_read_loop(nodes: &[Node]) -> bool {
+    nodes.iter().any(node_may_read_loop)
+}
+
+fn node_may_read_loop(node: &Node) -> bool {
+    match node {
+        Node::Text(_) => false,
+        Node::Echo { expr, .. }
+        | Node::Attribute { expr, .. }
+        | Node::Json { expr, .. }
+        | Node::Js { expr, .. }
+        | Node::Method { expr, .. } => expr_reads_loop(expr),
+        Node::Break { when, .. } | Node::Continue { when, .. } => {
+            when.as_ref().is_some_and(expr_reads_loop)
+        }
+        Node::If {
+            branches,
+            otherwise,
+            ..
+        } => {
+            branches.iter().any(|branch| {
+                let test = match &branch.test {
+                    Test::Truthy(expr)
+                    | Test::Falsy(expr)
+                    | Test::Isset(expr)
+                    | Test::Empty(expr)
+                    | Test::HasSection(expr)
+                    | Test::SectionMissing(expr) => expr,
+                };
+                expr_reads_loop(test) || may_read_loop(&branch.body)
+            }) || otherwise.as_deref().is_some_and(may_read_loop)
+        }
+        Node::Switch {
+            subject,
+            cases,
+            default,
+            ..
+        } => {
+            expr_reads_loop(subject)
+                || cases.iter().any(|case| {
+                    case.values.iter().any(expr_reads_loop) || may_read_loop(&case.body)
+                })
+                || default.as_deref().is_some_and(may_read_loop)
+        }
+        // An inner loop's own `loop` has this one as its `parent`.
+        Node::Foreach {
+            head, body, empty, ..
+        } => {
+            expr_reads_loop(&head.subject)
+                || may_read_loop(body)
+                || empty.as_deref().is_some_and(may_read_loop)
+        }
+        Node::Component {
+            name, attrs, body, ..
+        } => {
+            matches!(name, ComponentName::Dynamic(expr) if expr_reads_loop(expr))
+                || attrs.iter().any(attr_reads_loop)
+                || body.as_deref().is_some_and(may_read_loop)
+        }
+        Node::Slot { attrs, body, .. } => attrs.iter().any(attr_reads_loop) || may_read_loop(body),
+        _ => true,
+    }
+}
+
+fn attr_reads_loop(attr: &Attr) -> bool {
+    match attr {
+        Attr::Literal { value, .. } => value.as_deref().is_some_and(|parts| {
+            parts
+                .iter()
+                .any(|part| matches!(part, Interp::Echo(expr) if expr_reads_loop(expr)))
+        }),
+        Attr::Bound { expr, .. } | Attr::Forward { expr, .. } => expr_reads_loop(expr),
+    }
+}
+
+fn expr_reads_loop(expr: &Expr) -> bool {
+    match expr {
+        Expr::Literal { .. } => false,
+        Expr::Var { name, .. } => name == "loop",
+        Expr::Get { object, .. } => expr_reads_loop(object),
+        Expr::Index { object, index, .. } => expr_reads_loop(object) || expr_reads_loop(index),
+        Expr::Call { args, .. } => args.iter().any(expr_reads_loop),
+        Expr::Method { object, args, .. } => {
+            expr_reads_loop(object) || args.iter().any(expr_reads_loop)
+        }
+        Expr::Unary { expr, .. } => expr_reads_loop(expr),
+        Expr::Binary { lhs, rhs, .. } => expr_reads_loop(lhs) || expr_reads_loop(rhs),
+        Expr::Conditional {
+            condition,
+            then,
+            otherwise,
+            ..
+        } => {
+            expr_reads_loop(condition)
+                || then.as_deref().is_some_and(expr_reads_loop)
+                || expr_reads_loop(otherwise)
+        }
+        Expr::List { items, .. } => items.iter().any(expr_reads_loop),
+        Expr::Map { entries, .. } => entries.iter().any(|(_, value)| expr_reads_loop(value)),
+        _ => true,
+    }
+}
 
 fn loop_value(index: usize, count: usize, depth: usize, parent: Value) -> Value {
     let iteration = index + 1;
@@ -1356,6 +1469,15 @@ impl Renderer<'_> {
         }
 
         let count = items.len();
+        let key = body.as_ptr() as usize;
+        let reads_loop = match self.reads_loop.get(&key) {
+            Some(&reads) => reads,
+            None => {
+                let reads = may_read_loop(body);
+                self.reads_loop.insert(key, reads);
+                reads
+            }
+        };
         let depth = self.loops.len() + 1;
         let parent = self.loops.last().cloned().unwrap_or(Value::Null);
         let base = self.scopes.bindings.len();
@@ -1374,11 +1496,18 @@ impl Renderer<'_> {
                     head.subject.span(),
                 ));
             }
-            let current = loop_value(index, count, depth, parent.clone());
+            // Without `loop`, a placeholder keeps the depth of nested loops right.
+            let current = if reads_loop {
+                loop_value(index, count, depth, parent.clone())
+            } else {
+                Value::Null
+            };
             self.scopes.bindings.truncate(base);
-            self.scopes
-                .bindings
-                .push((Arc::clone(&loop_name), current.clone()));
+            if reads_loop {
+                self.scopes
+                    .bindings
+                    .push((Arc::clone(&loop_name), current.clone()));
+            }
             if let Some(key_name) = &key_name {
                 self.scopes.bindings.push((Arc::clone(key_name), key));
             }

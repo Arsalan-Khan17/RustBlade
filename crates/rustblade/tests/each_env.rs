@@ -117,3 +117,38 @@ fn the_environment_defaults_to_production() {
         }
     );
 }
+
+/// `loop` is only built when the body may read it (0.5); everything that can see it still does.
+#[test]
+fn loop_reaches_includes_nested_loops_and_slots() {
+    let engine = engine(
+        &[
+            // The include reads `loop`, though the loop's own body doesn't mention it.
+            ("page", "@foreach(rows as row)@include('row')@endforeach"),
+            ("row", "[{{ loop.index }}:{{ row }}]"),
+            (
+                "nested",
+                "@foreach(rows as a)@foreach(rows as b)({{ loop.parent.index }}{{ loop.index }})@endforeach @endforeach",
+            ),
+            (
+                "slots",
+                "@foreach(rows as row)<x-box>{{ loop.iteration }}</x-box>@endforeach",
+            ),
+            ("components.box", "<b>{{ slot }}</b>"),
+            (
+                "plain",
+                "@foreach(rows as row){{ row }}@if(loop.last) last @endif|@endforeach",
+            ),
+        ],
+        "production",
+    );
+    let render = |name: &str| {
+        engine
+            .render(name, &context! { rows => ["a", "b"] })
+            .unwrap()
+    };
+    assert_eq!(render("page"), "[0:a][1:b]");
+    assert_eq!(render("nested"), "(00)(01) (10)(11) ");
+    assert_eq!(render("slots"), "<b>1</b><b>2</b>");
+    assert_eq!(render("plain"), "a|b last |");
+}

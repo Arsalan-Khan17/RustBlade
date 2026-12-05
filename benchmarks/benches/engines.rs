@@ -1,4 +1,4 @@
-//! RustBlade, MiniJinja and rustlavel-view on the same pages. See `benchmarks/README.md`.
+//! RustBlade (runtime and compiled), MiniJinja and rustlavel-view on the same pages. See `benchmarks/README.md`.
 
 use std::hint::black_box;
 
@@ -11,6 +11,9 @@ fn warm(c: &mut Criterion) {
         let mut group = c.benchmark_group(format!("warm/{scenario}"));
         group.bench_function("rustblade", |b| {
             b.iter(|| engines.rustblade(black_box(scenario)));
+        });
+        group.bench_function("rustblade-compiled", |b| {
+            b.iter(|| engines.compiled(black_box(scenario)));
         });
         group.bench_function("minijinja", |b| {
             b.iter(|| engines.minijinja(black_box(scenario)));

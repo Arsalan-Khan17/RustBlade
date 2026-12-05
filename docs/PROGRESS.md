@@ -1,5 +1,44 @@
 # RustBlade Progress Log
 
+## 0.5, step 1: baseline with compiled templates, and the first optimisation
+
+**Date:** 2026-12-05
+
+**Roadmap:** the 0.5 section is rewritten: steps in order, starting from a new baseline, with the items carried over from 0.4 (the upstream PR, a scheduled build against the newest Laravel Rust, the syn 3 decision, `Blade::if`).
+
+**Baseline on 0.4.0:**
+- **Compiled templates** are a fourth engine in the Criterion benchmarks: the same seven pages in `benchmarks/templates/compiled/`, and the tests check that all four engines render the same page.
+- **Measured** on the same machine and setup as the 2026-12-03 run (`benchmarks/README.md`):
+  - compiled templates take 15–55% of MiniJinja's time in every warm scenario, and are the fastest of the four in each;
+  - runtime templates take 1.02–1.29× MiniJinja's time on small pages, and 2.16–2.51× on `loop`, `includes` and `components`.
+
+**Profiling** (`perf` in Docker, sampling the loop benchmark through Criterion's `--profile-time`):
+- about 44% of the runtime engine's time went to building and dropping the `loop` variable for every iteration: a ten-entry map, hashed with SipHash;
+- the benchmark's template doesn't use `loop` at all.
+
+**Optimisation 1: build `loop` only when the body may read it.**
+- A walker decides whether a loop body may read `loop`. It errs towards "yes":
+  - unrecognised node and expression kinds count as reading it, and so do includes, since an included view sees the caller's variables, as in Blade;
+  - component attributes, slot content and nested loops are checked.
+- The result is memoised per body.
+- Without `loop`, a placeholder keeps nested loops' depth right.
+- **A new test checks** `loop` still reaches an included view, `loop.parent` in a nested loop, slot content, and `@if(loop.last)`.
+- **Measured, same setup:**
+
+  | Warm | Before | After |
+  |---|---|---|
+  | `loop` | 860 µs | **383 µs** (−55.6%), now 1.14× MiniJinja's time (target 1.5×) |
+  | `components` | 4.46 ms | 3.82 ms (−14.2%), 1.91× |
+  | `includes` | 1.17 ms | 1.15 ms, within noise (includes still build `loop`), 2.69× |
+
+- **Noise:** MiniJinja's own `includes` moved 12.5% between runs with no change on its side, which is this setup's run-to-run noise for that scenario. Comparisons use the same run.
+
+**Checks:** all tests pass; fmt and clippy are clean.
+
+**Next:** profile `includes` and `components`, which are still 1.9–2.7× MiniJinja's time.
+
+---
+
 ## Laravel Rust 0.2, dependencies, READMEs, and release 0.4.0
 
 **Date:** 2026-12-05

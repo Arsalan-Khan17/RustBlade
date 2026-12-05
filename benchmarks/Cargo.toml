@@ -9,7 +9,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
-rustblade = { path = "../crates/rustblade" }
+rustblade = { path = "../crates/rustblade", features = ["derive"] }
 rustblade-core = { workspace = true }
 # The version Laravel Rust (0.1.4 and 0.2.0) resolves to in this workspace, so the comparison is with the
 # MiniJinja that Laravel Rust ships.
