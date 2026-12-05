@@ -4,8 +4,8 @@
 
 ```toml
 [dependencies]
-rustblade = "0.4"
-rustblade-axum = "0.4"
+rustblade = "0.5"
+rustblade-axum = "0.5"
 ```
 
 ## Example

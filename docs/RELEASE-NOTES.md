@@ -1,3 +1,34 @@
+# RustBlade 0.5.0 — release notes
+
+**Released 2026-12-06.** Still 0.x: the API may change before 1.0 (`docs/ROADMAP.md`). Nothing from 0.4 breaks.
+
+```toml
+rustblade = "0.5"
+```
+
+## What's new
+
+- **Faster runtime templates.** Profiled with `perf`, then optimised where the time actually went.
+  - **What changed:**
+    - `loop` is built only when a loop body may read it;
+    - included and component views are looked up once per render;
+    - error notes are built only on errors.
+  - **Against 0.4.0 on one machine:** a 1,000-row loop takes 52% less time, 1,000 includes 50% less, and 1,000 components 45% less.
+  - **On GitHub's runners** (median of eight), against MiniJinja: loops take 1.05× its time, includes 1.17× and components 1.33×.
+  - **Compiled templates** (`view!`) remain the fastest of the engines measured: 17–60% of MiniJinja's time on the runners.
+- **`Blade::if`:** `Builder::if_directive("disk", |args| Ok(…))` gives `@disk(…)`, `@unlessdisk(…)`, `@elsedisk(…)` and `@enddisk`, as Laravel's `Blade::if` does. `rustblade migrate --if-directive disk` keeps them. Checked byte-identical against Laravel 13.45.
+- **Clearer errors** from `@can`, `@auth`, `@env` and custom conditions: the directive's message, without an internal prefix.
+
+`benchmarks/README.md` has the measurements and how they were taken, including the noise between CI runners.
+
+## Upgrading from 0.4
+
+1. Change `rustblade = "0.4"` to `"0.5"`, and the adapter crates likewise. No code changes are needed. `rustblade-laravel` still targets `laravel-rust` 0.2.
+2. **If your tests compare error messages:** errors from `@can`/`@auth`/`@env` no longer start with `` `@gate(…)` failed: `` or `` `@env(…)` failed: ``.
+3. **With `reload` on:** an edit to an included or component view during a render shows from the next render.
+
+---
+
 # RustBlade 0.4.0 — release notes
 
 **Released 2026-12-05.** Still 0.x: the API may change before 1.0 (`docs/ROADMAP.md`).

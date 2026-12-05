@@ -25,7 +25,7 @@ Coming from PHP Laravel, `rustblade migrate --compiled` converts Blade views to 
 
 ```toml
 [dependencies]
-rustblade = { version = "0.4", features = ["derive"] }
+rustblade = { version = "0.5", features = ["derive"] }
 ```
 
 ### `view!`: like Blade's `view()`

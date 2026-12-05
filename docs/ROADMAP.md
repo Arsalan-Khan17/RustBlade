@@ -55,7 +55,7 @@ Performance is **not** a 1.0 criterion. It is a goal with measured targets (0.5)
 
 ## 4. Releases
 
-### Done: 0.1, 0.2, 0.3, 0.4
+### Done: 0.1, 0.2, 0.3, 0.4, 0.5
 
 - **0.1.0** (2026-12-03): the runtime engine, the Laravel Rust, Axum and Actix adapters, and the migration tool.
 - **0.2.0** (2026-12-03):
@@ -72,6 +72,7 @@ Performance is **not** a 1.0 criterion. It is a goal with measured targets (0.5)
   - Equivalence tests compare the output with the runtime engine.
 
 - **0.4.0** (2026-12-05): closing the migration gaps, below.
+- **0.5.0** (2026-12-06): performance, benchmarks in CI, and `Blade::if`, below.
 
 ### 0.4: closing the migration gaps (L) — released as 0.4.0
 
@@ -100,7 +101,7 @@ The goal is to cut the "manual work" count on real views. The baseline is larave
 - `rustblade report` on laravel.io (the same pinned commit) shows **fewer than 500** manual items, a target down from 793: **met with `--compiled` (337); not met by runtime `report` (597).** Runtime templates don't call methods on application data (D-6), and that's most of what remains there; with `--compiled`, the largest group left is class components (111).
 - the owner's projects convert with no TODO other than class components and method calls on data, or with none at all under `--compiled`: **not checked** in this step; the projects aren't in this environment.
 
-### 0.5: performance (M–L) — in progress
+### 0.5: performance (M–L) — done, released as 0.5.0 (2026-12-06)
 
 Planned 2026-12-05, after 0.4.0. Every speed claim comes from a measurement on the same machine, before and after; none is made in advance.
 
@@ -113,7 +114,7 @@ Planned 2026-12-05, after 0.4.0. Every speed claim comes from a measurement on t
 **Carried over from 0.4** (small):
 - **Laravel Rust's route lookup:** follow up laravel/rust-framework#901. **Status 2026-12-06:** open, no reviews; its CI is waiting for a maintainer to approve running it, as GitHub requires for a first-time contributor, so there's nothing to fix on our side yet. If it's merged and released, the adapter resolves `route('articles::show')` itself, as Laravel Rust's own templates do, and `RouteHandlers` becomes optional.
 - **A scheduled build against the newest `laravel-rust`,** so its breaking changes show up before a release (the risk below). **Done:** weekly, in `scheduled.yml`; it opens an issue if the adapter fails. First run (by hand, 2026-12-06): passed.
-- **syn 3** for `rustblade-macros`: a decision for the owner. syn 2 still works, and both support Rust 1.71+.
+- **syn 3** for `rustblade-macros`: a decision for the owner. syn 2 still works, and both support Rust 1.71+. Not decided for 0.5.0, which stays on syn 2.
 - **`Blade::if` custom conditionals,** the one `Blade::directive` form 0.4 didn't build. **Done:** `Builder::if_directive` and `migrate --if-directive NAME`, with the four directives Laravel's `Blade::if` makes.
 
 **Acceptance:**

@@ -7,7 +7,7 @@
 
 ```toml
 [dependencies]
-rustblade = "0.4"
+rustblade = "0.5"
 ```
 
 ## Example
@@ -107,7 +107,7 @@ fn main() -> Result<(), rustblade::Error> {
 Blade allows any PHP in `{{ }}` because PHP runs the compiled template. With the `derive` feature, RustBlade does the same at build time: `view!` turns a template into Rust code, so `{{ }}` takes **any Rust expression**, including your own types' methods, and the compiler checks it. Variables are passed like Blade's `view('…', compact(…))`, with their types inferred:
 
 ```toml
-rustblade = { version = "0.4", features = ["derive"] }
+rustblade = { version = "0.5", features = ["derive"] }
 ```
 
 ```rust

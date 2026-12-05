@@ -4,6 +4,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-06
+
+Performance, and `Blade::if`. Runtime templates now take 1.05–1.33× MiniJinja's time on loops, includes and components on GitHub's runners (from 2.16–2.51× on one machine for 0.4.0), and CI checks every change against a stored baseline. Nothing in the public API breaks.
+
 ### Changed
 
 - **Faster runtime templates.** Measured on one machine (`benchmarks/README.md`), against 0.4.0: a 1,000-row loop takes 52% less time, 1,000 includes 50% less, and 1,000 components 45% less.
@@ -212,7 +216,8 @@ Found by running RustBlade on laravel.io's views and comparing the output with L
 
 - The parser's directive dispatch grew in Milestone 5 enough that nesting at the limit overflowed a 1 MiB stack in some builds. It is now a thin dispatcher, measured at 751 KiB (debug) at the limit.
 
-[Unreleased]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.2.0...v0.2.1
