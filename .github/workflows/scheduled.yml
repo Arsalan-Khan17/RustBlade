@@ -1,26 +1,63 @@
 name: Scheduled
 
-# Long checks that don't run on every push: the comparison with real Laravel (weekly) and
-# fuzzing (nightly). Both can also be started by hand from the Actions tab.
+# Long checks that don't run on every push: the comparison with real Laravel (weekly), fuzzing
+# (nightly) and a build against the newest Laravel Rust (weekly). Each can also be started by
+# hand from the Actions tab.
 on:
   schedule:
     - cron: "17 3 * * *" # nightly, 03:17 UTC: fuzzing
     - cron: "41 4 * * 1" # Mondays, 04:41 UTC: Laravel conformance
+    - cron: "23 5 * * 1" # Mondays, 05:23 UTC: the newest Laravel Rust
   workflow_dispatch:
     inputs:
       job:
-        description: "fuzz, conformance or both"
-        default: both
+        description: "fuzz, conformance, laravel-rust or all"
+        default: all
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  laravel-rust:
+    name: rustblade-laravel against the newest Laravel Rust
+    if: >-
+      github.event.schedule == '23 5 * * 1' ||
+      (github.event_name == 'workflow_dispatch' && (inputs.job == 'all' || inputs.job == 'laravel-rust'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # The adapter's requirement (`0.2.0`) never picks up a breaking release (0.3, …) by
+      # itself. This replaces it with the newest stable release on crates.io, so a breaking
+      # change shows up here before an application upgrades.
+      - name: Use the newest laravel-rust
+        id: newest
+        run: |
+          version=$(curl -sf -A "rustblade-ci" https://crates.io/api/v1/crates/laravel-rust | jq -r .crate.max_stable_version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Newest laravel-rust: $version" >> "$GITHUB_STEP_SUMMARY"
+          sed -i -E "s/^(laravel-rust = \{ version = )\"[^\"]*\"/\1\"=$version\"/" \
+            crates/rustblade-laravel/Cargo.toml examples/laravel-rust/Cargo.toml
+          git diff
+          cargo update -p laravel-rust
+      - name: Test the adapter and its example
+        id: test
+        run: cargo test -p rustblade-laravel -p rustblade-example-laravel --all-features
+      - name: Open an issue
+        if: failure() && steps.test.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create             --title "rustblade-laravel fails against laravel-rust ${{ steps.newest.outputs.version }}"             --body "The weekly build against the newest Laravel Rust failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
   conformance:
     name: Laravel conformance (tests/laravel-conformance)
     if: >-
       github.event.schedule == '41 4 * * 1' ||
-      (github.event_name == 'workflow_dispatch' && inputs.job != 'fuzz')
+      (github.event_name == 'workflow_dispatch' && (inputs.job == 'all' || inputs.job == 'conformance'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,7 +69,7 @@ jobs:
     name: Fuzz ${{ matrix.target }} (10 minutes)
     if: >-
       github.event.schedule == '17 3 * * *' ||
-      (github.event_name == 'workflow_dispatch' && inputs.job != 'conformance')
+      (github.event_name == 'workflow_dispatch' && (inputs.job == 'all' || inputs.job == 'fuzz'))
     runs-on: ubuntu-latest
     permissions:
       contents: read
