@@ -44,6 +44,7 @@ The same machine and setup as the 0.4.0 run below, after the optimisations in `d
 - **Against the 0.4.0 run below,** runtime `loop` went from 860 to 386 µs (−55%), `includes` from 1.17 ms to 585 µs (−50%) and `components` from 4.46 to 2.96 ms (−34%).
 - **All three are within 0.5's target of 1.5× MiniJinja's time,** `components` only just (1.49×). The small pages weren't worked on and stay at 0.98–1.31×.
 - **Compiled templates** didn't change; their figures moved by a few percent, within run-to-run noise.
+- **Later the same day,** a per-render cache for component views took `components` to 2.44 ms, 1.18× MiniJinja's 2.06 ms in the same run (`docs/PROGRESS.md`, step 3).
 
 ### 2026-12-05: RustBlade 0.4.0, with compiled templates
 
@@ -113,9 +114,9 @@ The `Benchmarks` workflow (`.github/workflows/benchmarks.yml`) runs on every pus
 **The remaining spread comes from the CPU model, not chance.** On the Xeon, `includes` took 1.48× MiniJinja's time, against 1.07–1.32× on the AMD runners, and compiled templates were relatively fastest on the EPYC 9V45. Repeating runs on one runner wouldn't narrow this.
 
 **Baseline and threshold:**
-- **Baseline:** `baseline.json` holds, for each benchmark, the median across those eight runs (`bench-report --merge`).
+- **Baseline:** `baseline.json` holds, for each benchmark, the median across eight runs (`bench-report --merge`). It was made by the workflow's `noise` mode on 2026-12-06, at commit c181794. That was a second batch of eight runs, after the component change in `docs/PROGRESS.md`.
 - **Threshold:** a check fails if any ratio is more than **1.35×** its baseline.
-  - The largest rise of a RustBlade ratio above the eight-run median was 1.29× (`includes`, on the Xeon).
+  - The largest rise of a RustBlade ratio above its eight-run median was 1.29× in the first batch and 1.25× in the second, both for `includes` on the Xeon.
   - So the check catches a change that makes an engine about 35% or more slower relative to MiniJinja, but not smaller regressions; those still need the measurements above.
   - Eight samples are few. A runner type not seen yet could fail the check without a real regression. If that happens, re-measure rather than raise the threshold blindly.
 - **A new baseline:** after a change that moves the ratios on purpose, or to re-measure the noise:
@@ -130,7 +131,10 @@ cargo run -p rustblade-benchmarks --bin bench-report -- target/criterion     --c
 cargo run -p rustblade-benchmarks --bin bench-report -- --merge a.json b.json --json out.json
 ```
 
-**Medians on the runners** (the baseline) differ from the figures above, which are from one development machine. For example, `components` takes 1.65× MiniJinja's time on the runners against 1.49× on that machine, and `loop` 1.03× against 1.13×.
+**Medians on the runners** (the baseline) differ from the figures above, which are from one development machine. In the baseline:
+- `loop` takes 1.05× MiniJinja's time;
+- `includes` takes 1.17×;
+- `components` takes 1.33× (1.29–1.41× across the eight runners).
 
 ## Reproducing
 

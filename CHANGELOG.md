@@ -6,9 +6,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Changed
 
-- **Faster runtime templates.** Measured on one machine (`benchmarks/README.md`), against 0.4.0: a 1,000-row loop takes 55% less time, 1,000 includes 50% less, and 1,000 components 34% less.
+- **Faster runtime templates.** Measured on one machine (`benchmarks/README.md`), against 0.4.0: a 1,000-row loop takes 52% less time, 1,000 includes 50% less, and 1,000 components 45% less.
   - `loop` is built only for loop bodies that may read it, and from a prepared map when it is.
   - An `@include` with a literal view name looks its view up once per render, not once per iteration. With `reload` on, an edit to that view during a render shows from the next render, as it already did for every other view.
+  - A component's view is looked up once per render, not on every use.
   - Error notes such as "included from page:2" are built only when there is an error.
 
 ### Added

@@ -117,7 +117,10 @@ Planned 2026-12-05, after 0.4.0. Every speed claim comes from a measurement on t
 - **`Blade::if` custom conditionals,** the one `Blade::directive` form 0.4 didn't build.
 
 **Acceptance:**
-- runtime loop and component scenarios within **1.5×** of MiniJinja's median on the same machine, a target down from 2.16–2.51× (measured on 0.4.0): **met** on 2026-12-05 (1.13×, 1.36× and 1.49× for `loop`, `includes` and `components`), `components` with little margin. **On GitHub's runners** (eight-run median, 2026-12-06): `loop` 1.03×, `includes` 1.15×, but `components` **1.65×**, so the target isn't met on that hardware;
+- runtime loop and component scenarios within **1.5×** of MiniJinja's median on the same machine, a target down from 2.16–2.51× (measured on 0.4.0): **met** on 2026-12-05 (1.13×, 1.36× and 1.49× for `loop`, `includes` and `components`), `components` with little margin.
+  - **On GitHub's runners** (eight-run median, 2026-12-06), `components` was first 1.65×, missing the target on that hardware.
+  - After a per-render cache for component views, it is 1.18× on the development machine and 1.33× on the runners (1.29–1.41× across eight). `loop` is 1.05× and `includes` 1.17× on the runners.
+  - So the target is **met on both**;
 - compiled templates measured and documented: **done**;
 - all security, conformance and equivalence tests unchanged.
 

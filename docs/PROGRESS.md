@@ -1,6 +1,6 @@
 # RustBlade Progress Log
 
-## 0.5, step 3: benchmarks in CI, and the weekly Laravel Rust build
+## 0.5, step 3: benchmarks in CI, the weekly Laravel Rust build, and components again
 
 **Date:** 2026-12-06
 
@@ -33,11 +33,24 @@
 - **Manual runs:** the trigger now takes `all`, `fuzz`, `conformance` or `laravel-rust`.
 - **First run:** by hand, it passed.
 
-**Checks:** CI passed on every commit of this step.
+**Components again, after that finding:**
+- **The profile:** profiled by inclusive time, each component resolved its view from scratch on every use: formatting the candidate names, `ViewName::parse` and the engine's cache. That was about 13% of the benchmark.
+- **The change:** the renderer now keeps each component's view by name for the rest of the render, as it does for literal includes.
+- **A new test** renders components in a loop (including a view found by the `index` fallback) and checks an error's note from a later iteration.
+- **Measured:**
+  - development machine, same run: `components` 2.96 → 2.44 ms, 1.18× MiniJinja's time;
+  - runners, a second eight-run batch (run 47558699114): 1.33× (1.29–1.41×), against 1.65× before.
+- **The target:** 1.5× is now met on both.
 
-**Next:**
-- more work on `components`, to meet 1.5× on the runners too;
-- then the remaining carry-overs: `Blade::if`, and following up laravel/rust-framework#901.
+**The second batch also re-measured the noise:**
+- the largest rise of a RustBlade ratio above its median was 1.25× (`includes` on the Xeon again), under the 1.35× threshold;
+- its merged medians are the new `benchmarks/baseline.json`, so a slide back to 1.65× would fail the check.
+
+**Checks:**
+- all 402 tests pass;
+- CI and the benchmark check passed on cdec1cc and c181794.
+
+**Next:** the remaining carry-overs: `Blade::if`, and following up laravel/rust-framework#901.
 
 ---
 
