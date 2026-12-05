@@ -23,6 +23,28 @@ Each scenario is written once per engine in `templates/<engine>/`:
 
 ## Results
 
+### 2026-12-05: RustBlade 0.5 in progress (runtime optimisations)
+
+The same machine and setup as the 0.4.0 run below, after the optimisations in `docs/PROGRESS.md` (0.5, steps 1 and 2). Medians from one run, so each ratio compares figures from the same run.
+
+| Scenario | RustBlade runtime | RustBlade compiled | MiniJinja | rustlavel-view | Runtime ÷ MiniJinja |
+|---|---:|---:|---:|---:|---:|
+| warm `plain` | 485 ns | 78 ns | 382 ns | 108 ns | 1.27× |
+| warm `interpolation` | 3.53 µs | 1.80 µs | 3.60 µs | 3.14 µs | 0.98× |
+| warm `conditionals` | 5.74 µs | 1.49 µs | 4.37 µs | 3.14 µs | 1.31× |
+| warm `loop` (1,000 rows) | 386 µs | 80 µs | 342 µs | 846 µs | 1.13× |
+| warm `includes` (1,000) | 585 µs | 77 µs | 429 µs | 849 µs | 1.36× |
+| warm `layout` | 3.89 µs | 1.61 µs | 3.01 µs | 2.23 µs | 1.29× |
+| warm `components` (1,000) | 2.96 ms | 314 µs | 1.98 ms | — | 1.49× |
+| cold `loop` | 2.51 µs | — | 2.30 µs | 2.56 µs | 1.09× |
+| cold `conditionals` | 48.2 µs | — | 35.4 µs | 38.7 µs | 1.36× |
+| cold `layout` | 5.50 µs | — | 4.64 µs | 4.79 µs | 1.19× |
+
+**What the numbers say:**
+- **Against the 0.4.0 run below,** runtime `loop` went from 860 to 386 µs (−55%), `includes` from 1.17 ms to 585 µs (−50%) and `components` from 4.46 to 2.96 ms (−34%).
+- **All three are within 0.5's target of 1.5× MiniJinja's time,** `components` only just (1.49×). The small pages weren't worked on and stay at 0.98–1.31×.
+- **Compiled templates** didn't change; their figures moved by a few percent, within run-to-run noise.
+
 ### 2026-12-05: RustBlade 0.4.0, with compiled templates
 
 The same machine and setup as the earlier run below: Intel Core i9-11900H (16 threads), Docker on WSL2, `rust:1` image, rustc 1.100.1, `cargo bench` release profile. "Compiled" is `rustblade::view!` (feature `derive`), rendering the same pages from `templates/compiled/`; the tests check that all four engines produce the same page.
@@ -44,7 +66,7 @@ Medians from Criterion's estimate; the full confidence intervals are in Criterio
 
 **What the numbers say:**
 - **Compiled templates are the fastest of the four in every warm scenario.** They take 15% to 55% of MiniJinja's time (6.6× faster on `components`, 3.9× on `loop`) and are ahead of rustlavel-view too, including on `plain` (75 ns against 110 ns). They have no cold figure: they're compiled with the crate.
-- **Runtime templates** take 1.02× to 1.29× MiniJinja's time on the small pages, and **2.16× to 2.51×** on `loop`, `includes` and `components`, the scenarios 0.5 works on (`docs/ROADMAP.md`).
+- **Runtime templates** take 1.02× to 1.29× MiniJinja's time on the small pages, and **2.16× to 2.51×** on `loop`, `includes` and `components`, the scenarios 0.5 works on (`docs/ROADMAP.md`; the run above has the result).
 - **Since the 2026-12-03 run** (RustBlade 0.2), runtime figures moved by a few percent either way (`loop` 869 → 860 µs, `components` 4.33 → 4.46 ms), within what this setup shows between runs; nothing in 0.3 or 0.4 targeted speed.
 
 ### 2026-12-03: RustBlade 0.2

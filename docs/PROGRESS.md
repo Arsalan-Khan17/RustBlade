@@ -1,5 +1,62 @@
 # RustBlade Progress Log
 
+## 0.5, step 2: includes and components
+
+**Date:** 2026-12-05
+
+**Profiling** (`perf` in Docker, as in step 1):
+- **`includes`:**
+  - the benchmark's loop body is an include, which may read `loop`, so `loop` was still built for every iteration;
+  - building it (a ten-entry map, hashed with SipHash) was about 20% of the time;
+  - each include also:
+    - parsed its view name;
+    - looked the view up in the engine's cache;
+    - cloned the view's name onto the view stack;
+    - formatted an error note in advance, scanning the source for the line number.
+- **`components`:**
+  - `malloc` and `free` were the largest costs (about 16%);
+  - the attributes were converted to a map twice (for `@aware` and for the view's data), with `camel` run on each name each time;
+  - the three candidate view names were formatted even when the first existed;
+  - the same error-note formatting as for includes.
+
+**Optimisations:**
+1. **`loop` from a prepared map.** `loop` is cloned from a map whose keys are already hashed, and its values are filled in. This adds `Map::values_mut`.
+2. **No work done in advance for errors.**
+   - The view stack holds `Arc`s instead of cloned names.
+   - The "included from" and "in `<x-…>` at" notes are built only when there is an error.
+3. **Components:**
+   - the view's data is a clone of the `@aware` map (keeping its hashes), with room reserved for the rest, which adds `Map::reserve`;
+   - candidate view names are built one at a time;
+   - the `attributes` and `slot` keys are allocated once.
+4. **A per-render cache for `@include('literal')`.**
+   - The first time an include runs, its view is loaded and checked as before. Each later run in the same render reuses it.
+   - The cache is keyed by the include's address. The templates whose addresses are keys, here and in step 1's `loop` cache, are kept alive until the render ends, so no other template can take over an address.
+   - With `reload` on, an edit made during a render shows from the next render, as it already did for every other view.
+
+**Measured** (same setup; each ratio from one run):
+
+| Warm | 0.4.0 | After step 1 | After step 2 | ÷ MiniJinja, same run |
+|---|---:|---:|---:|---:|
+| `loop` | 860 µs | 383 µs | 386 µs | 1.13× |
+| `includes` | 1.17 ms | 1.15 ms | **585 µs** | 1.36× |
+| `components` | 4.46 ms | 3.82 ms | **2.96 ms** | 1.49× |
+
+- **By optimisation:**
+  - the prepared `loop` map took `includes` to 884 µs;
+  - optimisations 2 and 3 took `includes` to 812 µs and `components` to 3.11 ms;
+  - the include cache took `includes` to 581 µs.
+- **The target:** 0.5's target of 1.5× MiniJinja's time is met for all three, but `components` only just (1.49×). Noise between runs could put it on either side.
+- **Not changed:** the small pages (0.98–1.31×) and compiled templates.
+
+**Tests:**
+- A new test renders an include repeated in a loop, with different data on each iteration and at a second call site, and checks the error and its note when a later iteration fails.
+- All 397 tests pass, and the conformance, security and equivalence tests are unchanged.
+- fmt and clippy are clean.
+
+**Next:** step 3, benchmarks in CI: measure how noisy the runners are, then store a baseline and choose a threshold.
+
+---
+
 ## 0.5, step 1: baseline with compiled templates, and the first optimisation
 
 **Date:** 2026-12-05

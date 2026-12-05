@@ -464,7 +464,9 @@ pub fn rustblade_core::Map::keys(&self) -> impl core::iter::traits::iterator::It
 pub fn rustblade_core::Map::len(&self) -> usize
 pub fn rustblade_core::Map::new() -> Self
 pub fn rustblade_core::Map::remove(&mut self, &str) -> core::option::Option<rustblade_core::Value>
+pub fn rustblade_core::Map::reserve(&mut self, usize)
 pub fn rustblade_core::Map::values(&self) -> impl core::iter::traits::iterator::Iterator<Item = &rustblade_core::Value>
+pub fn rustblade_core::Map::values_mut(&mut self) -> impl core::iter::traits::iterator::Iterator<Item = &mut rustblade_core::Value>
 pub fn rustblade_core::Map::with_capacity(usize) -> Self
 impl core::convert::From<rustblade_core::Map> for rustblade_core::Value
 pub fn rustblade_core::Value::from(rustblade_core::Map) -> Self

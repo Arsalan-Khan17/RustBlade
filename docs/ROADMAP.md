@@ -105,12 +105,7 @@ The goal is to cut the "manual work" count on real views. The baseline is larave
 Planned 2026-12-05, after 0.4.0. Every speed claim comes from a measurement on the same machine, before and after; none is made in advance.
 
 1. **Baseline on 0.4.0, with compiled templates.** **Done:** compiled templates (`view!`) are a fourth engine in the Criterion benchmarks, the same seven pages, and the tests check that all four engines render the same page. The numbers are in `benchmarks/README.md`: compiled templates take 15–55% of MiniJinja's time in every warm scenario; runtime templates take 2.16–2.51× MiniJinja's time on loops, includes and components, and 1.02–1.29× on the small pages.
-2. **Profile runtime templates** on the scenarios furthest from MiniJinja (loops, includes, components), with a profiler rather than guesses. Candidates to *measure*, not assume:
-   - cloning the data `Map` for every render;
-   - scope lookup;
-   - building attribute bags.
-
-   Each optimisation is kept only if it measurably helps, and the security, conformance and equivalence tests stay unchanged.
+2. **Profile runtime templates** on the scenarios furthest from MiniJinja (loops, includes, components), with a profiler rather than guesses. Each optimisation is kept only if it measurably helps, and the security, conformance and equivalence tests stay unchanged. **Done** (`docs/PROGRESS.md`): `perf` showed the time going to the `loop` variable, per-include view lookups and per-component maps, not to the candidates listed beforehand (cloning the data map, scope lookup, attribute bags). Measured in one run: runtime `loop` takes 1.13× MiniJinja's time, `includes` 1.36× and `components` 1.49×, down from 2.16–2.51×.
 3. **Benchmarks in CI,** with a stored baseline and a regression threshold chosen after measuring how noisy the runners are.
 
 **Carried over from 0.4** (small):
@@ -120,7 +115,7 @@ Planned 2026-12-05, after 0.4.0. Every speed claim comes from a measurement on t
 - **`Blade::if` custom conditionals,** the one `Blade::directive` form 0.4 didn't build.
 
 **Acceptance:**
-- runtime loop and component scenarios within **1.5×** of MiniJinja's median on the same machine, a target down from 2.16–2.51× (measured on 0.4.0);
+- runtime loop and component scenarios within **1.5×** of MiniJinja's median on the same machine, a target down from 2.16–2.51× (measured on 0.4.0): **met** on 2026-12-05 (1.13×, 1.36× and 1.49× for `loop`, `includes` and `components`), `components` with little margin;
 - compiled templates measured and documented: **done**;
 - all security, conformance and equivalence tests unchanged.
 

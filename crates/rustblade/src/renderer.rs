@@ -125,6 +125,8 @@ pub(crate) fn render(
         component: None,
         loops: Vec::new(),
         reads_loop: HashMap::new(),
+        includes: HashMap::new(),
+        pinned: Vec::new(),
         iterations: 0,
         depth: 0,
         views: Vec::new(),
@@ -260,14 +262,19 @@ struct Renderer<'a> {
     component: Option<String>,
     /// The `loop` values of the enclosing loops, innermost last.
     loops: Vec<Value>,
-    /// For each loop body (by address, while its template is alive), whether it may read
-    /// `loop`: see [`may_read_loop`].
+    /// For each loop body (by address), whether it may read `loop`: see [`may_read_loop`].
     reads_loop: HashMap<usize, bool>,
+    /// The view of each `@include` with a literal name (by the address of its arguments),
+    /// once loaded: an include in a loop is looked up once per render, not per iteration.
+    includes: HashMap<usize, Arc<Compiled>>,
+    /// The templates whose node addresses key `reads_loop` and `includes`, kept alive for the
+    /// render so that no other template can take an address over.
+    pinned: Vec<Arc<Compiled>>,
     iterations: u64,
     /// Blocks, includes and layouts currently open: one budget for all nesting.
     depth: usize,
     /// The views being rendered, outermost first, for messages.
-    views: Vec<String>,
+    views: Vec<Arc<Compiled>>,
     out: Out,
     sections: HashMap<String, Vec<Piece>>,
     stacks: HashMap<String, StackContent>,
@@ -286,8 +293,11 @@ fn article(type_name: &str) -> String {
     }
 }
 
-/// Blade's `$loop`: `index` counts from 0, `iteration` from 1, and `depth` is 1 for the
-/// outermost loop.
+/// The names of a component view's `attributes` and `slot` variables, allocated once.
+static ATTRIBUTES: std::sync::LazyLock<Arc<str>> =
+    std::sync::LazyLock::new(|| Arc::from("attributes"));
+static SLOT: std::sync::LazyLock<Arc<str>> = std::sync::LazyLock::new(|| Arc::from("slot"));
+
 /// The `loop` variable's field names, allocated once per process rather than per iteration.
 static LOOP_FIELDS: std::sync::LazyLock<[Arc<str>; 10]> = std::sync::LazyLock::new(|| {
     [
@@ -414,6 +424,17 @@ fn expr_reads_loop(expr: &Expr) -> bool {
     }
 }
 
+/// `loop` with its fields in place and null values, for [`loop_value`] to fill in.
+static LOOP_TEMPLATE: std::sync::LazyLock<Map> = std::sync::LazyLock::new(|| {
+    LOOP_FIELDS
+        .iter()
+        .cloned()
+        .zip(std::iter::repeat(Value::Null))
+        .collect()
+});
+
+/// Blade's `$loop`: `index` counts from 0, `iteration` from 1, and `depth` is 1 for the
+/// outermost loop.
 fn loop_value(index: usize, count: usize, depth: usize, parent: Value) -> Value {
     let iteration = index + 1;
     let values = [
@@ -428,7 +449,11 @@ fn loop_value(index: usize, count: usize, depth: usize, parent: Value) -> Value 
         int(depth),
         parent,
     ];
-    let map: Map = LOOP_FIELDS.iter().cloned().zip(values).collect();
+    // Cloning a map keeps its keys' hashes, so this skips hashing the ten names again.
+    let mut map = LOOP_TEMPLATE.clone();
+    for (slot, value) in map.values_mut().zip(values) {
+        *slot = value;
+    }
     Value::from(map)
 }
 
@@ -551,9 +576,15 @@ impl Renderer<'_> {
         }
     }
 
+    /// The views being rendered, outermost first, for error notes.
+    fn view_chain(&self) -> String {
+        let names: Vec<&str> = self.views.iter().map(|view| view.name.as_str()).collect();
+        names.join(" → ")
+    }
+
     /// Renders a whole view: its own nodes, then its layout if it `@extends` one.
     fn view(&mut self, template: Arc<Compiled>) -> Result<(), Error> {
-        self.views.push(template.name.clone());
+        self.views.push(Arc::clone(&template));
         let previous = std::mem::replace(&mut self.template, Arc::clone(&template));
         let result = self.view_body(&template);
         self.template = previous;
@@ -575,10 +606,10 @@ impl Renderer<'_> {
         rendered?;
 
         let name = self.view_name(layout)?;
-        let chain = &self.views;
-        if chain.iter().any(|view| *view == name.to_string()) {
+        let name_text = name.to_string();
+        if self.views.iter().any(|view| view.name == name_text) {
             return Err(self.error(
-                format!("layout cycle: {} → {name}", chain.join(" → ")),
+                format!("layout cycle: {} → {name}", self.view_chain()),
                 span,
             ));
         }
@@ -619,7 +650,7 @@ impl Renderer<'_> {
                 ),
             )
             .with_template(self.template.name.clone(), self.template.path.as_deref())
-            .with_note(format!("views: {}", self.views.join(" → "))))
+            .with_note(format!("views: {}", self.view_chain())))
         } else {
             self.nodes_inner(nodes)
         };
@@ -1007,7 +1038,31 @@ impl Renderer<'_> {
         Ok(flow)
     }
 
+    /// Keeps the current template alive until the render ends: see `pinned`.
+    fn pin_template(&mut self) {
+        if !self
+            .pinned
+            .iter()
+            .any(|template| Arc::ptr_eq(template, &self.template))
+        {
+            self.pinned.push(Arc::clone(&self.template));
+        }
+    }
+
     fn include(&mut self, kind: IncludeKind, args: &[Expr], span: Span) -> Result<(), Error> {
+        // `@include('literal')` seen before in this render: its view is already loaded.
+        let key = args.as_ptr() as usize;
+        let literal = kind == IncludeKind::Include && matches!(args[0], Expr::Literal { .. });
+        let cached = if literal {
+            self.includes.get(&key).cloned()
+        } else {
+            None
+        };
+        if let Some(template) = cached {
+            let data = self.include_data(args.get(1))?;
+            return self.include_view(template, data, span);
+        }
+
         let (names, data) = match kind {
             IncludeKind::IncludeWhen | IncludeKind::IncludeUnless => {
                 let condition = self.eval(&args[0])?.is_truthy();
@@ -1041,21 +1096,7 @@ impl Renderer<'_> {
             _ => (vec![self.view_name(&args[0])?], args.get(1)),
         };
 
-        let data = match data {
-            Some(expr) => match self.eval(expr)? {
-                Value::Map(map) => Some(map),
-                other => {
-                    return Err(self.error(
-                        format!(
-                            "an include's data must be a map like `{{ user: user }}`, but `{expr}` is {}",
-                            article(other.type_name())
-                        ),
-                        expr.span(),
-                    ));
-                }
-            },
-            None => None,
-        };
+        let data = self.include_data(data)?;
 
         let mut found = None;
         for name in &names {
@@ -1098,7 +1139,37 @@ impl Renderer<'_> {
                     self.template.line(span)
                 )));
         }
+        if literal {
+            self.includes.insert(key, Arc::clone(&template));
+            self.pin_template();
+        }
+        self.include_view(template, data, span)
+    }
 
+    /// An include's data, evaluated in the caller's scope.
+    fn include_data(&self, data: Option<&Expr>) -> Result<Option<Arc<Map>>, Error> {
+        match data {
+            Some(expr) => match self.eval(expr)? {
+                Value::Map(map) => Ok(Some(map)),
+                other => Err(self.error(
+                    format!(
+                        "an include's data must be a map like `{{ user: user }}`, but `{expr}` is {}",
+                        article(other.type_name())
+                    ),
+                    expr.span(),
+                )),
+            },
+            None => Ok(None),
+        }
+    }
+
+    /// Renders an included view (already checked not to extend a layout) with `data`.
+    fn include_view(
+        &mut self,
+        template: Arc<Compiled>,
+        data: Option<Arc<Map>>,
+        span: Span,
+    ) -> Result<(), Error> {
         // The included view sees the caller's variables, with the include's data on top.
         let base = self.scopes.bindings.len();
         if let Some(data) = data {
@@ -1106,10 +1177,16 @@ impl Renderer<'_> {
                 self.scopes.bindings.push((Arc::clone(key), value.clone()));
             }
         }
-        let caller = format!("{}:{}", self.template.name, self.template.line(span));
         let result = self.view(template);
         self.scopes.bindings.truncate(base);
-        result.map_err(|error| error.with_note(format!("included from {caller}")))
+        // `view` has put back the caller's template, so the note is built only on failure.
+        result.map_err(|error| {
+            error.with_note(format!(
+                "included from {}:{}",
+                self.template.name,
+                self.template.line(span)
+            ))
+        })
     }
 
     /// A quoted attribute value on a component tag: literal text and `{{ }}` echoes.
@@ -1212,13 +1289,14 @@ impl Renderer<'_> {
         };
         let base = format!("{namespace}components.{rest}");
         let last = rest.rsplit('.').next().unwrap_or(rest);
-        let candidates = [
-            base.clone(),
-            format!("{base}.index"),
-            format!("{base}.{last}"),
-        ];
-        for candidate in &candidates {
-            let view = ViewName::parse(candidate).map_err(|error| {
+        let candidate = |index: usize| match index {
+            0 => base.clone(),
+            1 => format!("{base}.index"),
+            _ => format!("{base}.{last}"),
+        };
+        // Built one at a time: the first usually exists.
+        for index in 0..3 {
+            let view = ViewName::parse(&candidate(index)).map_err(|error| {
                 self.error(format!("`<x-{name}>`: {error}"), span)
                     .with_kind(ErrorKind::InvalidName)
             })?;
@@ -1233,7 +1311,7 @@ impl Renderer<'_> {
             .error(
                 format!(
                     "unknown component `<x-{name}>`: no Rust component has that name, and none of these views exist: {}",
-                    candidates.join(", ")
+                    (0..3).map(candidate).collect::<Vec<_>>().join(", ")
                 ),
                 span,
             )
@@ -1256,12 +1334,13 @@ impl Renderer<'_> {
         // Like Blade's component stack: the attributes passed to this component are visible to
         // `@aware` in components nested in its content and in its view, from the moment the
         // component starts.
-        let passed: Map = bag
-            .iter()
-            .map(|(attribute, value)| (Arc::from(camel(attribute)), value.clone()))
-            .collect();
-        self.ancestors.push(Arc::new(passed));
-        let result = self.component_body(&name, bag, body, span);
+        let mut passed = Map::with_capacity(bag.iter().size_hint().0);
+        for (attribute, value) in bag.iter() {
+            passed.insert(Arc::from(camel(attribute)), value.clone());
+        }
+        let passed = Arc::new(passed);
+        self.ancestors.push(Arc::clone(&passed));
+        let result = self.component_body(&name, bag, &passed, body, span);
         self.ancestors.pop();
         result
     }
@@ -1270,6 +1349,7 @@ impl Renderer<'_> {
         &mut self,
         name: &str,
         mut bag: AttributeBag,
+        passed: &Map,
         body: Option<&[Node]>,
         span: Span,
     ) -> Result<(), Error> {
@@ -1312,12 +1392,10 @@ impl Renderer<'_> {
             )));
         }
 
-        // The view's variables: every attribute under its camelCase name, then the
-        // component's own data, the attribute bag and the slots.
-        let mut data = Map::new();
-        for (attribute, value) in bag.iter() {
-            data.insert(Arc::from(camel(attribute)), value.clone());
-        }
+        // The view's variables: every attribute under its camelCase name (`passed`), then the
+        // component's own data, the attribute bag and the slots. A clone keeps the hashes.
+        let mut data = passed.clone();
+        data.reserve(2 + named.len());
         if let Some(component) = &rust {
             for prop in component.props() {
                 bag.remove_prop(prop);
@@ -1328,14 +1406,13 @@ impl Renderer<'_> {
                 .map_err(|message| self.error(format!("`<x-{name}>`: {message}"), span))?;
             data.extend(extra);
         }
-        data.insert(Arc::from("attributes"), Value::Attributes(Arc::new(bag)));
-        data.insert(Arc::from("slot"), Value::Slot(Arc::new(default)));
+        data.insert(Arc::clone(&ATTRIBUTES), Value::Attributes(Arc::new(bag)));
+        data.insert(Arc::clone(&SLOT), Value::Slot(Arc::new(default)));
         for (slot_name, slot) in named {
             data.insert(Arc::from(slot_name.as_str()), slot);
         }
 
         // Render the view in an isolated scope: it sees its own data and shared data only.
-        let caller = format!("{}:{}", self.template.name, self.template.line(span));
         let scopes = Scopes {
             data: Arc::new(data),
             shared: Arc::clone(&self.scopes.shared),
@@ -1350,7 +1427,14 @@ impl Renderer<'_> {
         self.loops = outer_loops;
         self.component = outer_component;
         self.scopes = outer_scopes;
-        result.map_err(|error| error.with_note(format!("in `<x-{name}>` at {caller}")))
+        // The caller's template is back in place, so the note is built only on failure.
+        result.map_err(|error| {
+            error.with_note(format!(
+                "in `<x-{name}>` at {}:{}",
+                self.template.name,
+                self.template.line(span)
+            ))
+        })
     }
 
     fn bag(&self) -> AttributeBag {
@@ -1396,7 +1480,7 @@ impl Renderer<'_> {
         for (prop, value) in set {
             data.insert(Arc::from(prop.as_str()), value);
         }
-        data.insert(Arc::from("attributes"), Value::Attributes(Arc::new(bag)));
+        data.insert(Arc::clone(&ATTRIBUTES), Value::Attributes(Arc::new(bag)));
         Ok(())
     }
 
@@ -1428,7 +1512,7 @@ impl Renderer<'_> {
         for (prop, value) in set {
             data.insert(Arc::from(prop.as_str()), value);
         }
-        data.insert(Arc::from("attributes"), Value::Attributes(Arc::new(bag)));
+        data.insert(Arc::clone(&ATTRIBUTES), Value::Attributes(Arc::new(bag)));
         Ok(())
     }
 
@@ -1475,6 +1559,7 @@ impl Renderer<'_> {
             None => {
                 let reads = may_read_loop(body);
                 self.reads_loop.insert(key, reads);
+                self.pin_template();
                 reads
             }
         };

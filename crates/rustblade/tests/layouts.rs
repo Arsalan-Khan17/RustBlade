@@ -115,6 +115,31 @@ fn errors_inside_includes_point_into_the_include_and_say_how_it_was_reached() {
 }
 
 #[test]
+fn an_include_repeated_in_a_loop_takes_new_data_and_reports_errors_each_time() {
+    // After its first iteration, the include's view comes from the render's own cache.
+    let templates = [
+        (
+            "page",
+            "@foreach([{ n: 1 }, { n: 2, extra: '!' }, { n: 3 }] as item)@include('row', { n: item.n })@endforeach|@include('row', { n: 9 })",
+        ),
+        ("row", "[{{ n }}{{ item.extra ?? '' }}]"),
+    ];
+    assert_eq!(render(&templates, "page", &context! {}), "[1][2!][3]|[9]");
+
+    let templates = [
+        (
+            "page",
+            "@foreach([{ name: 'a' }, 'not a map'] as item)
+@include('row')@endforeach",
+        ),
+        ("row", "{{ item.name }}"),
+    ];
+    let error = fail(&templates, "page", &context! {});
+    assert_eq!(error.template(), Some("row"));
+    assert_eq!(error.notes(), ["included from page:2"]);
+}
+
+#[test]
 fn include_names_and_data_are_checked() {
     let error = fail(
         &[("page", "@include(name)")],

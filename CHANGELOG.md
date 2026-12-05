@@ -4,6 +4,17 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed
+
+- **Faster runtime templates.** Measured on one machine (`benchmarks/README.md`), against 0.4.0: a 1,000-row loop takes 55% less time, 1,000 includes 50% less, and 1,000 components 34% less.
+  - `loop` is built only for loop bodies that may read it, and from a prepared map when it is.
+  - An `@include` with a literal view name looks its view up once per render, not once per iteration. With `reload` on, an edit to that view during a render shows from the next render, as it already did for every other view.
+  - Error notes such as "included from page:2" are built only when there is an error.
+
+### Added
+
+- `Map::reserve` and `Map::values_mut`.
+
 ## [0.4.0] - 2026-12-05
 
 Closing the migration gaps: more of Blade, `route()`, authorization, and migration to compiled templates. On laravel.io's 136 views, the items left for manual work go from 793 (0.3.0) to 597 with `rustblade report`, and 337 with `report --compiled`.

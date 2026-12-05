@@ -23,6 +23,11 @@ impl Map {
         Self(indexmap::IndexMap::with_capacity(capacity))
     }
 
+    /// Makes room for at least `additional` more entries.
+    pub fn reserve(&mut self, additional: usize) {
+        self.0.reserve(additional);
+    }
+
     /// The number of entries.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -82,6 +87,11 @@ impl Map {
     /// The values, in order.
     pub fn values(&self) -> impl Iterator<Item = &Value> {
         self.0.values()
+    }
+
+    /// The values, in order, mutably.
+    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut Value> {
+        self.0.values_mut()
     }
 }
 
