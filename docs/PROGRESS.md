@@ -1,5 +1,22 @@
 # RustBlade Progress Log
 
+## Release 0.5.0
+
+**Date:** 2026-12-06
+
+Followed `RELEASING.md`:
+- **Before publishing, all green:**
+  - CI on the release commit b2df981 (16 jobs), including semver against 0.4.0, the public API listings and the publish dry run;
+  - the benchmark check;
+  - a full scheduled run on 79bc1a4 (run 47562429568): six fuzz targets for 10 minutes each, the Laravel conformance comparison, and the build against the newest Laravel Rust.
+- **Published** the seven crates in dependency order from a fresh target directory. Each succeeded on the first attempt, and crates.io lists all seven at 0.5.0.
+- **Checked from outside the repository:** a new project depending on `rustblade = "=0.5.0"` (feature `derive`) from crates.io rendered a runtime template with `if_directive` and a compiled `view!` template.
+- **Tagged** `v0.5.0` at b2df981. The Release workflow created the GitHub release from the changelog.
+
+The crates.io token used was created 2026-12-03 with a seven-day expiry; revoke it, or let it expire.
+
+---
+
 ## 0.5: `Blade::if` custom conditions (carried over from 0.4)
 
 **Date:** 2026-12-06
