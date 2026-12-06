@@ -222,7 +222,7 @@ How each requirement in spec §10 maps to the design:
 **Known limitations (documented, not worked around):**
 
 - An external engine can't detect `Format::TextVersion` (`Template::format()` is `pub(crate)`), so mail text versions render as HTML, which the framework then converts to text.
-- `route('name')` can't be offered: name-based route lookup is internal to the framework (SYNTAX §5.10).
+- `route('name')` can't look a name up in Laravel Rust's route table: name-based lookup is internal to the framework. Since 0.4 the application maps Blade's names to its handlers (`RouteHandlers`), and the URL comes from Laravel Rust's public `laravel::url::route` (SYNTAX §5.10). A public lookup was proposed upstream (laravel/rust-framework#901) and closed without merging, so the mapping stays.
 
 **As built (M5):**
 

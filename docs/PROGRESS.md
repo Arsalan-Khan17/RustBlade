@@ -1,5 +1,26 @@
 # RustBlade Progress Log
 
+## laravel/rust-framework#901 closed upstream
+
+**Date:** 2026-12-06
+
+**What happened:** the PR that would have made Laravel Rust's route lookup by name public (`url::route_named` and a public `Params` builder) was closed without merging by Taylor Otwell on 2026-12-05 at 21:01 UTC. There was no comment and no review; it had been labelled `enhancement` the day before.
+
+**Read from GitHub's API, not from any statement by the maintainers:**
+- 99 pull requests in the repository were closed that day, and 2 were merged.
+- **Bug fixes:** each of the 96 PRs labelled `bug` got an automated review and a short reason. Examples: another PR covers it with a smaller change; "passing on fixes for narrow edge cases"; "higher-priority" work.
+- **Features:** the three PRs labelled `enhancement` (this one, #889 and #770) were closed with no comment.
+- **So:** the likely reading is that outside feature PRs aren't being taken now. That is an inference; no reason was given for this PR.
+
+**Decision (the owner, 2026-12-06):** accept it.
+- `RouteHandlers` stays the supported way to use `route()` in Laravel Rust.
+- The PR isn't resubmitted.
+- Nothing in RustBlade changes: `route()` already works through `RouteHandlers` and Laravel Rust's public `laravel::url::route`.
+
+**Docs:** ROADMAP (R-7 and the 0.5 carry-over), ARCHITECTURE's known limitations, and the `rustblade-laravel` README, which now says why the mapping is needed.
+
+---
+
 ## Release 0.5.0
 
 **Date:** 2026-12-06

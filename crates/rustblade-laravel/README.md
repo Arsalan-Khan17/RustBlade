@@ -74,7 +74,7 @@ let engine = BladeEngine::new().route_handlers(
 // {{ route('articles.show', [article]) }}   → https://your.host/articles/hello-world
 ```
 
-The URL is the one `laravel::url::route(handlers::articles::show, …)` gives: Laravel Rust's URI, parameters and encoding (a space in the query string is `+`), on the request's scheme and host. Renaming a handler is a compile error, and changing a route's URI changes every link. A map in the parameters is a model: its `id`, or the field `{article:slug}` names.
+The mapping is needed because Laravel Rust names routes by their handlers and doesn't offer a public lookup by name. The URL is the one `laravel::url::route(handlers::articles::show, …)` gives: Laravel Rust's URI, parameters and encoding (a space in the query string is `+`), on the request's scheme and host. Renaming a handler is a compile error, and changing a route's URI changes every link. A map in the parameters is a model: its `id`, or the field `{article:slug}` names.
 
 For compiled templates (`view!`), call `RouteHandlers::use_in_compiled_templates` once at startup. Register the engine in your own provider, as in [Your own helpers and components](#your-own-helpers-and-components). Without a handler, `BladeEngine::routes(rustblade::Routes)` takes URIs instead, with Laravel's own URL rules.
 

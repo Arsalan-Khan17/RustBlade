@@ -50,7 +50,7 @@ Performance is **not** a 1.0 criterion. It is a goal with measured targets (0.5)
 | R-1 | Arithmetic and string concatenation in runtime templates | **Leave them out for now**: across the three codebases, arithmetic appears 0 times and concatenation 6 times. Compiled templates already have both. | open; review at 0.4 |
 | R-2 | The ternary `a ? b : c` in runtime templates (42 uses) | **Add it in 0.4**, with PHP's precedence. Compiled templates use Rust's `if … { } else { }` expression. | **done in 0.4.0** |
 | R-6 | Custom directives (`Blade::directive`, 47 uses in laravel.io) | **In 0.4, limited:** a directive registered in Rust maps `@name(args)` to a helper or a component, in both modes. The owner chose (2026-12-04) to also support directives that set a variable, which is what laravel.io's own `@title`, `@canonical` and `@shareImage` do. | **done in 0.4.0**, runtime templates only; `Blade::if` **done in 0.5** (`Builder::if_directive`) |
-| R-7 | `route('name')` (145 uses); Laravel Rust keeps route-name lookup internal | **Both:** let applications register a route map with the adapter in 0.4, and ask Laravel Rust upstream for a public lookup. | route map **done in 0.4.0**; upstream issue not filed yet |
+| R-7 | `route('name')` (145 uses); Laravel Rust keeps route-name lookup internal | **Both:** let applications register a route map with the adapter in 0.4, and ask Laravel Rust upstream for a public lookup. | route map **done in 0.4.0**; the upstream lookup was proposed as laravel/rust-framework#901 and **closed without merging** (2026-12-05), so the route map stays the way in |
 | R-9 | Should `rustblade migrate` produce compiled templates? Method calls on models (256 uses) and class components (111) are the biggest blockers, and compiled templates can call methods. | **Yes, as an option:** `rustblade migrate --compiled` keeps method calls (`$user->fullName()` → `user.full_name()`) and leaves checking them to the compiler. Runtime output stays the default. | **decided by the owner, 2026-12-04; done in 0.4.0** |
 
 ## 4. Releases
@@ -80,7 +80,7 @@ The goal is to cut the "manual work" count on real views. The baseline is larave
 
 - **Language** (R-2): **done in 0.4.0.** `a ? b : c` and `a ?: b` with PHP 8's rules; `rustblade migrate` converts them; the Laravel conformance page is byte-identical. Review R-1 against any real-use evidence.
 - **Custom directives** (R-6): **done in 0.4.0**, for runtime templates. `Builder::directive` (prints) and `Builder::assign_directive` (sets a variable, as laravel.io's `@title` does); `migrate --directive NAME`. On laravel.io, 38 of the 46 uses of its four directives convert. Not done: compiled templates (they call Rust functions instead). `Blade::if` followed in 0.5.
-- **`route()`** (R-7): **done in 0.4.0**, except the upstream issue. `Routes` in `rustblade` (any framework) and `BladeEngine::routes` in the adapter; a port of Laravel's `RouteUrlGenerator`, matching Laravel 13.45 on 43 cases.
+- **`route()`** (R-7): **done in 0.4.0**. The upstream half wasn't taken: see "Laravel Rust's route lookup" under 0.5. `Routes` in `rustblade` (any framework) and `BladeEngine::routes` in the adapter; a port of Laravel's `RouteUrlGenerator`, matching Laravel 13.45 on 43 cases.
   - Measured on laravel.io: runtime `report` went from 793 manual items (0.3.0) to 719 with `route()`, and 688 with the conditional too. Most of the remaining `route()` calls pass a method call (`$article->slug()`), which runtime templates don't run (D-6).
 - **Migration to compiled templates** (R-9): **done in 0.4.0.** `rustblade migrate --compiled` and `report --compiled` write templates for `view!`: method calls, arithmetic, concatenation, the ternary operator and `@isset` convert to Rust (`docs/MIGRATION.md`).
   - Measured on laravel.io: 793 manual items with `report`, **573** with `report --compiled`. The largest remaining groups are `route()` (154) and class components (111).
@@ -112,7 +112,11 @@ Planned 2026-12-05, after 0.4.0. Every speed claim comes from a measurement on t
    - it fails at 1.35× the baseline, above the largest rise measured from runner noise (1.29×).
 
 **Carried over from 0.4** (small):
-- **Laravel Rust's route lookup:** follow up laravel/rust-framework#901. **Status 2026-12-06:** open, no reviews; its CI is waiting for a maintainer to approve running it, as GitHub requires for a first-time contributor, so there's nothing to fix on our side yet. If it's merged and released, the adapter resolves `route('articles::show')` itself, as Laravel Rust's own templates do, and `RouteHandlers` becomes optional.
+- **Laravel Rust's route lookup:** **closed upstream.**
+  - **What happened:** laravel/rust-framework#901 was closed without merging on 2026-12-05, with no comment or review.
+  - **The context:** it was one of 99 pull requests closed that day, 2 of them merged. The bug fixes each got a short reason; the three feature PRs, this one included, got none.
+  - **The decision:** `RouteHandlers` stays the supported way to use `route()` in Laravel Rust, not a stopgap.
+  - **Not planned:** we don't resubmit the PR. Revisit only if Laravel Rust makes name-based route lookup public by its own choice; the weekly build against its newest release would be the place to notice.
 - **A scheduled build against the newest `laravel-rust`,** so its breaking changes show up before a release (the risk below). **Done:** weekly, in `scheduled.yml`; it opens an issue if the adapter fails. First run (by hand, 2026-12-06): passed.
 - **syn 3** for `rustblade-macros`: a decision for the owner. syn 2 still works, and both support Rust 1.71+. Not decided for 0.5.0, which stays on syn 2.
 - **`Blade::if` custom conditionals,** the one `Blade::directive` form 0.4 didn't build. **Done:** `Builder::if_directive` and `migrate --if-directive NAME`, with the four directives Laravel's `Blade::if` makes.
