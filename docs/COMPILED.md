@@ -13,7 +13,7 @@ They are opt-in; the runtime engine (`RustBlade::new`) stays the default.
 | How | read and interpreted at render time | turned into Rust at build time |
 | Expressions | RustBlade's expression language, Rust std methods (D-10) | **any Rust expression** |
 | Your types' methods | no (D-6) | **yes** |
-| Errors | located render errors | **compile errors**, located in the template |
+| Errors | located render errors | **compile errors**: syntax errors located in the template, type errors at the `view!` or `#[derive]` line ([Compile errors](#compile-errors)) |
 | Changing a template | hot reload in development | rebuild |
 | Laravel Rust, Axum, Actix adapters | render views by name | render to a `String`; return it as HTML |
 
@@ -162,9 +162,34 @@ Equivalence tests render `@each`, `@env`, `@stop`, `@aware`, slot attributes, `r
 
 Other limits:
 - **`'` starts a string for the template lexer**, so a lifetime (`'a`) can't appear inside `{{ }}`.
-- **Type errors** in a template expression are reported by rustc at the `view!` or `#[derive]` line, with the expression shown. Template syntax errors name the template file, line and column.
+- **Type errors** are reported at the `view!` or `#[derive]` line, not in the template; see [Compile errors](#compile-errors).
 - **Failures.** `view!` panics if a `Display` implementation, or `@json`/`@js` serialization, fails, as `ToString` does. `Template::render` returns the error instead.
 - **Framework adapters** render runtime templates. To return a compiled one, render it to a `String` and send it as HTML, such as `axum::response::Html(rustblade::view!(…))`.
+
+## Compile errors
+
+**Template syntax errors** name the template file, line and column, such as `field.blade.rs:4:13: …`. RustBlade finds them itself while it turns the template into Rust.
+
+**Type errors** in a template's Rust are found by rustc afterwards. Rust 1.100 points at:
+
+| How the template is used | Where rustc points | What the snippet shows |
+|---|---|---|
+| `#[derive(Template)]` | the `Template` in `#[derive(Template)]` | that line only |
+| `view!("name", …)` | the whole `view!` call | the view's name |
+| `view!(source = "…", …)` | the whole `view!` call | the template, so the expression too |
+
+An error in an included view, a layout or a component points at the same place as one in the main template.
+
+**The message names what's wrong**, so search the templates for it:
+- "no field `nmae` on type `&User`";
+- "no method named `no_such_method` found for struct `String`";
+- "expected `bool`, found `usize`", for a condition;
+- "`{{ … }}` can't print `Opaque`", for a value that is neither `Display` nor `rustblade::Html` (0.6). Before 0.6 this was "no method named `__rustblade_echo`", followed by RustBlade's internal traits.
+
+**Why not the template's line:**
+- On stable Rust, a procedural macro can only give its output the locations of its own input tokens: the `#[derive]` input or the `view!` arguments. It can't make a location in another file, or inside a string literal; `Span::subspan` and file spans are nightly-only.
+- So rustc can't point into a `.blade.rs` file, and `{{ }}` code parsed from a string carries the macro's location.
+- RustBlade doesn't generate Rust files to `include!` instead. Writing files from a macro breaks builds that are sandboxed or run in parallel, and confuses rust-analyzer.
 
 ## Safety
 

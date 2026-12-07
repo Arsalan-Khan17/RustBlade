@@ -37,9 +37,10 @@
 //! let html = rustblade::view!(source = "{!! comment !!}", comment);
 //! ```
 //!
-//! A value that `{{ }}` can't print (no `Display`) is a type error too:
+//! A value that `{{ }}` can't print (no `Display`) is a type error too, "`{{ … }}` can't print
+//! `Vec<&str>`":
 //!
-//! ```compile_fail,E0599
+//! ```compile_fail,E0277
 //! let tags = vec!["a"];
 //! let html = rustblade::view!(source = "{{ tags }}", tags);
 //! ```
@@ -375,10 +376,6 @@ impl<T: IsHtml + ?Sized> EchoHtml for &Echo<'_, T> {
 }
 
 #[doc(hidden)]
-#[diagnostic::on_unimplemented(
-    message = "`{{{{ … }}}}` can't print `{Self}`",
-    note = "an echoed value must implement `Display`, or be `rustblade::Html`"
-)]
 pub trait EchoDisplay {
     fn __rustblade_echo(&self, out: &mut Buffer) -> fmt::Result;
 }
@@ -386,6 +383,38 @@ pub trait EchoDisplay {
 impl<T: Display + ?Sized> EchoDisplay for Echo<'_, T> {
     fn __rustblade_echo(&self, out: &mut Buffer) -> fmt::Result {
         write!(Escaper(&mut out.text), "{}", self.0)
+    }
+}
+
+/// Never implemented: [`EchoFallback`] requires it, so echoing a value that is neither
+/// `Display` nor trusted HTML fails with this message, not "no method named
+/// `__rustblade_echo`".
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "`{{{{ … }}}}` can't print `{Self}`",
+    label = "neither `Display` nor `rustblade::Html`",
+    note = "an echoed value must implement `std::fmt::Display`, or be trusted HTML (`rustblade::Html`)",
+    note = "to print one of its fields, echo the field: `{{{{ value.name }}}}`"
+)]
+pub trait Printable {}
+
+/// Found last by method resolution, after [`EchoHtml`] and [`EchoDisplay`]: its receiver is
+/// `Echo` by value, one dereference further than theirs. Its bound is checked only after it
+/// is chosen, so the compiler reports [`Printable`]'s message.
+#[doc(hidden)]
+pub trait EchoFallback<T: ?Sized> {
+    fn __rustblade_echo(self, out: &mut Buffer) -> fmt::Result
+    where
+        T: Printable;
+}
+
+impl<T: ?Sized> EchoFallback<T> for Echo<'_, T> {
+    fn __rustblade_echo(self, _out: &mut Buffer) -> fmt::Result
+    where
+        T: Printable,
+    {
+        // Unreachable: nothing implements `Printable`.
+        Err(fmt::Error)
     }
 }
 

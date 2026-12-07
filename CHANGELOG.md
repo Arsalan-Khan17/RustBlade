@@ -13,6 +13,13 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - **Editor support:** a VS Code extension in `editors/vscode` that highlights `.blade.rs` templates. CI runs its grammar tests and builds the `.vsix`. It isn't on the Marketplace yet.
 - The README shows the `.gitattributes` lines that make GitHub treat an application's `.blade.rs` files as Blade.
 
+### Changed
+
+- **Compiled templates:** echoing a value that is neither `Display` nor `rustblade::Html` fails with "`{{ … }}` can't print `T`", and notes on what to do.
+  - Before, it failed with "no method named `__rustblade_echo`" and a list of RustBlade's internal traits.
+  - The error code is now E0277 instead of E0599.
+- `docs/COMPILED.md` has a new section, "Compile errors", on where rustc reports type errors in templates and why.
+
 ## [0.5.0] - 2026-12-06
 
 Performance, and `Blade::if`. Runtime templates now take 1.05–1.33× MiniJinja's time on loops, includes and components on GitHub's runners (from 2.16–2.51× on one machine for 0.4.0), and CI checks every change against a stored baseline. Nothing in the public API breaks.

@@ -163,7 +163,7 @@ fn expand_view(args: ViewArgs) -> syn::Result<TokenStream2> {
     Ok(quote! {
         {
             #[allow(unused_imports)]
-            use ::rustblade::compiled::{EchoDisplay as _, EchoHtml as _};
+            use ::rustblade::compiled::{EchoDisplay as _, EchoFallback as _, EchoHtml as _};
             #tracked
             #(#lets)*
             let mut __rb = ::rustblade::compiled::Render::new(#fragment);
@@ -256,7 +256,7 @@ fn expand_derive(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 __out: &mut ::rustblade::compiled::Buffer,
                 __rb: &mut ::rustblade::compiled::Render,
             ) -> ::std::fmt::Result {
-                use ::rustblade::compiled::{EchoDisplay as _, EchoHtml as _};
+                use ::rustblade::compiled::{EchoDisplay as _, EchoFallback as _, EchoHtml as _};
                 #tracked
                 #body
                 ::std::result::Result::Ok(())

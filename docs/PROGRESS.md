@@ -1,5 +1,56 @@
 # RustBlade Progress Log
 
+## 0.6, step 3: errors in compiled templates, measured
+
+**Date:** 2026-12-08
+
+**Measured first**, with Rust 1.100.1. A scratch crate had eight type errors in compiled templates:
+- a misspelt field inside `@foreach`;
+- a `usize` as an `@if` condition;
+- a missing method, in a file and in an inline template;
+- an echoed struct without `Display`;
+- `usize + &str` in an `@include`d view;
+- a missing method through `view!`, with a file and with inline source.
+
+**Today, before the change:**
+- **Location:**
+  - every `#[derive(Template)]` error pointed at the `Template` in `#[derive(Template)]`, and the snippet showed only that line;
+  - `view!` errors underlined the whole call;
+  - nothing pointed into a `.blade.rs` file, including the error in the included view.
+- **Messages:**
+  - rustc's messages named the field, method or types, such as "no field `nmae` on type `&User`";
+  - the exception was the unprintable value: "no method named `__rustblade_echo` found for reference `&&Echo<'_, Opaque>`", then RustBlade's internal traits `IsHtml`, `EchoHtml` and `EchoDisplay`.
+  - `EchoDisplay` had an `on_unimplemented` message that never showed, because method lookup fails (E0599) before any trait bound is checked.
+
+**Why the location can't move:** on stable Rust a procedural macro can only reuse its input tokens' locations; it can't make one in another file or inside a string literal. Two alternatives were rejected:
+- generating Rust files to `include!`: it breaks sandboxed and parallel builds, and confuses rust-analyzer;
+- pointing at the `path = "…"` literal: an error in an included view would then underline the wrong file.
+
+**Built:**
+- **`compiled::EchoFallback`**, hidden: a third echo trait. Its receiver is one dereference further than the other two, so method lookup finds it only when they don't apply.
+- **Its method requires the never-implemented `compiled::Printable`.** That bound is checked only after the method is chosen, so rustc reports `Printable`'s message:
+
+```
+error[E0277]: `{{ … }}` can't print `Opaque`
+   = note: an echoed value must implement `std::fmt::Display`, or be trusted HTML (`rustblade::Html`)
+   = note: to print one of its fields, echo the field: `{{ value.name }}`
+```
+
+- Removed the `on_unimplemented` message on `EchoDisplay`, which never showed.
+
+**Tests:**
+- The `compile_fail` doctest for an unprintable value now expects E0277 instead of E0599.
+- All 413 tests pass; clippy is clean; the MSRV 1.85 check passes.
+- The public API listings don't change, because the new items are hidden.
+
+**Docs:** `docs/COMPILED.md`, "Compile errors": where rustc points for each way of using a template, what the messages say, and why. Two statements were corrected:
+- "located in the template", which is only true of syntax errors;
+- "with the expression shown", which is only true of `view!` with inline source.
+
+**Next:** step 4, documentation.
+
+---
+
 ## 0.6, step 2: editor support
 
 **Date:** 2026-12-08
