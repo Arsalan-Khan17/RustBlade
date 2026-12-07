@@ -59,6 +59,13 @@ impl Default for Routes {
 impl Routes {
     /// No routes, and Laravel's default `APP_URL`, `http://localhost`, as the root of absolute
     /// URLs.
+    ///
+    /// ```
+    /// use rustblade::Routes;
+    ///
+    /// let routes = Routes::new();
+    /// assert_eq!(routes.root_url(), "http://localhost");
+    /// ```
     #[must_use]
     pub fn new() -> Self {
         Self {
@@ -69,6 +76,13 @@ impl Routes {
 
     /// The root of absolute URLs, such as `https://example.com`: Laravel's request root. The
     /// Laravel Rust adapter sets it from each request.
+    ///
+    /// ```
+    /// use rustblade::Routes;
+    ///
+    /// let routes = Routes::new().root("https://example.com");
+    /// assert_eq!(routes.root_url(), "https://example.com");
+    /// ```
     #[must_use]
     pub fn root(mut self, root: impl Into<String>) -> Self {
         self.root = root.into();
@@ -76,6 +90,12 @@ impl Routes {
     }
 
     /// The root of absolute URLs.
+    ///
+    /// ```
+    /// use rustblade::Routes;
+    ///
+    /// assert_eq!(Routes::new().root("https://shop.test").root_url(), "https://shop.test");
+    /// ```
     #[must_use]
     pub fn root_url(&self) -> &str {
         &self.root
@@ -83,6 +103,17 @@ impl Routes {
 
     /// Adds the route `name` with `uri`, as `Route::get(uri)->name(name)` does. A later route
     /// with the same name replaces it, as in Laravel.
+    ///
+    /// ```
+    /// use rustblade::{Routes, Value};
+    ///
+    /// let routes = Routes::new()
+    ///     .add("home", "/")
+    ///     .add("users.show", "/users/{user}")
+    ///     .add("search", "/search/{term?}");
+    /// assert_eq!(routes.url("search", &Value::Null, false)?, "/search");
+    /// # Ok::<(), String>(())
+    /// ```
     #[must_use]
     pub fn add(mut self, name: impl Into<String>, uri: &str) -> Self {
         self.routes.insert(name.into(), Route::parse(uri));
@@ -90,12 +121,38 @@ impl Routes {
     }
 
     /// Whether a route is named `name`.
+    ///
+    /// ```
+    /// use rustblade::Routes;
+    ///
+    /// let routes = Routes::new().add("home", "/");
+    /// assert!(routes.has("home"));
+    /// assert!(!routes.has("admin"));
+    /// ```
     #[must_use]
     pub fn has(&self, name: &str) -> bool {
         self.routes.contains_key(name)
     }
 
     /// Laravel's `route(name, parameters, absolute)`.
+    ///
+    /// ```
+    /// use rustblade::{Routes, to_value};
+    ///
+    /// let routes = Routes::new()
+    ///     .root("https://example.com")
+    ///     .add("articles.show", "/articles/{article}");
+    ///
+    /// let one = to_value(&[7]).unwrap();
+    /// assert_eq!(routes.url("articles.show", &one, true)?, "https://example.com/articles/7");
+    ///
+    /// // Extra parameters become the query string, as in Laravel.
+    /// let named = to_value(&serde_json::json!({ "article": 7, "page": 2 })).unwrap();
+    /// assert_eq!(routes.url("articles.show", &named, false)?, "/articles/7?page=2");
+    ///
+    /// assert!(routes.url("articles.show", &to_value(&()).unwrap(), true).is_err());
+    /// # Ok::<(), String>(())
+    /// ```
     ///
     /// # Errors
     ///
@@ -105,6 +162,15 @@ impl Routes {
     }
 
     /// [`Routes::url`] with another root, such as the current request's.
+    ///
+    /// ```
+    /// use rustblade::{Routes, to_value};
+    ///
+    /// let routes = Routes::new().add("home", "/");
+    /// let url = routes.url_from("https://tenant-a.example.com", "home", &to_value(&()).unwrap(), true)?;
+    /// assert_eq!(url, "https://tenant-a.example.com");
+    /// # Ok::<(), String>(())
+    /// ```
     ///
     /// # Errors
     ///
@@ -126,6 +192,18 @@ impl Routes {
     /// The `route()` helper, with Laravel's arguments `(name, parameters = [], absolute =
     /// true)` and `root` as the root of absolute URLs. For an adapter that registers the helper
     /// itself, with each request's root.
+    ///
+    /// ```
+    /// use rustblade::{Routes, Value};
+    ///
+    /// let routes = Routes::new().add("users.show", "/users/{user}");
+    /// let url = routes.call(
+    ///     "https://example.com",
+    ///     &[Value::from("users.show"), Value::Int(5)],
+    /// )?;
+    /// assert_eq!(url, Value::from("https://example.com/users/5"));
+    /// # Ok::<(), String>(())
+    /// ```
     ///
     /// # Errors
     ///

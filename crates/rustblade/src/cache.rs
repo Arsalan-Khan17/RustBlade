@@ -14,6 +14,14 @@ use crate::renderer::Compiled;
 use crate::{Error, engine::load_error};
 
 /// The number of templates the cache keeps by default.
+///
+/// ```
+/// use rustblade::{DEFAULT_CACHE_CAPACITY, RustBlade};
+///
+/// assert_eq!(DEFAULT_CACHE_CAPACITY, 1024);
+/// // A site with many views keeps more of them parsed.
+/// let engine = RustBlade::builder().cache_capacity(4 * DEFAULT_CACHE_CAPACITY).build();
+/// ```
 pub const DEFAULT_CACHE_CAPACITY: usize = 1024;
 
 struct Entry {

@@ -9,6 +9,20 @@ use rustblade_core::evaluator::Functions;
 use rustblade_core::json::to_json;
 
 /// A helper: takes the call's arguments, returns a value or an error message.
+///
+/// ```
+/// use std::sync::Arc;
+/// use rustblade::{HelperFn, RustBlade, Value};
+///
+/// let upper: Arc<HelperFn> = Arc::new(|args: &[Value]| match args {
+///     [Value::Str(text)] => Ok(Value::from(text.to_uppercase())),
+///     _ => Err("upper(text) takes a string".to_owned()),
+/// });
+/// let helper = Arc::clone(&upper);
+/// let engine = RustBlade::builder()
+///     .helper("shout", move |args: &[Value]| helper(args))
+///     .build();
+/// ```
 pub type HelperFn = dyn Fn(&[Value]) -> Result<Value, String> + Send + Sync;
 
 /// A custom condition (`Builder::if_directive`): takes the directive's arguments.

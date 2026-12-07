@@ -18,6 +18,19 @@ use rustblade_core::HTML_SERDE_NAME as HTML_TOKEN;
 ///
 /// Build one with [`context!`](crate::context!), or pass any `Serialize` struct or map to the
 /// render methods instead.
+///
+/// ```
+/// use rustblade::{Context, RustBlade};
+///
+/// let mut context = Context::new();
+/// context.insert("title", "Users");
+/// context.insert("users", &vec!["Ada", "Grace"]);
+///
+/// let engine = RustBlade::builder().build();
+/// let html = engine.render_source("{{ title }}: {{ users.len() }}", &context)?;
+/// assert_eq!(html, "Users: 2");
+/// # Ok::<(), rustblade::Error>(())
+/// ```
 #[derive(Clone, Debug, Default)]
 pub struct Context {
     values: Map,
@@ -26,6 +39,11 @@ pub struct Context {
 
 impl Context {
     /// An empty context.
+    ///
+    /// ```
+    /// let context = rustblade::Context::new();
+    /// assert!(context.is_empty());
+    /// ```
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -34,6 +52,16 @@ impl Context {
     /// Adds a value under `name`, replacing any value with that name. A raw identifier's `r#`
     /// prefix is removed. A value that can't be serialized is reported when the template
     /// renders.
+    ///
+    /// ```
+    /// use rustblade::{Context, Value};
+    ///
+    /// let mut context = Context::new();
+    /// context.insert("count", &3);
+    /// context.insert("r#type", "admin"); // available to templates as `type`
+    /// assert_eq!(context.get("count"), Some(&Value::Int(3)));
+    /// assert!(context.get("type").is_some());
+    /// ```
     pub fn insert<T: Serialize + ?Sized>(&mut self, name: &str, value: &T) {
         let name = name.strip_prefix("r#").unwrap_or(name);
         match to_value(value) {
@@ -49,6 +77,14 @@ impl Context {
     }
 
     /// The value under `name`.
+    ///
+    /// ```
+    /// use rustblade::{Value, context};
+    ///
+    /// let context = context! { name => "Ada" };
+    /// assert_eq!(context.get("name"), Some(&Value::from("Ada")));
+    /// assert_eq!(context.get("age"), None);
+    /// ```
     #[must_use]
     pub fn get(&self, name: &str) -> Option<&Value> {
         self.values.get(name)
@@ -63,6 +99,13 @@ impl Context {
     }
 
     /// Whether the context has no values.
+    ///
+    /// ```
+    /// use rustblade::context;
+    ///
+    /// assert!(context! {}.is_empty());
+    /// assert!(!context! { page => 1 }.is_empty());
+    /// ```
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.values.is_empty()
@@ -118,6 +161,15 @@ macro_rules! __context_insert {
 }
 
 /// Why a value couldn't become a template value.
+///
+/// ```
+/// use std::collections::HashMap;
+///
+/// // Map keys must be strings, chars or integers.
+/// let by_pair = HashMap::from([((1, 2), "a")]);
+/// let error = rustblade::to_value(&by_pair).unwrap_err();
+/// println!("{error}");
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SerializeError(String);
 
@@ -147,6 +199,23 @@ impl ser::Error for SerializeError {
 ///
 /// Fails when the value's `Serialize` implementation fails, or a map key isn't a string, char
 /// or integer.
+///
+/// ```
+/// use rustblade::{Value, to_value};
+///
+/// #[derive(serde::Serialize)]
+/// struct User {
+///     name: String,
+///     admin: bool,
+///     nickname: Option<String>,
+/// }
+///
+/// let user = to_value(&User { name: "Ada".into(), admin: true, nickname: None })?;
+/// let Value::Map(fields) = &user else { unreachable!() };
+/// assert_eq!(fields.get("name"), Some(&Value::from("Ada")));
+/// assert_eq!(fields.get("nickname"), Some(&Value::Null));
+/// # Ok::<(), rustblade::SerializeError>(())
+/// ```
 pub fn to_value<T: Serialize + ?Sized>(value: &T) -> Result<Value, SerializeError> {
     value.serialize(ValueSerializer)
 }

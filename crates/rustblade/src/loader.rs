@@ -8,9 +8,23 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 /// The template extension, without its leading dot. It is the only extension RustBlade loads.
+///
+/// ```
+/// assert_eq!(rustblade::EXTENSION, "blade.rs");
+/// ```
 pub const EXTENSION: &str = "blade.rs";
 
 /// The largest template file the filesystem loader reads by default: 8 MiB.
+///
+/// ```
+/// use rustblade::{DEFAULT_MAX_TEMPLATE_BYTES, RustBlade};
+///
+/// assert_eq!(DEFAULT_MAX_TEMPLATE_BYTES, 8 * 1024 * 1024);
+/// let engine = RustBlade::builder()
+///     .root("resources/views")
+///     .max_template_bytes(DEFAULT_MAX_TEMPLATE_BYTES / 8)
+///     .build();
+/// ```
 pub const DEFAULT_MAX_TEMPLATE_BYTES: u64 = 8 * 1024 * 1024;
 
 /// A validated view name, such as `users.index`, `users/index.blade.rs` or `billing::invoice`.
@@ -23,6 +37,16 @@ pub const DEFAULT_MAX_TEMPLATE_BYTES: u64 = 8 * 1024 * 1024;
 /// * `namespace::name` names a view in a registered namespace;
 /// * no part may be empty, start with `.`, or contain `/`, `\`, `:` or a control character,
 ///   so a name can't leave its directory and every file has exactly one name.
+///
+/// ```
+/// use rustblade::ViewName;
+///
+/// let name = ViewName::parse("users.index")?;
+/// assert_eq!(name.relative_path(), "users/index.blade.rs");
+/// assert_eq!(ViewName::parse("users/index.blade.rs")?.to_string(), "users.index");
+/// assert!(ViewName::parse("../secrets").is_err());
+/// # Ok::<(), rustblade::InvalidName>(())
+/// ```
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct ViewName {
     namespace: Option<String>,
@@ -30,6 +54,13 @@ pub struct ViewName {
 }
 
 /// A view name that breaks the [`ViewName`] rules.
+///
+/// ```
+/// use rustblade::ViewName;
+///
+/// let error = ViewName::parse("users..index").unwrap_err();
+/// assert_eq!(error.name, "users..index");
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("`{name}` isn't a valid view name: names are like `users.index`")]
 pub struct InvalidName {
@@ -46,6 +77,13 @@ fn valid_part(part: &str) -> bool {
 
 impl ViewName {
     /// Validates a view name.
+    ///
+    /// ```
+    /// use rustblade::ViewName;
+    ///
+    /// assert!(ViewName::parse("billing::invoice").is_ok());
+    /// assert!(ViewName::parse("users/../admin").is_err());
+    /// ```
     ///
     /// # Errors
     ///
@@ -83,6 +121,14 @@ impl ViewName {
     }
 
     /// The namespace, as in `billing` for `billing::invoice`.
+    ///
+    /// ```
+    /// use rustblade::ViewName;
+    ///
+    /// assert_eq!(ViewName::parse("billing::invoice")?.namespace(), Some("billing"));
+    /// assert_eq!(ViewName::parse("invoice")?.namespace(), None);
+    /// # Ok::<(), rustblade::InvalidName>(())
+    /// ```
     #[must_use]
     pub fn namespace(&self) -> Option<&str> {
         self.namespace.as_deref()
@@ -90,6 +136,14 @@ impl ViewName {
 
     /// The file's path relative to its root, with `/` separators, such as
     /// `users/index.blade.rs`.
+    ///
+    /// ```
+    /// use rustblade::ViewName;
+    ///
+    /// let name = ViewName::parse("billing::emails.receipt")?;
+    /// assert_eq!(name.relative_path(), "emails/receipt.blade.rs");
+    /// # Ok::<(), rustblade::InvalidName>(())
+    /// ```
     #[must_use]
     pub fn relative_path(&self) -> String {
         format!("{}.{EXTENSION}", self.parts.join("/"))
@@ -118,6 +172,14 @@ impl fmt::Debug for ViewName {
 }
 
 /// A template's source, as a [`Loader`] found it.
+///
+/// ```
+/// use rustblade::Source;
+///
+/// let source = Source::new("<h1>{{ title }}</h1>", None);
+/// assert_eq!(source.text, "<h1>{{ title }}</h1>");
+/// assert!(source.path.is_none());
+/// ```
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct Source {
@@ -129,6 +191,14 @@ pub struct Source {
 
 impl Source {
     /// A source with an optional path for messages.
+    ///
+    /// ```
+    /// use std::path::PathBuf;
+    /// use rustblade::Source;
+    ///
+    /// let source = Source::new("Hello", Some(PathBuf::from("templates/hello.blade.rs")));
+    /// assert_eq!(source.path.as_deref(), Some(std::path::Path::new("templates/hello.blade.rs")));
+    /// ```
     #[must_use]
     pub fn new(text: impl Into<String>, path: Option<PathBuf>) -> Self {
         Self {
@@ -139,6 +209,14 @@ impl Source {
 }
 
 /// Why a [`Loader`] couldn't load a template.
+///
+/// ```
+/// use rustblade::{LoadError, Loader, MemoryLoader, ViewName};
+///
+/// let loader = MemoryLoader::new();
+/// let error = loader.load(&ViewName::parse("missing").unwrap()).unwrap_err();
+/// assert!(matches!(error, LoadError::NotFound { .. }));
+/// ```
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum LoadError {
@@ -207,11 +285,27 @@ fn tried_list(tried: &[PathBuf]) -> String {
 /// A cheap fingerprint of a template's current version, such as its file's modification time
 /// and size. With development reload on, the engine compares stamps to decide whether a cached
 /// template is still current.
+///
+/// ```
+/// use rustblade::Stamp;
+///
+/// // Such as a file's modification time and size, or a database row's version.
+/// let before = Stamp::of(&(1_733_600_000_u64, 120_u64));
+/// let after = Stamp::of(&(1_733_600_060_u64, 128_u64));
+/// assert_ne!(before, after);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Stamp(u64);
 
 impl Stamp {
     /// A stamp from anything hashable that changes when the template changes.
+    ///
+    /// ```
+    /// use rustblade::Stamp;
+    ///
+    /// assert_eq!(Stamp::of(&"v1"), Stamp::of(&"v1"));
+    /// assert_ne!(Stamp::of(&"v1"), Stamp::of(&"v2"));
+    /// ```
     pub fn of(value: &impl Hash) -> Self {
         let mut hasher = DefaultHasher::new();
         value.hash(&mut hasher);
@@ -223,8 +317,42 @@ impl Stamp {
 ///
 /// Implement it to load templates from somewhere other than the filesystem. Loaders must only
 /// return templates for names they own, and must not let a name reach outside their storage.
+///
+/// ```
+/// use std::collections::HashMap;
+/// use rustblade::{LoadError, Loader, RustBlade, Source, Stamp, ViewName, context};
+///
+/// /// Templates stored with a version number, such as rows in a database.
+/// struct Stored(HashMap<String, (u32, String)>);
+///
+/// impl Loader for Stored {
+///     fn load(&self, name: &ViewName) -> Result<Source, LoadError> {
+///         match self.0.get(&name.to_string()) {
+///             Some((_, text)) => Ok(Source::new(text.clone(), None)),
+///             None => Err(LoadError::NotFound { name: name.to_string(), tried: Vec::new() }),
+///         }
+///     }
+///
+///     fn stamp(&self, name: &ViewName) -> Option<Stamp> {
+///         self.0.get(&name.to_string()).map(|(version, _)| Stamp::of(version))
+///     }
+/// }
+///
+/// let stored = Stored(HashMap::from([("home".to_owned(), (3, "Home v3".to_owned()))]));
+/// let engine = RustBlade::builder().loader(stored).build();
+/// assert_eq!(engine.render("home", &context! {})?, "Home v3");
+/// # Ok::<(), rustblade::Error>(())
+/// ```
 pub trait Loader: Send + Sync + 'static {
     /// Loads the template named `name`.
+    ///
+    /// ```
+    /// use rustblade::{Loader, MemoryLoader, ViewName};
+    ///
+    /// let loader = MemoryLoader::new().with("home", "Home");
+    /// let source = loader.load(&ViewName::parse("home").unwrap()).unwrap();
+    /// assert_eq!(source.text, "Home");
+    /// ```
     ///
     /// # Errors
     ///
@@ -234,6 +362,16 @@ pub trait Loader: Send + Sync + 'static {
     /// The template's current [`Stamp`], without reading it, for development reload. `None`,
     /// the default, means "unknown": with reload on, such templates are loaded on every
     /// render. Loaders whose templates never change can return a constant stamp.
+    ///
+    /// ```
+    /// use rustblade::{Loader, MemoryLoader, ViewName};
+    ///
+    /// let loader = MemoryLoader::new().with("home", "Home");
+    /// let name = ViewName::parse("home").unwrap();
+    /// // A memory loader's templates never change, so its stamp is constant.
+    /// assert_eq!(loader.stamp(&name), loader.stamp(&name));
+    /// assert!(loader.stamp(&name).is_some());
+    /// ```
     fn stamp(&self, name: &ViewName) -> Option<Stamp> {
         let _ = name;
         None
@@ -248,6 +386,15 @@ pub trait Loader: Send + Sync + 'static {
 ///
 /// Every file found is canonicalised and must lie inside the directory it was found in, so a
 /// symbolic link can't expose files elsewhere. Files over 8 MiB are refused by default.
+///
+/// ```
+/// use rustblade::{FileSystemLoader, RustBlade};
+///
+/// let loader = FileSystemLoader::new("resources/views")
+///     .with_namespace("mail", "vendor/mail/views")
+///     .with_max_bytes(1024 * 1024);
+/// let engine = RustBlade::builder().loader(loader).build();
+/// ```
 #[derive(Clone, Debug, Default)]
 pub struct FileSystemLoader {
     roots: Vec<PathBuf>,
@@ -257,11 +404,30 @@ pub struct FileSystemLoader {
 
 impl FileSystemLoader {
     /// A loader with one root directory.
+    ///
+    /// ```
+    /// use rustblade::{FileSystemLoader, Loader, ViewName};
+    ///
+    /// let root = std::env::temp_dir().join("rustblade-doc-fs-new");
+    /// std::fs::create_dir_all(&root)?;
+    /// std::fs::write(root.join("home.blade.rs"), "Home")?;
+    ///
+    /// let loader = FileSystemLoader::new(&root);
+    /// assert_eq!(loader.load(&ViewName::parse("home")?)?.text, "Home");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self::default().with_root(root)
     }
 
     /// Adds a root directory, searched after the existing ones.
+    ///
+    /// ```
+    /// use rustblade::FileSystemLoader;
+    ///
+    /// // The theme's views first, then the application's.
+    /// let loader = FileSystemLoader::new("themes/dark/views").with_root("resources/views");
+    /// ```
     #[must_use]
     pub fn with_root(mut self, root: impl Into<PathBuf>) -> Self {
         self.roots.push(root.into());
@@ -269,6 +435,15 @@ impl FileSystemLoader {
     }
 
     /// Registers the directory for views named `namespace::…`, replacing any earlier one.
+    ///
+    /// ```
+    /// use rustblade::FileSystemLoader;
+    ///
+    /// // `billing::invoice` is `vendor/billing/views/invoice.blade.rs`, unless the application
+    /// // overrides it in `resources/views/vendor/billing/invoice.blade.rs`.
+    /// let loader = FileSystemLoader::new("resources/views")
+    ///     .with_namespace("billing", "vendor/billing/views");
+    /// ```
     #[must_use]
     pub fn with_namespace(
         mut self,
@@ -280,6 +455,19 @@ impl FileSystemLoader {
     }
 
     /// Sets the largest file, in bytes, the loader reads.
+    ///
+    /// ```
+    /// use rustblade::{FileSystemLoader, LoadError, Loader, ViewName};
+    ///
+    /// let root = std::env::temp_dir().join("rustblade-doc-fs-max");
+    /// std::fs::create_dir_all(&root)?;
+    /// std::fs::write(root.join("big.blade.rs"), "x".repeat(100))?;
+    ///
+    /// let loader = FileSystemLoader::new(&root).with_max_bytes(10);
+    /// let error = loader.load(&ViewName::parse("big")?).unwrap_err();
+    /// assert!(matches!(error, LoadError::TooLarge { size: 100, limit: 10, .. }));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub const fn with_max_bytes(mut self, max_bytes: u64) -> Self {
         self.max_bytes = Some(max_bytes);
@@ -377,6 +565,20 @@ impl Loader for FileSystemLoader {
 
 /// Holds templates in memory, for tests, generated templates or templates embedded in the
 /// binary.
+///
+/// ```
+/// use rustblade::{MemoryLoader, RustBlade, context};
+///
+/// let engine = RustBlade::builder()
+///     .loader(
+///         MemoryLoader::new()
+///             .with("layouts.app", "<main>@yield('content')</main>")
+///             .with("home", "@extends('layouts.app')@section('content') Home @endsection"),
+///     )
+///     .build();
+/// assert_eq!(engine.render("home", &context! {})?, "<main> Home </main>");
+/// # Ok::<(), rustblade::Error>(())
+/// ```
 #[derive(Clone, Debug, Default)]
 pub struct MemoryLoader {
     templates: HashMap<ViewName, String>,
@@ -384,12 +586,32 @@ pub struct MemoryLoader {
 
 impl MemoryLoader {
     /// An empty loader.
+    ///
+    /// ```
+    /// use rustblade::MemoryLoader;
+    ///
+    /// let mut loader = MemoryLoader::new();
+    /// loader.insert("home", "Home")?;
+    /// # Ok::<(), rustblade::InvalidName>(())
+    /// ```
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Adds a template, replacing any template with the same name.
+    ///
+    /// ```
+    /// use rustblade::MemoryLoader;
+    ///
+    /// let mut loader = MemoryLoader::new();
+    /// // Such as templates embedded in the binary.
+    /// for (name, text) in [("home", "Home"), ("about", "About")] {
+    ///     loader.insert(name, text)?;
+    /// }
+    /// assert!(loader.insert("../escape", "x").is_err());
+    /// # Ok::<(), rustblade::InvalidName>(())
+    /// ```
     ///
     /// # Errors
     ///
@@ -400,6 +622,14 @@ impl MemoryLoader {
     }
 
     /// Adds a template and returns the loader, for chaining.
+    ///
+    /// ```
+    /// use rustblade::MemoryLoader;
+    ///
+    /// let loader = MemoryLoader::new()
+    ///     .with("home", "Home")
+    ///     .with("partials.nav", "<nav></nav>");
+    /// ```
     ///
     /// # Panics
     ///

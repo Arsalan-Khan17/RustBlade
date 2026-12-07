@@ -14,6 +14,14 @@ use serde::Serialize;
 use crate::{Map, Value};
 
 /// The variable templates read the gate from.
+///
+/// ```
+/// use rustblade::{GATE_VARIABLE, Gate, RenderRequest};
+///
+/// // `RenderRequest::gate` shares the gate under this name; templates don't use it directly.
+/// assert_eq!(GATE_VARIABLE, "__gate");
+/// let request = RenderRequest::view("home").gate(&Gate::new().authenticated(true));
+/// ```
 pub const GATE_VARIABLE: &str = "__gate";
 
 /// What the application's authorization said, for `@can`/`@cannot`/`@canany` and
@@ -61,12 +69,33 @@ struct Check {
 
 impl Gate {
     /// A gate that knows nothing yet.
+    ///
+    /// ```
+    /// use rustblade::{Gate, RenderRequest, RustBlade};
+    ///
+    /// // A template that asks a gate something it wasn't told fails, never a silent "no".
+    /// let engine = RustBlade::builder().build();
+    /// let request = RenderRequest::source("page", "@auth yes @endauth").gate(&Gate::new());
+    /// assert!(engine.render_with(request).is_err());
+    /// ```
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Whether a user is signed in, for `@auth` and `@guest`.
+    ///
+    /// ```
+    /// use rustblade::{Gate, RenderRequest, RustBlade};
+    ///
+    /// let engine = RustBlade::builder().build();
+    /// let html = engine.render_with(
+    ///     RenderRequest::source("nav", "@auth Account @else Log in @endauth")
+    ///         .gate(&Gate::new().authenticated(true)),
+    /// )?;
+    /// assert_eq!(html, " Account ");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     #[must_use]
     pub const fn authenticated(mut self, authenticated: bool) -> Self {
         self.authenticated = Some(authenticated);
@@ -74,6 +103,19 @@ impl Gate {
     }
 
     /// Whether a user is signed in with `guard`, for `@auth('admin')` and `@guest('admin')`.
+    ///
+    /// ```
+    /// use rustblade::{Gate, RenderRequest, RustBlade};
+    ///
+    /// let gate = Gate::new().authenticated(true).guard("admin", false);
+    /// let engine = RustBlade::builder().build();
+    /// let html = engine.render_with(
+    ///     RenderRequest::source("nav", "@auth('admin') Admin @endauth @guest('admin') Staff only @endguest")
+    ///         .gate(&gate),
+    /// )?;
+    /// assert_eq!(html, "  Staff only ");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     #[must_use]
     pub fn guard(mut self, guard: impl Into<String>, authenticated: bool) -> Self {
         self.guards.insert(guard.into(), authenticated);
@@ -82,6 +124,31 @@ impl Gate {
 
     /// The answer for `@can(ability, arguments)`. `arguments` is what the template passes: one
     /// value, a list or tuple of them, or `()`; a model is matched by its serialized fields.
+    ///
+    /// ```
+    /// use rustblade::{Gate, Map, RenderRequest, RustBlade, to_value};
+    ///
+    /// #[derive(serde::Serialize)]
+    /// struct Post {
+    ///     id: i64,
+    /// }
+    ///
+    /// let post = Post { id: 7 };
+    /// let gate = Gate::new()
+    ///     .check("update", &post, true)
+    ///     .check("create", (), false);
+    ///
+    /// let mut data = Map::new();
+    /// data.insert("post", to_value(&post).unwrap());
+    /// let engine = RustBlade::builder().build();
+    /// let html = engine.render_with(
+    ///     RenderRequest::source("p", "@can('update', post) Edit @endcan @cannot('create') No new posts @endcannot")
+    ///         .data(data)
+    ///         .gate(&gate),
+    /// )?;
+    /// assert_eq!(html, " Edit   No new posts ");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     ///
     /// # Panics
     ///
@@ -103,12 +170,24 @@ impl Gate {
     }
 
     /// `check(ability, arguments, true)`.
+    ///
+    /// ```
+    /// use rustblade::Gate;
+    ///
+    /// let gate = Gate::new().allow("viewReports", ());
+    /// ```
     #[must_use]
     pub fn allow(self, ability: impl Into<String>, arguments: impl Serialize) -> Self {
         self.check(ability, arguments, true)
     }
 
     /// `check(ability, arguments, false)`.
+    ///
+    /// ```
+    /// use rustblade::Gate;
+    ///
+    /// let gate = Gate::new().deny("delete", ["post", "7"]);
+    /// ```
     #[must_use]
     pub fn deny(self, ability: impl Into<String>, arguments: impl Serialize) -> Self {
         self.check(ability, arguments, false)

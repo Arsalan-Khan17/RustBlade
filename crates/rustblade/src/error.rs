@@ -4,6 +4,16 @@ use std::path::{Path, PathBuf};
 use rustblade_core::diagnostics::{Diagnostic, DiagnosticKind, Location, line_text, locate};
 
 /// What kind of failure an [`Error`] is.
+///
+/// ```
+/// use rustblade::{ErrorKind, RustBlade, context};
+///
+/// let engine = RustBlade::builder().build();
+/// let syntax = engine.render_source("@if(", &context! {}).unwrap_err();
+/// assert_eq!(syntax.kind(), ErrorKind::Syntax);
+/// let missing = engine.render("no.such.view", &context! {}).unwrap_err();
+/// assert_eq!(missing.kind(), ErrorKind::NotFound);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ErrorKind {
@@ -31,7 +41,7 @@ pub enum ErrorKind {
 ///    |
 ///  1 | <h1>Hello, {{ usr.name }}</h1>
 ///    |               ^^^
-///    = help: pass `usr` in the template's context, or check its spelling
+///    = help: pass `usr` in the template's context, check its spelling, or write `usr ?? default`
 /// ```
 pub struct Error(Box<Inner>);
 
@@ -134,18 +144,45 @@ impl Error {
     }
 
     /// What kind of failure this is.
+    ///
+    /// ```
+    /// use rustblade::{RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder().build();
+    /// let error = engine.render_source("<h1>{{ usr.name }}</h1>", &context! {}).unwrap_err();
+    /// assert_eq!(error.kind(), rustblade::ErrorKind::Render);
+    /// ```
     #[must_use]
     pub const fn kind(&self) -> ErrorKind {
         self.0.kind
     }
 
     /// The error message, without location or excerpt.
+    ///
+    /// ```
+    /// use rustblade::{RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder().build();
+    /// let error = engine.render_source("<h1>{{ usr.name }}</h1>", &context! {}).unwrap_err();
+    /// assert_eq!(error.message(), "undefined variable `usr`");
+    /// ```
     #[must_use]
     pub fn message(&self) -> &str {
         &self.0.message
     }
 
     /// A suggestion for fixing the error, if any.
+    ///
+    /// ```
+    /// use rustblade::{RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder().build();
+    /// let error = engine.render_source("<h1>{{ usr.name }}</h1>", &context! {}).unwrap_err();
+    /// assert_eq!(
+    ///     error.help(),
+    ///     Some("pass `usr` in the template's context, check its spelling, or write `usr ?? default`")
+    /// );
+    /// ```
     #[must_use]
     pub fn help(&self) -> Option<&str> {
         self.0.help.as_deref()
@@ -153,12 +190,33 @@ impl Error {
 
     /// The name of the template that failed, such as `users.index`, or `<inline>` for a
     /// source string.
+    ///
+    /// ```
+    /// use rustblade::{RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder().build();
+    /// let error = engine.render_source("<h1>{{ usr.name }}</h1>", &context! {}).unwrap_err();
+    /// assert_eq!(error.template(), Some("<inline>"));
+    /// ```
     #[must_use]
     pub fn template(&self) -> Option<&str> {
         self.0.template.as_deref()
     }
 
     /// The file of the template that failed, when it came from a file.
+    ///
+    /// ```
+    /// use rustblade::{RustBlade, context};
+    ///
+    /// let root = std::env::temp_dir().join("rustblade-doc-error-path");
+    /// std::fs::create_dir_all(&root)?;
+    /// std::fs::write(root.join("home.blade.rs"), "{{ missing }}")?;
+    ///
+    /// let error = RustBlade::new(&root).render("home", &context! {}).unwrap_err();
+    /// assert_eq!(error.template(), Some("home"));
+    /// assert!(error.path().is_some_and(|path| path.ends_with("home.blade.rs")));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn path(&self) -> Option<&Path> {
         self.0.path.as_deref()
@@ -166,6 +224,21 @@ impl Error {
 
     /// Notes on how the failing template was reached, innermost first, such as
     /// "included from users.index:3".
+    ///
+    /// ```
+    /// use rustblade::{MemoryLoader, RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder()
+    ///     .loader(
+    ///         MemoryLoader::new()
+    ///             .with("page", "<main>\n@include('row')\n</main>")
+    ///             .with("row", "{{ missing }}"),
+    ///     )
+    ///     .build();
+    /// let error = engine.render("page", &context! {}).unwrap_err();
+    /// assert_eq!(error.template(), Some("row"));
+    /// assert_eq!(error.notes(), ["included from page:2"]);
+    /// ```
     #[must_use]
     pub fn notes(&self) -> &[String] {
         &self.0.notes
@@ -173,6 +246,14 @@ impl Error {
 
     /// The whole source of the template that failed, when the error has a location, so a
     /// host such as a framework's debug page can show the code around the line.
+    ///
+    /// ```
+    /// use rustblade::{RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder().build();
+    /// let error = engine.render_source("<h1>{{ usr.name }}</h1>", &context! {}).unwrap_err();
+    /// assert_eq!(error.source_text(), Some("<h1>{{ usr.name }}</h1>"));
+    /// ```
     #[must_use]
     pub fn source_text(&self) -> Option<&str> {
         self.0.source_text.as_deref()
@@ -183,6 +264,21 @@ impl Error {
     /// With `details`, the page shows the error with its location, source excerpt and notes,
     /// escaped. Use details only in development: they reveal file paths and template source.
     /// Without, the page only says that the server failed.
+    ///
+    /// ```
+    /// use rustblade::{RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder().build();
+    /// let error = engine.render_source("<h1>{{ usr.name }}</h1>", &context! {}).unwrap_err();
+    ///
+    /// // In production: no details.
+    /// let page = error.to_html_page(false);
+    /// assert!(page.contains("<h1>Internal Server Error</h1>") && !page.contains("usr"));
+    ///
+    /// // In development: the message, location and excerpt, escaped.
+    /// let page = error.to_html_page(true);
+    /// assert!(page.contains("undefined variable `usr`") && page.contains("&lt;h1&gt;"));
+    /// ```
     #[must_use]
     pub fn to_html_page(&self, details: bool) -> String {
         let body = if details {
@@ -199,12 +295,29 @@ impl Error {
     }
 
     /// The 1-based line, when known.
+    ///
+    /// ```
+    /// use rustblade::{RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder().build();
+    /// let error = engine.render_source("<p>\n  {{ missing }}\n</p>", &context! {}).unwrap_err();
+    /// assert_eq!(error.line(), Some(2));
+    /// ```
     #[must_use]
     pub fn line(&self) -> Option<usize> {
         self.0.location.map(|location| location.line)
     }
 
     /// The 1-based column, in characters, when known.
+    ///
+    /// ```
+    /// use rustblade::{RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder().build();
+    /// let error = engine.render_source("<h1>{{ usr.name }}</h1>", &context! {}).unwrap_err();
+    /// // `usr` starts at the 8th character of the line.
+    /// assert_eq!(error.column(), Some(8));
+    /// ```
     #[must_use]
     pub fn column(&self) -> Option<usize> {
         self.0.location.map(|location| location.column)
