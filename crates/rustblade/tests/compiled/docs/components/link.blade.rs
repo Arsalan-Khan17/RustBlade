@@ -1,0 +1,1 @@
+<a {{ attributes.only(&["href"]) }}>{{ slot }}</a>@if(attributes.has("target")) (new tab)@endif

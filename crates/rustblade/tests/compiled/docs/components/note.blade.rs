@@ -1,0 +1,1 @@
+@if(attributes.is_empty())<p>{{ slot }}</p>@else<p {{ attributes }}>{{ slot }}</p>@endif

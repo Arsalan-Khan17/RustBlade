@@ -89,11 +89,44 @@ use serde::Serialize;
 use crate::Html;
 
 /// A template compiled into Rust by `#[derive(Template)]`.
+///
+/// ```
+/// use rustblade::Template;
+///
+/// #[derive(Template)]
+/// #[template(source = "<h1>{{ title }}</h1><p>{{ users.len() }} users</p>")]
+/// struct UsersPage {
+///     title: String,
+///     users: Vec<String>,
+/// }
+///
+/// let page = UsersPage { title: "Team".into(), users: vec!["Ada".into()] };
+/// assert_eq!(page.render()?, "<h1>Team</h1><p>1 users</p>");
+/// # Ok::<(), std::fmt::Error>(())
+/// ```
 pub trait Template {
     #[doc(hidden)]
     fn __rustblade_render(&self, out: &mut Buffer, render: &mut Render) -> fmt::Result;
 
     /// Renders into `out`.
+    ///
+    /// ```
+    /// use rustblade::Template;
+    ///
+    /// #[derive(Template)]
+    /// #[template(source = "<li>{{ name }}</li>")]
+    /// struct Item<'a> {
+    ///     name: &'a str,
+    /// }
+    ///
+    /// let mut out = String::from("<ul>");
+    /// for name in ["Ada", "Bob"] {
+    ///     Item { name }.render_into(&mut out)?;
+    /// }
+    /// out.push_str("</ul>");
+    /// assert_eq!(out, "<ul><li>Ada</li><li>Bob</li></ul>");
+    /// # Ok::<(), std::fmt::Error>(())
+    /// ```
     ///
     /// # Errors
     ///
@@ -109,6 +142,19 @@ pub trait Template {
 
     /// Renders into a new string.
     ///
+    /// ```
+    /// use rustblade::Template;
+    ///
+    /// #[derive(Template)]
+    /// #[template(source = "Hello, {{ name }}!")]
+    /// struct Greeting {
+    ///     name: String,
+    /// }
+    ///
+    /// assert_eq!(Greeting { name: "<Ada>".into() }.render()?, "Hello, &lt;Ada&gt;!");
+    /// # Ok::<(), std::fmt::Error>(())
+    /// ```
+    ///
     /// # Errors
     ///
     /// As [`render_into`](Self::render_into).
@@ -120,6 +166,21 @@ pub trait Template {
 
     /// Renders only the `@fragment(name) … @endfragment` block, with the whole template
     /// evaluated as for a full render. `None` if the template has no such fragment.
+    ///
+    /// ```
+    /// use rustblade::Template;
+    ///
+    /// #[derive(Template)]
+    /// #[template(source = "<h1>Users</h1>@fragment('count')<span>{{ count }}</span>@endfragment")]
+    /// struct Users {
+    ///     count: usize,
+    /// }
+    ///
+    /// let users = Users { count: 3 };
+    /// assert_eq!(users.render_fragment("count")?.as_deref(), Some("<span>3</span>"));
+    /// assert_eq!(users.render_fragment("missing")?, None);
+    /// # Ok::<(), std::fmt::Error>(())
+    /// ```
     ///
     /// # Errors
     ///
@@ -133,6 +194,15 @@ pub trait Template {
 }
 
 /// The `loop` variable inside `@foreach`, with Blade's fields.
+///
+/// ```
+/// let users = vec!["Ada", "Bob"];
+/// let html = rustblade::view!(
+///     source = "@foreach(users as user)<li>{{ loop.iteration }}/{{ loop.count }} {{ user }}</li>@endforeach",
+///     users,
+/// );
+/// assert_eq!(html, "<li>1/2 Ada</li><li>2/2 Bob</li>");
+/// ```
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub struct Loop<'a> {
@@ -328,6 +398,25 @@ impl fmt::Write for Escaper<'_> {
 
 /// Trusted HTML: printed as is by `{{ }}`, and the only thing `{!! !!}` accepts (decision D-1).
 /// `Html`, component attribute bags, `Option`s of these, and references to them.
+///
+/// ```
+/// use rustblade::compiled::IsHtml;
+///
+/// /// An icon whose markup the application builds itself.
+/// struct Icon(&'static str);
+///
+/// impl IsHtml for Icon {
+///     fn write_html(&self, out: &mut String) {
+///         out.push_str("<svg><use href=\"#");
+///         out.push_str(&rustblade::escape_html(self.0));
+///         out.push_str("\"/></svg>");
+///     }
+/// }
+///
+/// let icon = Icon("logo");
+/// let html = rustblade::view!(source = "{{ icon }}", icon);
+/// assert_eq!(html, "<svg><use href=\"#logo\"/></svg>");
+/// ```
 #[diagnostic::on_unimplemented(
     message = "`{Self}` isn't trusted HTML",
     label = "`{{!! … !!}}` prints only `rustblade::Html`",
@@ -335,6 +424,15 @@ impl fmt::Write for Escaper<'_> {
 )]
 pub trait IsHtml {
     /// Writes the markup.
+    ///
+    /// ```
+    /// use rustblade::{Html, compiled::IsHtml};
+    ///
+    /// let mut out = String::new();
+    /// Html::trusted("<b>bold</b>").write_html(&mut out);
+    /// Some(Html::trusted("<i>!</i>")).write_html(&mut out);
+    /// assert_eq!(out, "<b>bold</b><i>!</i>");
+    /// ```
     fn write_html(&self, out: &mut String);
 }
 
@@ -506,6 +604,16 @@ pub fn js<T: Serialize + ?Sized>(out: &mut Buffer, value: &T) -> fmt::Result {
 // --- Components ------------------------------------------------------------------------------
 
 /// A value in a component's attribute bag.
+///
+/// ```
+/// use rustblade::compiled::AttrValue;
+///
+/// // `<x-alert class="mb-4" dismissible />` gives these values.
+/// let class = AttrValue::Text("mb-4".into());
+/// let dismissible = AttrValue::Flag(true);
+/// assert_eq!(class.as_str(), Some("mb-4"));
+/// assert_eq!(dismissible.as_str(), None);
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum AttrValue {
@@ -519,6 +627,13 @@ pub enum AttrValue {
 
 impl AttrValue {
     /// The value as text, if it has one.
+    ///
+    /// ```
+    /// use rustblade::compiled::AttrValue;
+    ///
+    /// assert_eq!(AttrValue::Text("primary".into()).as_str(), Some("primary"));
+    /// assert_eq!(AttrValue::Flag(true).as_str(), None);
+    /// ```
     #[must_use]
     pub fn as_str(&self) -> Option<&str> {
         match self {
@@ -538,12 +653,34 @@ impl Display for AttrValue {
 }
 
 /// What a bound attribute (`:name="value"`) can be in an attribute bag.
+///
+/// ```
+/// use rustblade::compiled::{AttrValue, ToAttrValue};
+///
+/// /// A width in pixels, for `:width="Pixels(120)"`.
+/// struct Pixels(u32);
+///
+/// impl ToAttrValue for Pixels {
+///     fn to_attr_value(&self) -> Option<AttrValue> {
+///         Some(AttrValue::Text(format!("{}px", self.0)))
+///     }
+/// }
+///
+/// assert_eq!(Pixels(120).to_attr_value(), Some(AttrValue::Text("120px".into())));
+/// ```
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't be an HTML attribute value",
     note = "attribute values are strings, numbers, `bool`, `Html` or `Option`s of these; convert others with `.to_string()`"
 )]
 pub trait ToAttrValue {
     /// The bag value; `None` leaves the attribute out.
+    ///
+    /// ```
+    /// use rustblade::compiled::{AttrValue, ToAttrValue};
+    ///
+    /// assert_eq!("card".to_attr_value(), Some(AttrValue::Text("card".into())));
+    /// assert_eq!(None::<&str>.to_attr_value(), None);
+    /// ```
     fn to_attr_value(&self) -> Option<AttrValue>;
 }
 
@@ -599,6 +736,17 @@ numeric_attr_values!(
 
 /// A component's `attributes`: the attributes that aren't props, with Blade's merge rules and
 /// Rust method names (`merge`, `class`, `only`, `except`, `get`, `has`).
+///
+/// ```
+/// // tests/compiled/docs/components/button.blade.rs:
+/// // <button {{ attributes.class([("btn", true), ("btn-wide", wide)]).merge([("type", "button")]) }}>{{ slot }}</button>
+/// let html = rustblade::view!(
+///     source = r#"<x-button class="primary" :wide="true">Save</x-button>"#,
+///     root = "tests/compiled/docs",
+/// );
+/// // `merge`'s defaults come first, as in Blade's `array_merge($defaults, $attributes)`.
+/// assert_eq!(html, r#"<button type="button" class="btn btn-wide primary">Save</button>"#);
+/// ```
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Attributes(Vec<(String, AttrValue)>);
 
@@ -630,24 +778,62 @@ impl Attributes {
     }
 
     /// The attribute `name`, if present.
+    ///
+    /// ```
+    /// // tests/compiled/docs/components/field.blade.rs:
+    /// // <label>{{ attributes.get("label").and_then(|value| value.as_str()).unwrap_or("Field") }}</label>…
+    /// let html = rustblade::view!(
+    ///     source = r#"<x-field label="Email" name="email" />"#,
+    ///     root = "tests/compiled/docs",
+    /// );
+    /// assert_eq!(html, r#"<label>Email</label><input name="email">"#);
+    /// ```
     #[must_use]
     pub fn get(&self, name: &str) -> Option<&AttrValue> {
         self.0.iter().find(|(n, _)| n == name).map(|(_, v)| v)
     }
 
     /// Whether the attribute `name` is present.
+    ///
+    /// ```
+    /// // tests/compiled/docs/components/link.blade.rs:
+    /// // <a {{ attributes.only(&["href"]) }}>{{ slot }}</a>@if(attributes.has("target")) (new tab)@endif
+    /// let html = rustblade::view!(
+    ///     source = r#"<x-link href="/docs" target="_blank">Docs</x-link>"#,
+    ///     root = "tests/compiled/docs",
+    /// );
+    /// assert_eq!(html, r#"<a href="/docs">Docs</a> (new tab)"#);
+    /// ```
     #[must_use]
     pub fn has(&self, name: &str) -> bool {
         self.get(name).is_some()
     }
 
     /// Whether the bag is empty.
+    ///
+    /// ```
+    /// // tests/compiled/docs/components/note.blade.rs:
+    /// // @if(attributes.is_empty())<p>{{ slot }}</p>@else<p {{ attributes }}>{{ slot }}</p>@endif
+    /// let plain = rustblade::view!(source = "<x-note>Hi</x-note>", root = "tests/compiled/docs");
+    /// let styled = rustblade::view!(source = r#"<x-note class="tip">Hi</x-note>"#, root = "tests/compiled/docs");
+    /// assert_eq!(plain, "<p>Hi</p>");
+    /// assert_eq!(styled, r#"<p class="tip">Hi</p>"#);
+    /// ```
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
     /// Only the named attributes.
+    ///
+    /// ```
+    /// // tests/compiled/docs/components/link.blade.rs: <a {{ attributes.only(&["href"]) }}>…
+    /// let html = rustblade::view!(
+    ///     source = r#"<x-link href="/" class="nav" id="home">Home</x-link>"#,
+    ///     root = "tests/compiled/docs",
+    /// );
+    /// assert_eq!(html, r#"<a href="/">Home</a>"#);
+    /// ```
     #[must_use]
     pub fn only(&self, names: &[&str]) -> Self {
         Self(
@@ -660,6 +846,15 @@ impl Attributes {
     }
 
     /// All but the named attributes.
+    ///
+    /// ```
+    /// // tests/compiled/docs/components/field.blade.rs: …<input {{ attributes.except(&["label"]) }}>
+    /// let html = rustblade::view!(
+    ///     source = r#"<x-field label="Name" name="name" required />"#,
+    ///     root = "tests/compiled/docs",
+    /// );
+    /// assert_eq!(html, r#"<label>Name</label><input name="name" required="required">"#);
+    /// ```
     #[must_use]
     pub fn except(&self, names: &[&str]) -> Self {
         Self(
@@ -674,6 +869,16 @@ impl Attributes {
     /// Blade's `merge`: `class` and `style` are appended to their defaults (defaults first,
     /// duplicates dropped, styles ending with `;`); other attributes replace their defaults. The
     /// defaults come first, in their order, then the remaining attributes.
+    ///
+    /// ```
+    /// // tests/compiled/docs/components/button.blade.rs: ….merge([("type", "button")])
+    /// let submit = rustblade::view!(
+    ///     source = r#"<x-button type="submit">Send</x-button>"#,
+    ///     root = "tests/compiled/docs",
+    /// );
+    /// // The caller's `type` replaces the default, which keeps its place.
+    /// assert_eq!(submit, r#"<button type="submit" class="btn">Send</button>"#);
+    /// ```
     #[must_use]
     pub fn merge<I, V>(&self, defaults: I) -> Self
     where
@@ -701,6 +906,13 @@ impl Attributes {
     }
 
     /// Blade's `class([...])`: merges the truthy classes as `class` defaults.
+    ///
+    /// ```
+    /// // tests/compiled/docs/components/button.blade.rs:
+    /// // <button {{ attributes.class([("btn", true), ("btn-wide", wide)])… }}>
+    /// let html = rustblade::view!(source = "<x-button>OK</x-button>", root = "tests/compiled/docs");
+    /// assert_eq!(html, r#"<button type="button" class="btn">OK</button>"#);
+    /// ```
     #[must_use]
     pub fn class<I, C>(&self, entries: I) -> Self
     where
@@ -785,6 +997,16 @@ pub fn slot(content: &Buffer) -> Html {
 /// A component's slot: its content as trusted HTML (`{{ slot }}` prints it as is), and the
 /// attributes written on its `<x-slot>` tag, as Blade's `$slot->attributes`. It dereferences to
 /// [`Html`], so `slot.is_empty()` and `slot.as_str()` work as before.
+///
+/// ```
+/// // tests/compiled/docs/components/panel.blade.rs:
+/// // <section><h2 {{ title.attributes }}>{{ title.html() }}</h2>{{ slot }}</section>
+/// let html = rustblade::view!(
+///     source = r#"<x-panel><x-slot:title class="big">Settings</x-slot>Body</x-panel>"#,
+///     root = "tests/compiled/docs",
+/// );
+/// assert_eq!(html, r#"<section><h2 class="big">Settings</h2>Body</section>"#);
+/// ```
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Slot {
     html: Html,
@@ -803,6 +1025,15 @@ impl Slot {
     }
 
     /// The content.
+    ///
+    /// ```
+    /// // tests/compiled/docs/components/panel.blade.rs: …<h2 {{ title.attributes }}>{{ title.html() }}</h2>…
+    /// let html = rustblade::view!(
+    ///     source = "<x-panel><x-slot:title><em>New</em></x-slot></x-panel>",
+    ///     root = "tests/compiled/docs",
+    /// );
+    /// assert_eq!(html, "<section><h2 ><em>New</em></h2></section>");
+    /// ```
     #[must_use]
     pub const fn html(&self) -> &Html {
         &self.html
@@ -843,12 +1074,32 @@ thread_local! {
 /// templates have no engine to register them with, so this is process-wide; call it once at
 /// startup. The Laravel Rust adapter's `RouteHandlers::use_in_compiled_templates` uses
 /// Laravel Rust's handlers instead.
+///
+/// ```
+/// use rustblade::{Routes, compiled::set_routes};
+///
+/// set_routes(Routes::new().root("https://example.com").add("users.show", "/users/{user}"));
+/// let id = 5;
+/// let html = rustblade::view!(source = r#"<a href="{{ route("users.show", id) }}">Profile</a>"#, id);
+/// assert_eq!(html, r#"<a href="https://example.com/users/5">Profile</a>"#);
+/// ```
 pub fn set_routes(routes: crate::Routes) {
     set_route_resolver(move |name, parameters, absolute| routes.url(name, parameters, absolute));
 }
 
 /// Makes `route(name, parameters, absolute)` in compiled templates call `resolver`, which
 /// returns the URL or Laravel's error message.
+///
+/// ```
+/// use rustblade::compiled::set_route_resolver;
+///
+/// set_route_resolver(|name, _parameters, _absolute| match name {
+///     "home" => Ok("/".to_owned()),
+///     _ => Err(format!("Route [{name}] not defined.")),
+/// });
+/// let html = rustblade::view!(source = r#"<a href="{{ route("home") }}">Home</a>"#);
+/// assert_eq!(html, r#"<a href="/">Home</a>"#);
+/// ```
 pub fn set_route_resolver(
     resolver: impl Fn(&str, &crate::Value, bool) -> Result<String, String> + Send + Sync + 'static,
 ) {
@@ -859,6 +1110,18 @@ pub fn set_route_resolver(
 
 /// The message of the last `route()` that failed on this thread: a failed `route()` makes the
 /// render fail with `fmt::Error`, as compiled templates' other render errors do.
+///
+/// ```
+/// use rustblade::{Routes, Template, compiled::{last_error, set_routes}};
+///
+/// #[derive(Template)]
+/// #[template(source = r#"<a href="{{ route("missing") }}">?</a>"#)]
+/// struct Link;
+///
+/// set_routes(Routes::new());
+/// assert!(Link.render().is_err());
+/// assert_eq!(last_error().as_deref(), Some("Route [missing] not defined."));
+/// ```
 #[must_use]
 pub fn last_error() -> Option<String> {
     LAST_ERROR.with(|error| error.borrow().clone())
@@ -866,6 +1129,17 @@ pub fn last_error() -> Option<String> {
 
 /// A URL from `route()`: prints the URL, or fails the render with Laravel's message (see
 /// [`last_error`]).
+///
+/// ```
+/// use rustblade::{Routes, compiled::set_routes};
+///
+/// set_routes(Routes::new().add("home", "/"));
+/// // A link only when the route exists, instead of failing the render.
+/// let html = rustblade::view!(
+///     source = r#"@if(let Ok(url) = route("admin", (), false).into_result())<a href="{{ url }}">Admin</a>@endif"#,
+/// );
+/// assert_eq!(html, "");
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RouteUrl(Result<String, String>);
 
@@ -911,8 +1185,33 @@ pub fn route(name: &str, parameters: crate::Value, absolute: bool) -> RouteUrl {
 
 /// One route parameter in a compiled template: a string, a number, an `Option` (`None` leaves
 /// an optional parameter out), or a model through [`model`].
+///
+/// ```
+/// use rustblade::{Routes, Value, compiled::{RouteArg, set_routes}};
+///
+/// /// A slug, as a route parameter.
+/// struct Slug(String);
+///
+/// impl RouteArg for Slug {
+///     fn to_route_value(&self) -> Value {
+///         Value::from(self.0.as_str())
+///     }
+/// }
+///
+/// set_routes(Routes::new().add("tags.show", "/tags/{tag}"));
+/// let tag = Slug("rust".into());
+/// let html = rustblade::view!(source = r#"{{ route("tags.show", &tag, false) }}"#, tag);
+/// assert_eq!(html, "/tags/rust");
+/// ```
 pub trait RouteArg {
     /// The value, as runtime templates see it.
+    ///
+    /// ```
+    /// use rustblade::{Value, compiled::RouteArg};
+    ///
+    /// assert_eq!(7.to_route_value(), Value::Int(7));
+    /// assert_eq!(None::<i64>.to_route_value(), Value::Null);
+    /// ```
     fn to_route_value(&self) -> crate::Value;
 }
 
@@ -966,10 +1265,40 @@ impl RouteArg for crate::Value {
 }
 
 /// A model as a route parameter: its `id`, or the field the placeholder names (`{post:slug}`).
+///
+/// ```
+/// use rustblade::{Routes, compiled::set_routes};
+///
+/// #[derive(serde::Serialize)]
+/// struct Post {
+///     id: i64,
+///     slug: String,
+/// }
+///
+/// set_routes(Routes::new().add("posts.show", "/posts/{post:slug}").add("posts.edit", "/posts/{post}/edit"));
+/// let post = Post { id: 3, slug: "hello".into() };
+/// let html = rustblade::view!(
+///     source = r#"{{ route("posts.show", rustblade::compiled::model(&post), false) }} {{ route("posts.edit", rustblade::compiled::model(&post), false) }}"#,
+///     post,
+/// );
+/// assert_eq!(html, "/posts/hello /posts/3/edit");
+/// ```
 #[derive(Clone, Debug)]
 pub struct Model(crate::Value);
 
 /// `route("posts.show", model(&post))`: `post`, serialized, as a model.
+///
+/// ```
+/// use rustblade::compiled::{RouteArg, model};
+///
+/// #[derive(serde::Serialize)]
+/// struct Post {
+///     id: i64,
+/// }
+///
+/// let value = model(&Post { id: 3 }).to_route_value();
+/// assert!(matches!(value, rustblade::Value::Map(_)));
+/// ```
 ///
 /// # Panics
 ///
@@ -987,8 +1316,24 @@ impl RouteArg for Model {
 
 /// `route()`'s parameters in a compiled template, as Laravel Rust's `url::route` takes them:
 /// `()`, one [`RouteArg`], a tuple of two to four in order, or `[("name", value)]` pairs.
+///
+/// ```
+/// use rustblade::{Routes, compiled::set_routes};
+///
+/// set_routes(Routes::new().add("comments.show", "/posts/{post}/comments/{comment}"));
+/// let html = rustblade::view!(source = r#"{{ route("comments.show", (3, 9), false) }} {{ route("comments.show", [("post", 3), ("comment", 9), ("page", 2)], false) }}"#);
+/// assert_eq!(html, "/posts/3/comments/9 /posts/3/comments/9?page=2");
+/// ```
 pub trait RouteArgs {
     /// The parameters, as runtime templates pass them.
+    ///
+    /// ```
+    /// use rustblade::{Value, compiled::RouteArgs};
+    ///
+    /// assert_eq!(().to_route_value(), Value::Null);
+    /// // One parameter is a list of one, as Laravel's `[$id]`.
+    /// assert!(matches!(5.to_route_value(), Value::List(_)));
+    /// ```
     fn to_route_value(self) -> crate::Value;
 }
 
@@ -1084,6 +1429,15 @@ static ENVIRONMENT: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(N
 /// `app()->environment()`. Without it, it's the `APP_ENV` environment variable, or
 /// `production` when that isn't set, as in Laravel's `config/app.php`. Runtime templates take
 /// theirs from `Builder::environment`.
+///
+/// ```
+/// use rustblade::compiled::set_environment;
+///
+/// set_environment("staging");
+/// // Compiled templates' arguments are Rust, so the name is a `"string"`.
+/// let html = rustblade::view!(source = r#"@env("stag*") staging @endenv @production live @endproduction"#);
+/// assert_eq!(html, " staging  "); // and the space between the blocks
+/// ```
 pub fn set_environment(environment: impl Into<String>) {
     *ENVIRONMENT
         .write()
@@ -1091,6 +1445,13 @@ pub fn set_environment(environment: impl Into<String>) {
 }
 
 /// The environment `@env` tests: see [`set_environment`].
+///
+/// ```
+/// use rustblade::compiled::{environment, set_environment};
+///
+/// set_environment("local");
+/// assert_eq!(environment(), "local");
+/// ```
 #[must_use]
 pub fn environment() -> String {
     ENVIRONMENT
@@ -1101,8 +1462,23 @@ pub fn environment() -> String {
 }
 
 /// `@env`'s arguments: an environment name (with Laravel's `*` wildcard), or a list of them.
+///
+/// ```
+/// use rustblade::compiled::Environments;
+///
+/// assert!(Environments::matches("stag*", "staging"));
+/// assert!(Environments::matches(&["local", "testing"], "testing"));
+/// assert!(!Environments::matches(&vec!["production"], "local"));
+/// ```
 pub trait Environments {
     /// Whether `environment` matches.
+    ///
+    /// ```
+    /// use rustblade::compiled::Environments;
+    ///
+    /// assert!(Environments::matches("local", "local"));
+    /// assert!(!Environments::matches("local", "localhost"));
+    /// ```
     fn matches(&self, environment: &str) -> bool;
 }
 
@@ -1144,16 +1520,51 @@ impl<T: AsRef<str>> Environments for Vec<T> {
 }
 
 /// What `@each` loops over: `key` is a list's index or a map's key, as in Blade.
+///
+/// ```
+/// use rustblade::compiled::EachItems;
+///
+/// let users = vec!["Ada", "Bob"];
+/// assert_eq!(users.each_items(), vec![(0, &"Ada"), (1, &"Bob")]);
+/// ```
 pub trait EachItems {
     /// The `key` variable's type.
+    ///
+    /// ```
+    /// use std::collections::BTreeMap;
+    /// use rustblade::compiled::EachItems;
+    ///
+    /// // A list's key is its index; a map's is its key.
+    /// let list: <Vec<i32> as EachItems>::Key<'_> = 0_usize;
+    /// let scores = BTreeMap::from([("ada".to_owned(), 3)]);
+    /// let pairs = scores.each_items();
+    /// let (key, _): &(<BTreeMap<String, i32> as EachItems>::Key<'_>, _) = &pairs[0];
+    /// assert_eq!(*key, "ada");
+    /// ```
     type Key<'a>
     where
         Self: 'a;
     /// The item's type.
+    ///
+    /// ```
+    /// use rustblade::compiled::EachItems;
+    ///
+    /// let items = [10, 20];
+    /// let pairs = items.each_items();
+    /// let (_, item): &(_, <[i32; 2] as EachItems>::Item<'_>) = &pairs[1];
+    /// assert_eq!(**item, 20);
+    /// ```
     type Item<'a>
     where
         Self: 'a;
     /// The keys and items, in order.
+    ///
+    /// ```
+    /// use rustblade::compiled::EachItems;
+    ///
+    /// let pairs = ["a", "b"].each_items();
+    /// assert_eq!(pairs, vec![(0, &"a"), (1, &"b")]);
+    /// ```
     fn each_items(&self) -> Vec<(Self::Key<'_>, Self::Item<'_>)>;
 }
 

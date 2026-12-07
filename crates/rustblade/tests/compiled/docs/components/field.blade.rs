@@ -1,0 +1,1 @@
+<label>{{ attributes.get("label").and_then(|value| value.as_str()).unwrap_or("Field") }}</label><input {{ attributes.except(&["label"]) }}>

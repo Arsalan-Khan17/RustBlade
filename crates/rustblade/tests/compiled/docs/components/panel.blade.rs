@@ -1,0 +1,1 @@
+<section><h2 {{ title.attributes }}>{{ title.html() }}</h2>{{ slot }}</section>
