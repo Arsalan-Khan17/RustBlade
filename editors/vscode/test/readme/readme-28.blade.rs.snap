@@ -1,0 +1,40 @@
+>@extends('layouts.site')
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#        ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#         ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#          ^^^^^^^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                      ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                       ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+>@title('News & views')
+#^ text.html.rustblade meta.directive.custom.rustblade punctuation.definition.directive.rustblade
+# ^^^^^ text.html.rustblade meta.directive.custom.rustblade entity.name.function.directive.custom.rustblade
+#      ^ text.html.rustblade meta.directive.custom.rustblade punctuation.section.arguments.begin.rustblade
+#       ^ text.html.rustblade meta.directive.custom.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#        ^^^^^^^^^^^^ text.html.rustblade meta.directive.custom.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                    ^ text.html.rustblade meta.directive.custom.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                     ^ text.html.rustblade meta.directive.custom.rustblade punctuation.section.arguments.end.rustblade
+>@section('content')
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#        ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#         ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#          ^^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                 ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                  ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+><p>@shout(name)</p>
+#^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.begin.html
+# ^ text.html.rustblade meta.tag.structure.p.start.html entity.name.tag.html
+#  ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.end.html
+#   ^ text.html.rustblade meta.directive.custom.rustblade punctuation.definition.directive.rustblade
+#    ^^^^^ text.html.rustblade meta.directive.custom.rustblade entity.name.function.directive.custom.rustblade
+#         ^ text.html.rustblade meta.directive.custom.rustblade punctuation.section.arguments.begin.rustblade
+#          ^^^^ text.html.rustblade meta.directive.custom.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#              ^ text.html.rustblade meta.directive.custom.rustblade punctuation.section.arguments.end.rustblade
+#               ^^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.begin.html
+#                 ^ text.html.rustblade meta.tag.structure.p.end.html entity.name.tag.html
+#                  ^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.end.html
+>@endsection
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+>

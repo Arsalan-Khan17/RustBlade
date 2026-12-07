@@ -1,0 +1,55 @@
+><ul>@each('partials.user', users, 'user', 'raw|<li>No users</li>')</ul>
+#^ text.html.rustblade meta.tag.structure.ul.start.html punctuation.definition.tag.begin.html
+# ^^ text.html.rustblade meta.tag.structure.ul.start.html entity.name.tag.html
+#   ^ text.html.rustblade meta.tag.structure.ul.start.html punctuation.definition.tag.end.html
+#    ^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+#     ^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#         ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#          ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#           ^^^^^^^^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                        ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                         ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade punctuation.separator.comma.rustblade
+#                          ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade
+#                           ^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                                ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade punctuation.separator.comma.rustblade
+#                                 ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade
+#                                  ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#                                   ^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                                       ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                                        ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade punctuation.separator.comma.rustblade
+#                                         ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade
+#                                          ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#                                           ^^^^^^^^^^^^^^^^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                                                                ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                                                                 ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+#                                                                  ^^ text.html.rustblade meta.tag.structure.ul.end.html punctuation.definition.tag.begin.html
+#                                                                    ^^ text.html.rustblade meta.tag.structure.ul.end.html entity.name.tag.html
+#                                                                      ^ text.html.rustblade meta.tag.structure.ul.end.html punctuation.definition.tag.end.html
+><ul>@each('partials.user', nobody, 'user', 'raw|<li>No users</li>')</ul>
+#^ text.html.rustblade meta.tag.structure.ul.start.html punctuation.definition.tag.begin.html
+# ^^ text.html.rustblade meta.tag.structure.ul.start.html entity.name.tag.html
+#   ^ text.html.rustblade meta.tag.structure.ul.start.html punctuation.definition.tag.end.html
+#    ^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+#     ^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#         ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#          ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#           ^^^^^^^^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                        ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                         ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade punctuation.separator.comma.rustblade
+#                          ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade
+#                           ^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                                 ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade punctuation.separator.comma.rustblade
+#                                  ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade
+#                                   ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#                                    ^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                                        ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                                         ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade punctuation.separator.comma.rustblade
+#                                          ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade
+#                                           ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#                                            ^^^^^^^^^^^^^^^^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                                                                 ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                                                                  ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+#                                                                   ^^ text.html.rustblade meta.tag.structure.ul.end.html punctuation.definition.tag.begin.html
+#                                                                     ^^ text.html.rustblade meta.tag.structure.ul.end.html entity.name.tag.html
+#                                                                       ^ text.html.rustblade meta.tag.structure.ul.end.html punctuation.definition.tag.end.html
+>

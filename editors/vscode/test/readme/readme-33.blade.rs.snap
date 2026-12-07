@@ -1,0 +1,73 @@
+>@auth
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+><p>Signed in</p>
+#^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.begin.html
+# ^ text.html.rustblade meta.tag.structure.p.start.html entity.name.tag.html
+#  ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.end.html
+#   ^^^^^^^^^ text.html.rustblade
+#            ^^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.begin.html
+#              ^ text.html.rustblade meta.tag.structure.p.end.html entity.name.tag.html
+#               ^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.end.html
+>@endauth
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+>@can('update', post)
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#    ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#     ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#      ^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#            ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#             ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade punctuation.separator.comma.rustblade
+#              ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade
+#               ^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                   ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+><a href="/posts/{{ post.id }}/edit">Edit</a>
+#^ text.html.rustblade meta.tag.inline.a.start.html punctuation.definition.tag.begin.html
+# ^ text.html.rustblade meta.tag.inline.a.start.html entity.name.tag.html
+#  ^ text.html.rustblade meta.tag.inline.a.start.html
+#   ^^^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html entity.other.attribute-name.html
+#       ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html punctuation.separator.key-value.html
+#        ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html punctuation.definition.string.begin.html
+#         ^^^^^^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html
+#                ^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#                  ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade
+#                   ^^^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                       ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#                        ^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade variable.other.property.rustblade
+#                          ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade
+#                           ^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                             ^^^^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html
+#                                  ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html punctuation.definition.string.end.html
+#                                   ^ text.html.rustblade meta.tag.inline.a.start.html punctuation.definition.tag.end.html
+#                                    ^^^^ text.html.rustblade
+#                                        ^^ text.html.rustblade meta.tag.inline.a.end.html punctuation.definition.tag.begin.html
+#                                          ^ text.html.rustblade meta.tag.inline.a.end.html entity.name.tag.html
+#                                           ^ text.html.rustblade meta.tag.inline.a.end.html punctuation.definition.tag.end.html
+>@endcan
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+>@cannot('delete', post)
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#       ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#        ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#         ^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#               ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade punctuation.separator.comma.rustblade
+#                 ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade
+#                  ^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                      ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+><p>You can't delete this post.</p>
+#^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.begin.html
+# ^ text.html.rustblade meta.tag.structure.p.start.html entity.name.tag.html
+#  ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.end.html
+#   ^^^^^^^^^^^^^^^^^^^^^^^^^^^ text.html.rustblade
+#                              ^^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.begin.html
+#                                ^ text.html.rustblade meta.tag.structure.p.end.html entity.name.tag.html
+#                                 ^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.end.html
+>@endcannot
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+>

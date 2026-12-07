@@ -1,0 +1,123 @@
+><head>
+#^ text.html.rustblade meta.tag.structure.head.start.html punctuation.definition.tag.begin.html
+# ^^^^ text.html.rustblade meta.tag.structure.head.start.html entity.name.tag.html
+#     ^ text.html.rustblade meta.tag.structure.head.start.html punctuation.definition.tag.end.html
+>@stack('scripts')
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#      ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#       ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#        ^^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#               ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+></head>
+#^^ text.html.rustblade meta.tag.structure.head.end.html punctuation.definition.tag.begin.html
+#  ^^^^ text.html.rustblade meta.tag.structure.head.end.html entity.name.tag.html
+#      ^ text.html.rustblade meta.tag.structure.head.end.html punctuation.definition.tag.end.html
+>@push('scripts')
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#     ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#      ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#       ^^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#              ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#               ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+><script src="/app.js"></script>
+#^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html punctuation.definition.tag.begin.html
+# ^^^^^^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html entity.name.tag.html
+#       ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html
+#        ^^^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html meta.attribute.src.html entity.other.attribute-name.html
+#           ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html meta.attribute.src.html punctuation.separator.key-value.html
+#            ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html meta.attribute.src.html string.quoted.double.html punctuation.definition.string.begin.html
+#             ^^^^^^^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html meta.attribute.src.html string.quoted.double.html
+#                    ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html meta.attribute.src.html string.quoted.double.html punctuation.definition.string.end.html
+#                     ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html punctuation.definition.tag.end.html
+#                      ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.end.html punctuation.definition.tag.begin.html source.js-ignored-vscode
+#                       ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.end.html punctuation.definition.tag.begin.html
+#                        ^^^^^^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.end.html entity.name.tag.html
+#                              ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.end.html punctuation.definition.tag.end.html
+>@endpush
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+>@prepend('scripts')
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#        ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#         ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#          ^^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                 ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                  ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+><script src="/vendor.js"></script>
+#^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html punctuation.definition.tag.begin.html
+# ^^^^^^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html entity.name.tag.html
+#       ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html
+#        ^^^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html meta.attribute.src.html entity.other.attribute-name.html
+#           ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html meta.attribute.src.html punctuation.separator.key-value.html
+#            ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html meta.attribute.src.html string.quoted.double.html punctuation.definition.string.begin.html
+#             ^^^^^^^^^^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html meta.attribute.src.html string.quoted.double.html
+#                       ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html meta.attribute.src.html string.quoted.double.html punctuation.definition.string.end.html
+#                        ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html punctuation.definition.tag.end.html
+#                         ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.end.html punctuation.definition.tag.begin.html source.js-ignored-vscode
+#                          ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.end.html punctuation.definition.tag.begin.html
+#                           ^^^^^^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.end.html entity.name.tag.html
+#                                 ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.end.html punctuation.definition.tag.end.html
+>@endprepend
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+>@foreach(charts as chart)
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#        ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#         ^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#               ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade
+#                ^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade keyword.operator.as.rustblade
+#                  ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade
+#                   ^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                        ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+>@pushOnce('scripts')
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#         ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#          ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#           ^^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                  ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                   ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+><script src="/chart.js"></script>
+#^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html punctuation.definition.tag.begin.html
+# ^^^^^^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html entity.name.tag.html
+#       ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html
+#        ^^^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html meta.attribute.src.html entity.other.attribute-name.html
+#           ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html meta.attribute.src.html punctuation.separator.key-value.html
+#            ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html meta.attribute.src.html string.quoted.double.html punctuation.definition.string.begin.html
+#             ^^^^^^^^^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html meta.attribute.src.html string.quoted.double.html
+#                      ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html meta.attribute.src.html string.quoted.double.html punctuation.definition.string.end.html
+#                       ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.start.html punctuation.definition.tag.end.html
+#                        ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.end.html punctuation.definition.tag.begin.html source.js-ignored-vscode
+#                         ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.end.html punctuation.definition.tag.begin.html
+#                          ^^^^^^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.end.html entity.name.tag.html
+#                                ^ text.html.rustblade meta.embedded.block.html meta.tag.metadata.script.end.html punctuation.definition.tag.end.html
+>@endPushOnce
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+><canvas id="chart-{{ chart }}"></canvas>
+#^ text.html.rustblade meta.tag.object.canvas.start.html punctuation.definition.tag.begin.html
+# ^^^^^^ text.html.rustblade meta.tag.object.canvas.start.html entity.name.tag.html
+#       ^ text.html.rustblade meta.tag.object.canvas.start.html
+#        ^^ text.html.rustblade meta.tag.object.canvas.start.html meta.attribute.id.html entity.other.attribute-name.html
+#          ^ text.html.rustblade meta.tag.object.canvas.start.html meta.attribute.id.html punctuation.separator.key-value.html
+#           ^ text.html.rustblade meta.tag.object.canvas.start.html meta.attribute.id.html string.quoted.double.html punctuation.definition.string.begin.html
+#            ^^^^^^ text.html.rustblade meta.tag.object.canvas.start.html meta.attribute.id.html string.quoted.double.html
+#                  ^^ text.html.rustblade meta.tag.object.canvas.start.html meta.attribute.id.html string.quoted.double.html meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#                    ^ text.html.rustblade meta.tag.object.canvas.start.html meta.attribute.id.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade
+#                     ^^^^^ text.html.rustblade meta.tag.object.canvas.start.html meta.attribute.id.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                          ^ text.html.rustblade meta.tag.object.canvas.start.html meta.attribute.id.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade
+#                           ^^ text.html.rustblade meta.tag.object.canvas.start.html meta.attribute.id.html string.quoted.double.html meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                             ^ text.html.rustblade meta.tag.object.canvas.start.html meta.attribute.id.html string.quoted.double.html punctuation.definition.string.end.html
+#                              ^ text.html.rustblade meta.tag.object.canvas.start.html punctuation.definition.tag.end.html
+#                               ^^ text.html.rustblade meta.tag.object.canvas.end.html punctuation.definition.tag.begin.html
+#                                 ^^^^^^ text.html.rustblade meta.tag.object.canvas.end.html entity.name.tag.html
+#                                       ^ text.html.rustblade meta.tag.object.canvas.end.html punctuation.definition.tag.end.html
+>@endforeach
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+>

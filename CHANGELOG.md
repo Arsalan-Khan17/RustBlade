@@ -10,6 +10,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
   - A bad expression or argument list is reported without knock-on errors from the block it opens.
   - New `--directive NAME` and `--if-directive NAME` options, as for `migrate`, so registered custom directives aren't warned about as text.
 - In `rustblade-core`, `parser::parse_recovering`, which returns every error it finds. In `rustblade-cli`, `check_source_with` and `check_dir_with`.
+- **Editor support:** a VS Code extension in `editors/vscode` that highlights `.blade.rs` templates. CI runs its grammar tests and builds the `.vsix`. It isn't on the Marketplace yet.
+- The README shows the `.gitattributes` lines that make GitHub treat an application's `.blade.rs` files as Blade.
 
 ## [0.5.0] - 2026-12-06
 

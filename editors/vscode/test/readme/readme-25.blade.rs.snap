@@ -1,0 +1,17 @@
+><p>Total: {{ money(total) }}</p>
+#^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.begin.html
+# ^ text.html.rustblade meta.tag.structure.p.start.html entity.name.tag.html
+#  ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.end.html
+#   ^^^^^^^ text.html.rustblade
+#          ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#            ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#             ^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade entity.name.function.rustblade
+#                  ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.parens.begin.rustblade
+#                   ^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                        ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.parens.end.rustblade
+#                         ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                          ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                            ^^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.begin.html
+#                              ^ text.html.rustblade meta.tag.structure.p.end.html entity.name.tag.html
+#                               ^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.end.html
+>

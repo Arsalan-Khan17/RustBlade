@@ -1,0 +1,54 @@
+><h1>{{ title }}</h1>
+#^ text.html.rustblade meta.tag.structure.h1.start.html punctuation.definition.tag.begin.html
+# ^^ text.html.rustblade meta.tag.structure.h1.start.html entity.name.tag.html
+#   ^ text.html.rustblade meta.tag.structure.h1.start.html punctuation.definition.tag.end.html
+#    ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#      ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#       ^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#            ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#             ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.end.rustblade
+#               ^^ text.html.rustblade meta.tag.structure.h1.end.html punctuation.definition.tag.begin.html
+#                 ^^ text.html.rustblade meta.tag.structure.h1.end.html entity.name.tag.html
+#                   ^ text.html.rustblade meta.tag.structure.h1.end.html punctuation.definition.tag.end.html
+><div>{!! body !!}</div>
+#^ text.html.rustblade meta.tag.structure.div.start.html punctuation.definition.tag.begin.html
+# ^^^ text.html.rustblade meta.tag.structure.div.start.html entity.name.tag.html
+#    ^ text.html.rustblade meta.tag.structure.div.start.html punctuation.definition.tag.end.html
+#     ^^^ text.html.rustblade meta.echo.raw.rustblade punctuation.section.echo.begin.rustblade
+#        ^ text.html.rustblade meta.echo.raw.rustblade meta.embedded.expression.rustblade
+#         ^^^^ text.html.rustblade meta.echo.raw.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#             ^ text.html.rustblade meta.echo.raw.rustblade meta.embedded.expression.rustblade
+#              ^^^ text.html.rustblade meta.echo.raw.rustblade punctuation.section.echo.end.rustblade
+#                 ^^ text.html.rustblade meta.tag.structure.div.end.html punctuation.definition.tag.begin.html
+#                   ^^^ text.html.rustblade meta.tag.structure.div.end.html entity.name.tag.html
+#                      ^ text.html.rustblade meta.tag.structure.div.end.html punctuation.definition.tag.end.html
+>{{-- Comments are not rendered. --}}
+#^^^^ text.html.rustblade comment.block.rustblade punctuation.definition.comment.begin.rustblade
+#    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ text.html.rustblade comment.block.rustblade
+#                                ^^^^ text.html.rustblade comment.block.rustblade punctuation.definition.comment.end.rustblade
+><p>{{ count }} items, active: {{ active }}, nothing: "{{ nothing }}"</p>
+#^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.begin.html
+# ^ text.html.rustblade meta.tag.structure.p.start.html entity.name.tag.html
+#  ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.end.html
+#   ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#     ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#      ^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#           ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#            ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.end.rustblade
+#              ^^^^^^^^^^^^^^^^ text.html.rustblade
+#                              ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#                                ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                                 ^^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                                       ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                                        ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                                          ^^^^^^^^^^^^ text.html.rustblade
+#                                                      ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#                                                        ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                                                         ^^^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                                                                ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                                                                 ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                                                                   ^ text.html.rustblade
+#                                                                    ^^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.begin.html
+#                                                                      ^ text.html.rustblade meta.tag.structure.p.end.html entity.name.tag.html
+#                                                                       ^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.end.html
+>

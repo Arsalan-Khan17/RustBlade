@@ -1,0 +1,54 @@
+><h1>Users</h1>
+#^ text.html.rustblade meta.tag.structure.h1.start.html punctuation.definition.tag.begin.html
+# ^^ text.html.rustblade meta.tag.structure.h1.start.html entity.name.tag.html
+#   ^ text.html.rustblade meta.tag.structure.h1.start.html punctuation.definition.tag.end.html
+#    ^^^^^ text.html.rustblade
+#         ^^ text.html.rustblade meta.tag.structure.h1.end.html punctuation.definition.tag.begin.html
+#           ^^ text.html.rustblade meta.tag.structure.h1.end.html entity.name.tag.html
+#             ^ text.html.rustblade meta.tag.structure.h1.end.html punctuation.definition.tag.end.html
+>@fragment('results')
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#         ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#          ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#           ^^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                  ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                   ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+><ul>
+#^ text.html.rustblade meta.tag.structure.ul.start.html punctuation.definition.tag.begin.html
+# ^^ text.html.rustblade meta.tag.structure.ul.start.html entity.name.tag.html
+#   ^ text.html.rustblade meta.tag.structure.ul.start.html punctuation.definition.tag.end.html
+>@foreach(users as user)
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#        ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#         ^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#              ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade
+#               ^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade keyword.operator.as.rustblade
+#                 ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade
+#                  ^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                      ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+>    <li>{{ user }}</li>
+#^^^^ text.html.rustblade
+#    ^ text.html.rustblade meta.tag.structure.li.start.html punctuation.definition.tag.begin.html
+#     ^^ text.html.rustblade meta.tag.structure.li.start.html entity.name.tag.html
+#       ^ text.html.rustblade meta.tag.structure.li.start.html punctuation.definition.tag.end.html
+#        ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#          ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#           ^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#               ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                  ^^ text.html.rustblade meta.tag.structure.li.end.html punctuation.definition.tag.begin.html
+#                    ^^ text.html.rustblade meta.tag.structure.li.end.html entity.name.tag.html
+#                      ^ text.html.rustblade meta.tag.structure.li.end.html punctuation.definition.tag.end.html
+>@endforeach
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+></ul>
+#^^ text.html.rustblade meta.tag.structure.ul.end.html punctuation.definition.tag.begin.html
+#  ^^ text.html.rustblade meta.tag.structure.ul.end.html entity.name.tag.html
+#    ^ text.html.rustblade meta.tag.structure.ul.end.html punctuation.definition.tag.end.html
+>@endfragment
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+>

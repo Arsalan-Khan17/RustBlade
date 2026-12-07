@@ -1,0 +1,9 @@
+><nav>Admin tools</nav>
+#^ text.html.rustblade meta.tag.structure.nav.start.html punctuation.definition.tag.begin.html
+# ^^^ text.html.rustblade meta.tag.structure.nav.start.html entity.name.tag.html
+#    ^ text.html.rustblade meta.tag.structure.nav.start.html punctuation.definition.tag.end.html
+#     ^^^^^^^^^^^ text.html.rustblade
+#                ^^ text.html.rustblade meta.tag.structure.nav.end.html punctuation.definition.tag.begin.html
+#                  ^^^ text.html.rustblade meta.tag.structure.nav.end.html entity.name.tag.html
+#                     ^ text.html.rustblade meta.tag.structure.nav.end.html punctuation.definition.tag.end.html
+>

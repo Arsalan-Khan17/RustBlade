@@ -1,0 +1,21 @@
+><x-avatar :name="user.name" class="small" />
+#^ text.html.rustblade meta.tag.component.rustblade punctuation.definition.tag.begin.html
+# ^^^^^^^^ text.html.rustblade meta.tag.component.rustblade entity.name.tag.component.rustblade
+#         ^ text.html.rustblade meta.tag.component.rustblade
+#          ^ text.html.rustblade meta.tag.component.rustblade meta.attribute.bound.rustblade punctuation.definition.attribute.bound.rustblade
+#           ^^^^ text.html.rustblade meta.tag.component.rustblade meta.attribute.bound.rustblade entity.other.attribute-name.bound.rustblade
+#               ^ text.html.rustblade meta.tag.component.rustblade meta.attribute.bound.rustblade punctuation.separator.key-value.html
+#                ^ text.html.rustblade meta.tag.component.rustblade meta.attribute.bound.rustblade string.quoted.double.html punctuation.definition.string.begin.html
+#                 ^^^^ text.html.rustblade meta.tag.component.rustblade meta.attribute.bound.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                     ^ text.html.rustblade meta.tag.component.rustblade meta.attribute.bound.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#                      ^^^^ text.html.rustblade meta.tag.component.rustblade meta.attribute.bound.rustblade meta.embedded.expression.rustblade variable.other.property.rustblade
+#                          ^ text.html.rustblade meta.tag.component.rustblade meta.attribute.bound.rustblade string.quoted.double.html punctuation.definition.string.end.html
+#                           ^ text.html.rustblade meta.tag.component.rustblade
+#                            ^^^^^ text.html.rustblade meta.tag.component.rustblade entity.other.attribute-name.html
+#                                 ^ text.html.rustblade meta.tag.component.rustblade punctuation.separator.key-value.html
+#                                  ^ text.html.rustblade meta.tag.component.rustblade string.quoted.double.html punctuation.definition.string.begin.html
+#                                   ^^^^^ text.html.rustblade meta.tag.component.rustblade string.quoted.double.html
+#                                        ^ text.html.rustblade meta.tag.component.rustblade string.quoted.double.html punctuation.definition.string.end.html
+#                                         ^ text.html.rustblade meta.tag.component.rustblade
+#                                          ^^ text.html.rustblade meta.tag.component.rustblade punctuation.definition.tag.end.html
+>

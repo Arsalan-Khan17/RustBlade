@@ -1,0 +1,39 @@
+><form method="POST" action="/users/7">
+#^ text.html.rustblade meta.tag.structure.form.start.html punctuation.definition.tag.begin.html
+# ^^^^ text.html.rustblade meta.tag.structure.form.start.html entity.name.tag.html
+#     ^ text.html.rustblade meta.tag.structure.form.start.html
+#      ^^^^^^ text.html.rustblade meta.tag.structure.form.start.html meta.attribute.method.html entity.other.attribute-name.html
+#            ^ text.html.rustblade meta.tag.structure.form.start.html meta.attribute.method.html punctuation.separator.key-value.html
+#             ^ text.html.rustblade meta.tag.structure.form.start.html meta.attribute.method.html string.quoted.double.html punctuation.definition.string.begin.html
+#              ^^^^ text.html.rustblade meta.tag.structure.form.start.html meta.attribute.method.html string.quoted.double.html
+#                  ^ text.html.rustblade meta.tag.structure.form.start.html meta.attribute.method.html string.quoted.double.html punctuation.definition.string.end.html
+#                   ^ text.html.rustblade meta.tag.structure.form.start.html
+#                    ^^^^^^ text.html.rustblade meta.tag.structure.form.start.html meta.attribute.action.html entity.other.attribute-name.html
+#                          ^ text.html.rustblade meta.tag.structure.form.start.html meta.attribute.action.html punctuation.separator.key-value.html
+#                           ^ text.html.rustblade meta.tag.structure.form.start.html meta.attribute.action.html string.quoted.double.html punctuation.definition.string.begin.html
+#                            ^^^^^^^^ text.html.rustblade meta.tag.structure.form.start.html meta.attribute.action.html string.quoted.double.html
+#                                    ^ text.html.rustblade meta.tag.structure.form.start.html meta.attribute.action.html string.quoted.double.html punctuation.definition.string.end.html
+#                                     ^ text.html.rustblade meta.tag.structure.form.start.html punctuation.definition.tag.end.html
+>    @method('PUT')
+#^^^^ text.html.rustblade
+#    ^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+#     ^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#           ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#            ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#             ^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                 ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+>    <button>Save</button>
+#^^^^ text.html.rustblade
+#    ^ text.html.rustblade meta.tag.structure.button.start.html punctuation.definition.tag.begin.html
+#     ^^^^^^ text.html.rustblade meta.tag.structure.button.start.html entity.name.tag.html
+#           ^ text.html.rustblade meta.tag.structure.button.start.html punctuation.definition.tag.end.html
+#            ^^^^ text.html.rustblade
+#                ^^ text.html.rustblade meta.tag.structure.button.end.html punctuation.definition.tag.begin.html
+#                  ^^^^^^ text.html.rustblade meta.tag.structure.button.end.html entity.name.tag.html
+#                        ^ text.html.rustblade meta.tag.structure.button.end.html punctuation.definition.tag.end.html
+></form>
+#^^ text.html.rustblade meta.tag.structure.form.end.html punctuation.definition.tag.begin.html
+#  ^^^^ text.html.rustblade meta.tag.structure.form.end.html entity.name.tag.html
+#      ^ text.html.rustblade meta.tag.structure.form.end.html punctuation.definition.tag.end.html
+>

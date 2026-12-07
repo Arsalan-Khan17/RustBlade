@@ -275,7 +275,7 @@ It runs through the real router, `View::into_response`, `Views::find` and the `V
 | R3 | Text-version emails indistinguishable | documented limitation; raise an upstream issue requesting a public `format()` |
 | R4 | `serde_json` `arbitrary_precision` via feature unification | custom serializer handles the token; regression test with the feature on |
 | R5 | Strict semantics (D-1, D-3) add migration friction | per-engine opt-outs; the CLI reports affected spots |
-| R6 | **`.rs` suffix tooling collisions:** editors highlight templates as Rust; GitHub Linguist counts them as Rust; blanket `rustfmt **/*.rs` hooks would fail on them | ship `.gitattributes` (`*.blade.rs linguist-language=Blade`), a VS Code language contribution (later), and document "keep templates out of `src/`" |
+| R6 | **`.rs` suffix tooling collisions:** editors highlight templates as Rust; GitHub Linguist counts them as Rust; blanket `rustfmt **/*.rs` hooks would fail on them | ship `.gitattributes` (`*.blade.rs linguist-language=Blade`), a VS Code language contribution (`editors/vscode`, 0.6), and document "keep templates out of `src/`" |
 | R7 | Expectations of full Blade parity | COMPATIBILITY.md is the single source of truth; no claims without tests |
 | R8 | Hostile templates exhausting the stack or memory | parser nesting caps, render depth, output and iteration limits; fuzzing in M8 |
 

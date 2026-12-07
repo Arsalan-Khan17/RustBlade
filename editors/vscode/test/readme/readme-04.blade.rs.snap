@@ -1,0 +1,187 @@
+>@if(user.role == 'admin')
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#   ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#    ^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#        ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#         ^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.property.rustblade
+#             ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade
+#              ^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade keyword.operator.rustblade
+#                ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade
+#                 ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#                  ^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                       ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                        ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+>    <p>Administrator</p>
+#^^^^ text.html.rustblade
+#    ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.begin.html
+#     ^ text.html.rustblade meta.tag.structure.p.start.html entity.name.tag.html
+#      ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.end.html
+#       ^^^^^^^^^^^^^ text.html.rustblade
+#                    ^^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.begin.html
+#                      ^ text.html.rustblade meta.tag.structure.p.end.html entity.name.tag.html
+#                       ^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.end.html
+>@elseif(user.active && !user.banned)
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#       ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#        ^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#            ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#             ^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.property.rustblade
+#                   ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade
+#                    ^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade keyword.operator.rustblade
+#                      ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade
+#                       ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade keyword.operator.rustblade
+#                        ^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                            ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#                             ^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.property.rustblade
+#                                   ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+>    <p>Member</p>
+#^^^^ text.html.rustblade
+#    ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.begin.html
+#     ^ text.html.rustblade meta.tag.structure.p.start.html entity.name.tag.html
+#      ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.end.html
+#       ^^^^^^ text.html.rustblade
+#             ^^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.begin.html
+#               ^ text.html.rustblade meta.tag.structure.p.end.html entity.name.tag.html
+#                ^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.end.html
+>@else
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+>    <p>Inactive</p>
+#^^^^ text.html.rustblade
+#    ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.begin.html
+#     ^ text.html.rustblade meta.tag.structure.p.start.html entity.name.tag.html
+#      ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.end.html
+#       ^^^^^^^^ text.html.rustblade
+#               ^^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.begin.html
+#                 ^ text.html.rustblade meta.tag.structure.p.end.html entity.name.tag.html
+#                  ^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.end.html
+>@endif
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+>@unless(user.verified)
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#       ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#        ^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#            ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#             ^^^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.property.rustblade
+#                     ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+>    <p>Please verify your email.</p>
+#^^^^ text.html.rustblade
+#    ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.begin.html
+#     ^ text.html.rustblade meta.tag.structure.p.start.html entity.name.tag.html
+#      ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.end.html
+#       ^^^^^^^^^^^^^^^^^^^^^^^^^ text.html.rustblade
+#                                ^^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.begin.html
+#                                  ^ text.html.rustblade meta.tag.structure.p.end.html entity.name.tag.html
+#                                   ^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.end.html
+>@endunless
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+>@isset(user.nickname)
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#      ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#       ^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#           ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#            ^^^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.property.rustblade
+#                    ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+>    <p>Hi {{ user.nickname }}</p>
+#^^^^ text.html.rustblade
+#    ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.begin.html
+#     ^ text.html.rustblade meta.tag.structure.p.start.html entity.name.tag.html
+#      ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.end.html
+#       ^^^ text.html.rustblade
+#          ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#            ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#             ^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                 ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#                  ^^^^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.property.rustblade
+#                          ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                           ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                             ^^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.begin.html
+#                               ^ text.html.rustblade meta.tag.structure.p.end.html entity.name.tag.html
+#                                ^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.end.html
+>@endisset
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+>@switch(user.role)
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#       ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#        ^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#            ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#             ^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.property.rustblade
+#                 ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+>    @case('admin')
+#^^^^ text.html.rustblade
+#    ^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+#     ^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#         ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#          ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#           ^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                 ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+>        <p>Can do anything</p>
+#^^^^^^^^ text.html.rustblade
+#        ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.begin.html
+#         ^ text.html.rustblade meta.tag.structure.p.start.html entity.name.tag.html
+#          ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.end.html
+#           ^^^^^^^^^^^^^^^ text.html.rustblade
+#                          ^^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.begin.html
+#                            ^ text.html.rustblade meta.tag.structure.p.end.html entity.name.tag.html
+#                             ^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.end.html
+>        @break
+#^^^^^^^^ text.html.rustblade
+#        ^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+#         ^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+>    @case('editor')
+#^^^^ text.html.rustblade
+#    ^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+#     ^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#         ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#          ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#           ^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                 ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                  ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+>    @case('author')
+#^^^^ text.html.rustblade
+#    ^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+#     ^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#         ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#          ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#           ^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                 ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                  ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+>        <p>Can write</p>
+#^^^^^^^^ text.html.rustblade
+#        ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.begin.html
+#         ^ text.html.rustblade meta.tag.structure.p.start.html entity.name.tag.html
+#          ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.end.html
+#           ^^^^^^^^^ text.html.rustblade
+#                    ^^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.begin.html
+#                      ^ text.html.rustblade meta.tag.structure.p.end.html entity.name.tag.html
+#                       ^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.end.html
+>        @break
+#^^^^^^^^ text.html.rustblade
+#        ^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+#         ^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+>    @default
+#^^^^ text.html.rustblade
+#    ^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+#     ^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+>        <p>Can read</p>
+#^^^^^^^^ text.html.rustblade
+#        ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.begin.html
+#         ^ text.html.rustblade meta.tag.structure.p.start.html entity.name.tag.html
+#          ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.end.html
+#           ^^^^^^^^ text.html.rustblade
+#                   ^^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.begin.html
+#                     ^ text.html.rustblade meta.tag.structure.p.end.html entity.name.tag.html
+#                      ^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.end.html
+>@endswitch
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+>

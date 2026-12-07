@@ -1,0 +1,560 @@
+{
+  "information_for_contributors": [
+    "The directive names are those in crates/rustblade-core/src/directives.rs;",
+    "scripts/check-directives.mjs checks that they match. See README.md."
+  ],
+  "name": "RustBlade",
+  "scopeName": "text.html.rustblade",
+  "fileTypes": [
+    "blade.rs"
+  ],
+  "injections": {
+    "L:text.html.rustblade - (comment.block.rustblade, meta.embedded.expression.rustblade, meta.embedded.verbatim.rustblade, meta.escaped.rustblade)": {
+      "patterns": [
+        {
+          "include": "#blade"
+        }
+      ]
+    }
+  },
+  "patterns": [
+    {
+      "include": "#blade"
+    },
+    {
+      "include": "text.html.basic"
+    }
+  ],
+  "repository": {
+    "blade": {
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#escaped"
+        },
+        {
+          "include": "#verbatim"
+        },
+        {
+          "include": "#raw-echo"
+        },
+        {
+          "include": "#echo"
+        },
+        {
+          "include": "#directive"
+        },
+        {
+          "include": "#component"
+        }
+      ]
+    },
+    "comment": {
+      "begin": "\\{\\{--",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.comment.begin.rustblade"
+        }
+      },
+      "end": "--\\}\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.comment.end.rustblade"
+        }
+      },
+      "name": "comment.block.rustblade"
+    },
+    "escaped": {
+      "patterns": [
+        {
+          "begin": "(@)(\\{\\{)",
+          "beginCaptures": {
+            "1": {
+              "name": "constant.character.escape.rustblade"
+            }
+          },
+          "end": "\\}\\}",
+          "name": "meta.escaped.rustblade"
+        },
+        {
+          "begin": "(@)(\\{!!)",
+          "beginCaptures": {
+            "1": {
+              "name": "constant.character.escape.rustblade"
+            }
+          },
+          "end": "!!\\}",
+          "name": "meta.escaped.rustblade"
+        },
+        {
+          "match": "(?<![A-Za-z0-9_.\\x{80}-\\x{10FFFF}])(@)(@[A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "constant.character.escape.rustblade"
+            }
+          },
+          "name": "meta.escaped.rustblade"
+        }
+      ]
+    },
+    "verbatim": {
+      "begin": "(?<![A-Za-z0-9_.\\x{80}-\\x{10FFFF}])(@)(verbatim)(?![A-Za-z0-9_])",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.directive.rustblade"
+        },
+        "2": {
+          "name": "keyword.control.directive.rustblade"
+        }
+      },
+      "end": "(@)(endverbatim)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.directive.rustblade"
+        },
+        "2": {
+          "name": "keyword.control.directive.rustblade"
+        }
+      },
+      "name": "meta.directive.verbatim.rustblade",
+      "contentName": "meta.embedded.verbatim.rustblade",
+      "patterns": [
+        {
+          "include": "text.html.basic"
+        }
+      ]
+    },
+    "raw-echo": {
+      "begin": "\\{!!",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.echo.begin.rustblade"
+        }
+      },
+      "end": "!!\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.echo.end.rustblade"
+        }
+      },
+      "name": "meta.echo.raw.rustblade",
+      "contentName": "meta.embedded.expression.rustblade",
+      "patterns": [
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "echo": {
+      "begin": "\\{\\{",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.echo.begin.rustblade"
+        }
+      },
+      "end": "\\}\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.echo.end.rustblade"
+        }
+      },
+      "name": "meta.echo.rustblade",
+      "contentName": "meta.embedded.expression.rustblade",
+      "patterns": [
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "directive": {
+      "patterns": [
+        {
+          "begin": "(?<![A-Za-z0-9_.\\x{80}-\\x{10FFFF}])(@)(choice|endphp|inject|lang|php|use)(?![A-Za-z0-9_])[ \\t]*(\\()",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.directive.rustblade"
+            },
+            "2": {
+              "name": "invalid.illegal.unsupported-directive.rustblade"
+            },
+            "3": {
+              "name": "punctuation.section.arguments.begin.rustblade"
+            }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.arguments.end.rustblade"
+            }
+          },
+          "name": "meta.directive.rustblade",
+          "contentName": "meta.embedded.expression.rustblade",
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "match": "(?<![A-Za-z0-9_.\\x{80}-\\x{10FFFF}])(@)(choice|endphp|inject|lang|php|use)(?![A-Za-z0-9_])",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.directive.rustblade"
+            },
+            "2": {
+              "name": "invalid.illegal.unsupported-directive.rustblade"
+            }
+          },
+          "name": "meta.directive.rustblade"
+        },
+        {
+          "begin": "(?<![A-Za-z0-9_.\\x{80}-\\x{10FFFF}])(@)(auth|aware|break|can|canany|cannot|case|checked|class|component|componentFirst|continue|disabled|each|elseauth|elsecan|elsecanany|elsecannot|elseguest|elseif|empty|env|error|extends|foreach|forelse|fragment|guest|hasSection|if|include|includeFirst|includeIf|includeUnless|includeWhen|isset|js|json|method|prepend|prependOnce|props|push|pushIf|pushOnce|readonly|required|section|sectionMissing|selected|session|slot|stack|style|switch|unless|vite|yield)(?![A-Za-z0-9_])[ \\t]*(\\()",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.directive.rustblade"
+            },
+            "2": {
+              "name": "keyword.control.directive.rustblade"
+            },
+            "3": {
+              "name": "punctuation.section.arguments.begin.rustblade"
+            }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.arguments.end.rustblade"
+            }
+          },
+          "name": "meta.directive.rustblade",
+          "contentName": "meta.embedded.expression.rustblade",
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "match": "(?<![A-Za-z0-9_.\\x{80}-\\x{10FFFF}])(@)(append|auth|aware|break|can|canany|cannot|case|checked|class|component|componentFirst|continue|csrf|default|disabled|each|else|elseauth|elsecan|elsecanany|elsecannot|elseguest|elseif|empty|endComponentFirst|endPrependOnce|endPushIf|endPushOnce|endauth|endcan|endcanany|endcannot|endcomponent|endempty|endenv|enderror|endforeach|endforelse|endfragment|endguest|endif|endisset|endonce|endprepend|endproduction|endpush|endsection|endsession|endslot|endswitch|endunless|env|error|extends|foreach|forelse|fragment|guest|hasSection|if|include|includeFirst|includeIf|includeUnless|includeWhen|isset|js|json|method|once|overwrite|parent|prepend|prependOnce|production|props|push|pushIf|pushOnce|readonly|required|section|sectionMissing|selected|session|show|slot|stack|stop|style|switch|unless|vite|yield)(?![A-Za-z0-9_])",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.directive.rustblade"
+            },
+            "2": {
+              "name": "keyword.control.directive.rustblade"
+            }
+          },
+          "name": "meta.directive.rustblade"
+        },
+        {
+          "begin": "(?<![A-Za-z0-9_.\\x{80}-\\x{10FFFF}])(@)([A-Za-z_][A-Za-z0-9_]*)(\\()",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.directive.rustblade"
+            },
+            "2": {
+              "name": "entity.name.function.directive.custom.rustblade"
+            },
+            "3": {
+              "name": "punctuation.section.arguments.begin.rustblade"
+            }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.arguments.end.rustblade"
+            }
+          },
+          "name": "meta.directive.custom.rustblade",
+          "contentName": "meta.embedded.expression.rustblade",
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
+        }
+      ]
+    },
+    "component": {
+      "begin": "(</?)(x-[A-Za-z][A-Za-z0-9_\\-.:]*)",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.html"
+        },
+        "2": {
+          "name": "entity.name.tag.component.rustblade"
+        }
+      },
+      "end": "(/?>)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.end.html"
+        }
+      },
+      "name": "meta.tag.component.rustblade",
+      "patterns": [
+        {
+          "begin": "(:)([A-Za-z_][A-Za-z0-9_\\-.:]*)\\s*(=)\\s*(\")",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.attribute.bound.rustblade"
+            },
+            "2": {
+              "name": "entity.other.attribute-name.bound.rustblade"
+            },
+            "3": {
+              "name": "punctuation.separator.key-value.html"
+            },
+            "4": {
+              "name": "string.quoted.double.html punctuation.definition.string.begin.html"
+            }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": {
+              "name": "string.quoted.double.html punctuation.definition.string.end.html"
+            }
+          },
+          "name": "meta.attribute.bound.rustblade",
+          "contentName": "meta.embedded.expression.rustblade",
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "begin": "(:)([A-Za-z_][A-Za-z0-9_\\-.:]*)\\s*(=)\\s*(')",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.attribute.bound.rustblade"
+            },
+            "2": {
+              "name": "entity.other.attribute-name.bound.rustblade"
+            },
+            "3": {
+              "name": "punctuation.separator.key-value.html"
+            },
+            "4": {
+              "name": "string.quoted.single.html punctuation.definition.string.begin.html"
+            }
+          },
+          "end": "'",
+          "endCaptures": {
+            "0": {
+              "name": "string.quoted.single.html punctuation.definition.string.end.html"
+            }
+          },
+          "name": "meta.attribute.bound.rustblade",
+          "contentName": "meta.embedded.expression.rustblade",
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "match": "[^\\s\"\\'<>/=]+",
+          "name": "entity.other.attribute-name.html"
+        },
+        {
+          "match": "=",
+          "name": "punctuation.separator.key-value.html"
+        },
+        {
+          "begin": "\"",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.html"
+            }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.html"
+            }
+          },
+          "name": "string.quoted.double.html"
+        },
+        {
+          "begin": "'",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.html"
+            }
+          },
+          "end": "'",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.html"
+            }
+          },
+          "name": "string.quoted.single.html"
+        }
+      ]
+    },
+    "expression": {
+      "patterns": [
+        {
+          "begin": "'",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.rustblade"
+            }
+          },
+          "end": "'",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.rustblade"
+            }
+          },
+          "name": "string.quoted.single.rustblade",
+          "patterns": [
+            {
+              "match": "\\\\.",
+              "name": "constant.character.escape.rustblade"
+            }
+          ]
+        },
+        {
+          "begin": "\"",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.rustblade"
+            }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.rustblade"
+            }
+          },
+          "name": "string.quoted.double.rustblade",
+          "patterns": [
+            {
+              "match": "\\\\.",
+              "name": "constant.character.escape.rustblade"
+            }
+          ]
+        },
+        {
+          "match": "\\b[0-9]+(?:\\.[0-9]+)?\\b",
+          "name": "constant.numeric.rustblade"
+        },
+        {
+          "match": "\\b(?:true|false|null)\\b",
+          "name": "constant.language.rustblade"
+        },
+        {
+          "match": "\\bas\\b",
+          "name": "keyword.operator.as.rustblade"
+        },
+        {
+          "match": "\\$[A-Za-z_][A-Za-z0-9_]*",
+          "name": "variable.other.php.rustblade"
+        },
+        {
+          "match": "(\\??\\.)([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.rustblade"
+            },
+            "2": {
+              "name": "entity.name.function.rustblade"
+            }
+          }
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()",
+          "name": "entity.name.function.rustblade"
+        },
+        {
+          "match": "(\\??\\.)([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.rustblade"
+            },
+            "2": {
+              "name": "variable.other.property.rustblade"
+            }
+          }
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*",
+          "name": "variable.other.rustblade"
+        },
+        {
+          "match": "=>",
+          "name": "punctuation.separator.key-value.rustblade"
+        },
+        {
+          "match": "===|!==|==|!=|<=|>=|&&|\\|\\||\\?\\?|\\?:|->|::|[-+*/%!<>?:&|]",
+          "name": "keyword.operator.rustblade"
+        },
+        {
+          "match": ",",
+          "name": "punctuation.separator.comma.rustblade"
+        },
+        {
+          "begin": "\\(",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.parens.begin.rustblade"
+            }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.parens.end.rustblade"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "begin": "\\[",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.brackets.begin.rustblade"
+            }
+          },
+          "end": "\\]",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.brackets.end.rustblade"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "begin": "\\{",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.braces.begin.rustblade"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.braces.end.rustblade"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

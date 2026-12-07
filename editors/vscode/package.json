@@ -1,0 +1,55 @@
+{
+  "name": "rustblade",
+  "displayName": "RustBlade",
+  "description": "Syntax highlighting for RustBlade templates (.blade.rs)",
+  "version": "0.1.0",
+  "publisher": "rustblade",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Arsalan-Khan17/RustBlade.git",
+    "directory": "editors/vscode"
+  },
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "rustblade",
+        "aliases": [
+          "RustBlade",
+          "rustblade"
+        ],
+        "extensions": [
+          ".blade.rs"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "rustblade",
+        "scopeName": "text.html.rustblade",
+        "path": "./syntaxes/rustblade.tmLanguage.json",
+        "embeddedLanguages": {
+          "source.css": "css",
+          "source.js": "javascript"
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "check": "node scripts/check-directives.mjs && node scripts/readme-examples.mjs --check",
+    "pretest": "node scripts/fetch-html-grammar.mjs",
+    "test": "npm run check && vscode-tmgrammar-test -g test/grammars/html.tmLanguage.json \"test/unit/*.test.blade.rs\" && vscode-tmgrammar-snap -s text.html.rustblade -g test/grammars/html.tmLanguage.json \"test/readme/*.blade.rs\"",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "4.1.1",
+    "vscode-tmgrammar-test": "0.1.3"
+  }
+}

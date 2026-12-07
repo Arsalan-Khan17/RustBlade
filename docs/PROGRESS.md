@@ -1,5 +1,47 @@
 # RustBlade Progress Log
 
+## 0.6, step 2: editor support
+
+**Date:** 2026-12-08
+
+**Today, before the change:**
+- **VS Code** had no RustBlade support; it opened `.blade.rs` files as Rust.
+- **GitHub:** this repository's `.gitattributes` already marks `*.blade.rs` as Blade. GitHub's languages API counts 28,326 bytes of Blade for the repository, so the line works. Applications weren't told about it.
+
+**Built:**
+- **`editors/vscode`**, a VS Code extension, version 0.1.0, versioned separately from the crates:
+  - a TextMate grammar (`text.html.rustblade`) on top of VS Code's HTML grammar;
+  - a language configuration: `{{-- --}}` comments, brackets, and auto-closing pairs.
+- **What the grammar covers:**
+  - echoes, raw echoes and comments, including inside HTML attribute values and tags;
+  - expressions in echoes, directive arguments and bound component attributes;
+  - every directive in `directives.rs`, including the six RustBlade recognises but doesn't support, which are marked invalid;
+  - the lexer's rule that a word character or `.` before `@` makes it text;
+  - `@@`, `@{{`, `@{!!` and `@verbatim`;
+  - component and slot tags, and `:bound` and `::passthrough` attributes.
+- **Not covered:** a custom directive without arguments. The grammar can't know which names an application registers, so only `@name(…)` is shown as a custom directive.
+- **The `.vsix`:** CI builds it as an artifact. It isn't on the Marketplace, because publishing needs a publisher account; that is the owner's decision.
+- **GitHub:** the README now shows the `.gitattributes` lines for applications.
+- **File association:** VS Code's source picks the language with the longest matching extension, so `.blade.rs` opens as RustBlade rather than Rust. This is from `languagesAssociations.ts`, not tried in a running VS Code here.
+
+**Tests**, run by `npm test` and by a new CI job, `editor`:
+- **Unit tests:** 4 files with assertions on the scopes of each construct in the README examples, plus negative cases: an email address, `a.@if`, `me@include(x)`, CSS `@media`, Alpine `@click`, `@else (…)` whose parentheses are text, and `@ifx`.
+- **Snapshot tests:** the 36 RustBlade examples in the README, tokenised and compared with reviewed snapshots. The one `.blade.php` example, a Laravel view shown as migration input, is skipped.
+- **Sync checks:**
+  - the grammar's directive lists must equal the 103 entries in `directives.rs`;
+  - `test/readme/` must match the README.
+- **Engine:** the tests use `vscode-tmgrammar-test` 0.1.3, which runs VS Code's `vscode-textmate`.
+- **HTML grammar:** VS Code's, downloaded at a pinned commit and checked against its SHA-256.
+
+**The tests catch real breakage.** Three deliberate breaks of the grammar each failed the tests:
+- removing the word-character rule before `@`: 4 failing assertions;
+- removing the `@verbatim` rule: 6;
+- removing the injection that highlights inside HTML: 24.
+
+**Next:** step 3, measuring where rustc points for errors in compiled templates.
+
+---
+
 ## 0.6, step 1: `rustblade check` reports every error
 
 **Date:** 2026-12-07

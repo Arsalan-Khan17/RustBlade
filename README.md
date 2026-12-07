@@ -827,6 +827,17 @@ Eight constructs had exact equivalents. `$total + 1` did not, so it is kept as w
 
 <!-- /examples -->
 
+## Editor support
+
+**VS Code:** [`editors/vscode`](editors/vscode) is an extension that highlights `.blade.rs` templates: echoes, directives, expressions, components and escapes, on top of VS Code's HTML grammar. It isn't on the Marketplace yet; its README says how to build and install it.
+
+**GitHub:** add these lines to your application's `.gitattributes`, so GitHub counts and highlights `.blade.rs` files as Blade rather than Rust:
+
+```gitattributes
+*.blade.rs linguist-language=Blade
+*.blade.rs linguist-detectable=true
+```
+
 ## Documentation
 
 | Document | Contents |

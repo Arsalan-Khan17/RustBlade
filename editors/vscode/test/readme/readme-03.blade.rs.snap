@@ -1,0 +1,143 @@
+><p>{{ user.nickname ?? 'Guest' }}</p>
+#^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.begin.html
+# ^ text.html.rustblade meta.tag.structure.p.start.html entity.name.tag.html
+#  ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.end.html
+#   ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#     ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#      ^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#          ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#           ^^^^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.property.rustblade
+#                   ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                    ^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade keyword.operator.rustblade
+#                      ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                       ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#                        ^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                             ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                              ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                               ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                                 ^^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.begin.html
+#                                   ^ text.html.rustblade meta.tag.structure.p.end.html entity.name.tag.html
+#                                    ^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.end.html
+><p>{{ user.address?.city ?? 'No city' }}</p>
+#^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.begin.html
+# ^ text.html.rustblade meta.tag.structure.p.start.html entity.name.tag.html
+#  ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.end.html
+#   ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#     ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#      ^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#          ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#           ^^^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.property.rustblade
+#                  ^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#                    ^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.property.rustblade
+#                        ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                         ^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade keyword.operator.rustblade
+#                           ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                            ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#                             ^^^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                                    ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                                     ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                                      ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                                        ^^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.begin.html
+#                                          ^ text.html.rustblade meta.tag.structure.p.end.html entity.name.tag.html
+#                                           ^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.end.html
+><p>{{ user.name.to_uppercase() }} wrote {{ user.posts.len() }} posts; the latest is {{ user.posts[-1] }}.</p>
+#^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.begin.html
+# ^ text.html.rustblade meta.tag.structure.p.start.html entity.name.tag.html
+#  ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.end.html
+#   ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#     ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#      ^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#          ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#           ^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.property.rustblade
+#               ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#                ^^^^^^^^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade entity.name.function.rustblade
+#                            ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.parens.begin.rustblade
+#                             ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.parens.end.rustblade
+#                              ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                               ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                                 ^^^^^^^ text.html.rustblade
+#                                        ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#                                          ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                                           ^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                                               ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#                                                ^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.property.rustblade
+#                                                     ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#                                                      ^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade entity.name.function.rustblade
+#                                                         ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.parens.begin.rustblade
+#                                                          ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.parens.end.rustblade
+#                                                           ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                                                            ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                                                              ^^^^^^^^^^^^^^^^^^^^^^ text.html.rustblade
+#                                                                                    ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#                                                                                      ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                                                                                       ^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                                                                                           ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#                                                                                            ^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.property.rustblade
+#                                                                                                 ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.brackets.begin.rustblade
+#                                                                                                  ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade keyword.operator.rustblade
+#                                                                                                   ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade constant.numeric.rustblade
+#                                                                                                    ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.brackets.end.rustblade
+#                                                                                                     ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                                                                                                      ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                                                                                                        ^ text.html.rustblade
+#                                                                                                         ^^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.begin.html
+#                                                                                                           ^ text.html.rustblade meta.tag.structure.p.end.html entity.name.tag.html
+#                                                                                                            ^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.end.html
+><p>{{ user.posts.len() > 2 && !user.banned }} {{ format('{:.2}', user.score) }} {{ user.score.round() }}</p>
+#^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.begin.html
+# ^ text.html.rustblade meta.tag.structure.p.start.html entity.name.tag.html
+#  ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.end.html
+#   ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#     ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#      ^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#          ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#           ^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.property.rustblade
+#                ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#                 ^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade entity.name.function.rustblade
+#                    ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.parens.begin.rustblade
+#                     ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.parens.end.rustblade
+#                      ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                       ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade keyword.operator.rustblade
+#                        ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                         ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade constant.numeric.rustblade
+#                          ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                           ^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade keyword.operator.rustblade
+#                             ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                              ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade keyword.operator.rustblade
+#                               ^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                                   ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#                                    ^^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.property.rustblade
+#                                          ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                                           ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                                             ^ text.html.rustblade
+#                                              ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#                                                ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                                                 ^^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade entity.name.function.rustblade
+#                                                       ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.parens.begin.rustblade
+#                                                        ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#                                                         ^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                                                              ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                                                               ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.separator.comma.rustblade
+#                                                                ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                                                                 ^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                                                                     ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#                                                                      ^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.property.rustblade
+#                                                                           ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.parens.end.rustblade
+#                                                                            ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                                                                             ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                                                                               ^ text.html.rustblade
+#                                                                                ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#                                                                                  ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                                                                                   ^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                                                                                       ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#                                                                                        ^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.property.rustblade
+#                                                                                             ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#                                                                                              ^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade entity.name.function.rustblade
+#                                                                                                   ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.parens.begin.rustblade
+#                                                                                                    ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.parens.end.rustblade
+#                                                                                                     ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                                                                                                      ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                                                                                                        ^^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.begin.html
+#                                                                                                          ^ text.html.rustblade meta.tag.structure.p.end.html entity.name.tag.html
+#                                                                                                           ^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.end.html
+>

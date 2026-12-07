@@ -27,7 +27,9 @@ cargo test --workspace
 cargo doc --workspace --no-deps
 ```
 
-Changes to escaping or output contexts must also pass the browser tests; see `tests/browser/README.md`. Snapshot changes are reviewed with `cargo insta review`.
+Changes to escaping or output contexts must also pass the browser tests; see `tests/browser/README.md`.
+
+Changes to a ```` ```blade ```` example in `README.md`, or to the directives in `crates/rustblade-core/src/directives.rs`, also need the editor grammar's tests updated; see `editors/vscode/README.md`. Snapshot changes are reviewed with `cargo insta review`.
 
 Changes to the parser, the renderer or the migration tool should also get a short fuzzing run; see `fuzz/README.md`. Changes that may affect performance can be measured with `cargo bench -p rustblade-benchmarks`; see `benchmarks/README.md`. Never state a performance claim that isn't backed by a measurement recorded there.
 

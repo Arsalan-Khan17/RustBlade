@@ -1,0 +1,103 @@
+><a href="{{ route('articles', { 'tag': 'rust' }) }}">Rust</a>
+#^ text.html.rustblade meta.tag.inline.a.start.html punctuation.definition.tag.begin.html
+# ^ text.html.rustblade meta.tag.inline.a.start.html entity.name.tag.html
+#  ^ text.html.rustblade meta.tag.inline.a.start.html
+#   ^^^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html entity.other.attribute-name.html
+#       ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html punctuation.separator.key-value.html
+#        ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html punctuation.definition.string.begin.html
+#         ^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#           ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade
+#            ^^^^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade entity.name.function.rustblade
+#                 ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.parens.begin.rustblade
+#                  ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#                   ^^^^^^^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                           ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                            ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade punctuation.separator.comma.rustblade
+#                             ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade
+#                              ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.braces.begin.rustblade
+#                               ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade
+#                                ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#                                 ^^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                                    ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                                     ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade keyword.operator.rustblade
+#                                      ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade
+#                                       ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#                                        ^^^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                                            ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                                             ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade
+#                                              ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.braces.end.rustblade
+#                                               ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.parens.end.rustblade
+#                                                ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade
+#                                                 ^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                                                   ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html punctuation.definition.string.end.html
+#                                                    ^ text.html.rustblade meta.tag.inline.a.start.html punctuation.definition.tag.end.html
+#                                                     ^^^^ text.html.rustblade
+#                                                         ^^ text.html.rustblade meta.tag.inline.a.end.html punctuation.definition.tag.begin.html
+#                                                           ^ text.html.rustblade meta.tag.inline.a.end.html entity.name.tag.html
+#                                                            ^ text.html.rustblade meta.tag.inline.a.end.html punctuation.definition.tag.end.html
+><a href="{{ route('articles.show', [article]) }}">{{ article.title }}</a>
+#^ text.html.rustblade meta.tag.inline.a.start.html punctuation.definition.tag.begin.html
+# ^ text.html.rustblade meta.tag.inline.a.start.html entity.name.tag.html
+#  ^ text.html.rustblade meta.tag.inline.a.start.html
+#   ^^^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html entity.other.attribute-name.html
+#       ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html punctuation.separator.key-value.html
+#        ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html punctuation.definition.string.begin.html
+#         ^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#           ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade
+#            ^^^^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade entity.name.function.rustblade
+#                 ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.parens.begin.rustblade
+#                  ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#                   ^^^^^^^^^^^^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                                ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                                 ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade punctuation.separator.comma.rustblade
+#                                  ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade
+#                                   ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.brackets.begin.rustblade
+#                                    ^^^^^^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                                           ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.brackets.end.rustblade
+#                                            ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.parens.end.rustblade
+#                                             ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade
+#                                              ^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                                                ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html punctuation.definition.string.end.html
+#                                                 ^ text.html.rustblade meta.tag.inline.a.start.html punctuation.definition.tag.end.html
+#                                                  ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#                                                    ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                                                     ^^^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                                                            ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.accessor.rustblade
+#                                                             ^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.property.rustblade
+#                                                                  ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                                                                   ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                                                                     ^^ text.html.rustblade meta.tag.inline.a.end.html punctuation.definition.tag.begin.html
+#                                                                       ^ text.html.rustblade meta.tag.inline.a.end.html entity.name.tag.html
+#                                                                        ^ text.html.rustblade meta.tag.inline.a.end.html punctuation.definition.tag.end.html
+><a href="{{ route('articles.show', [article], false) }}">relative</a>
+#^ text.html.rustblade meta.tag.inline.a.start.html punctuation.definition.tag.begin.html
+# ^ text.html.rustblade meta.tag.inline.a.start.html entity.name.tag.html
+#  ^ text.html.rustblade meta.tag.inline.a.start.html
+#   ^^^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html entity.other.attribute-name.html
+#       ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html punctuation.separator.key-value.html
+#        ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html punctuation.definition.string.begin.html
+#         ^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#           ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade
+#            ^^^^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade entity.name.function.rustblade
+#                 ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.parens.begin.rustblade
+#                  ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#                   ^^^^^^^^^^^^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                                ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                                 ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade punctuation.separator.comma.rustblade
+#                                  ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade
+#                                   ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.brackets.begin.rustblade
+#                                    ^^^^^^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                                           ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.brackets.end.rustblade
+#                                            ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade punctuation.separator.comma.rustblade
+#                                             ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade
+#                                              ^^^^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade constant.language.rustblade
+#                                                   ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.parens.end.rustblade
+#                                                    ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade meta.embedded.expression.rustblade
+#                                                     ^^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                                                       ^ text.html.rustblade meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html punctuation.definition.string.end.html
+#                                                        ^ text.html.rustblade meta.tag.inline.a.start.html punctuation.definition.tag.end.html
+#                                                         ^^^^^^^^ text.html.rustblade
+#                                                                 ^^ text.html.rustblade meta.tag.inline.a.end.html punctuation.definition.tag.begin.html
+#                                                                   ^ text.html.rustblade meta.tag.inline.a.end.html entity.name.tag.html
+#                                                                    ^ text.html.rustblade meta.tag.inline.a.end.html punctuation.definition.tag.end.html
+>

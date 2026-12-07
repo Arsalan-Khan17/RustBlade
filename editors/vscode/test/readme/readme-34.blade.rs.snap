@@ -1,0 +1,39 @@
+>@component('alerts.box', { type: 'error' })
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#          ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#           ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#            ^^^^^^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                      ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                       ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade punctuation.separator.comma.rustblade
+#                        ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade
+#                         ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade punctuation.section.braces.begin.rustblade
+#                          ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade
+#                           ^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#                               ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade keyword.operator.rustblade
+#                                ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade
+#                                 ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#                                  ^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#                                       ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#                                        ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade
+#                                         ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade punctuation.section.braces.end.rustblade
+#                                          ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+>@slot('title')
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+#     ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.begin.rustblade
+#      ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.begin.rustblade
+#       ^^^^^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade
+#            ^ text.html.rustblade meta.directive.rustblade meta.embedded.expression.rustblade string.quoted.single.rustblade punctuation.definition.string.end.rustblade
+#             ^ text.html.rustblade meta.directive.rustblade punctuation.section.arguments.end.rustblade
+>Oops
+#^^^^^ text.html.rustblade
+>@endslot
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+>Something went wrong.
+#^^^^^^^^^^^^^^^^^^^^^^ text.html.rustblade
+>@endcomponent
+#^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
+# ^^^^^^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
+>

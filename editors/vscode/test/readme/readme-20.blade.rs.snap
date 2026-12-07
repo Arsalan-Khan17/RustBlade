@@ -1,0 +1,24 @@
+><x-menu color="purple">
+#^ text.html.rustblade meta.tag.component.rustblade punctuation.definition.tag.begin.html
+# ^^^^^^ text.html.rustblade meta.tag.component.rustblade entity.name.tag.component.rustblade
+#       ^ text.html.rustblade meta.tag.component.rustblade
+#        ^^^^^ text.html.rustblade meta.tag.component.rustblade entity.other.attribute-name.html
+#             ^ text.html.rustblade meta.tag.component.rustblade punctuation.separator.key-value.html
+#              ^ text.html.rustblade meta.tag.component.rustblade string.quoted.double.html punctuation.definition.string.begin.html
+#               ^^^^^^ text.html.rustblade meta.tag.component.rustblade string.quoted.double.html
+#                     ^ text.html.rustblade meta.tag.component.rustblade string.quoted.double.html punctuation.definition.string.end.html
+#                      ^ text.html.rustblade meta.tag.component.rustblade punctuation.definition.tag.end.html
+>    <x-menu-item>Home</x-menu-item>
+#^^^^ text.html.rustblade
+#    ^ text.html.rustblade meta.tag.component.rustblade punctuation.definition.tag.begin.html
+#     ^^^^^^^^^^^ text.html.rustblade meta.tag.component.rustblade entity.name.tag.component.rustblade
+#                ^ text.html.rustblade meta.tag.component.rustblade punctuation.definition.tag.end.html
+#                 ^^^^ text.html.rustblade
+#                     ^^ text.html.rustblade meta.tag.component.rustblade punctuation.definition.tag.begin.html
+#                       ^^^^^^^^^^^ text.html.rustblade meta.tag.component.rustblade entity.name.tag.component.rustblade
+#                                  ^ text.html.rustblade meta.tag.component.rustblade punctuation.definition.tag.end.html
+></x-menu>
+#^^ text.html.rustblade meta.tag.component.rustblade punctuation.definition.tag.begin.html
+#  ^^^^^^ text.html.rustblade meta.tag.component.rustblade entity.name.tag.component.rustblade
+#        ^ text.html.rustblade meta.tag.component.rustblade punctuation.definition.tag.end.html
+>

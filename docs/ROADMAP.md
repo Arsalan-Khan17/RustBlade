@@ -140,7 +140,7 @@ Planned 2026-12-07, after 0.5.0. Each step starts from what exists today, measur
      - Other directive and tag errors are recorded, and parsing continues with the next token.
      - `check` gains `--directive`/`--if-directive`.
    - **What stays a single error:** lexer errors (an unterminated `{{` or string), because they leave the rest of the file's structure unknown. Any knock-on errors that remain are listed in `docs/SYNTAX.md`.
-2. **Editor support.**
+2. **Editor support.** **Done** (2026-12-08): `editors/vscode`, tested in CI against every README example; publishing to the Marketplace is the owner's decision.
    - **Today:** none.
    - **The work:**
      - a TextMate grammar for `.blade.rs`, packaged as a VS Code extension;
