@@ -1,6 +1,8 @@
 # Public API
 
-What each crate promises, and the complete list of its public items. The listings in `docs/api/` are generated with [`cargo public-api`](https://github.com/cargo-public-api/cargo-public-api) (`-sss`: items only, no blanket or auto-trait impls). CI regenerates them and fails if they differ, so they always match the code. A change to a listing in a pull request is a change to the API, and it is reviewed as one.
+What each crate promises, and the complete list of its public items.
+
+**Examples:** every public item of `rustblade`, including what it re-exports from `rustblade-core`, has an example in its documentation (0.6). The examples run as doctests. CI's `public-api` job runs `scripts/count-examples.py` on rustdoc's JSON and fails if an item has none. The listings in `docs/api/` are generated with [`cargo public-api`](https://github.com/cargo-public-api/cargo-public-api) (`-sss`: items only, no blanket or auto-trait impls). CI regenerates them and fails if they differ, so they always match the code. A change to a listing in a pull request is a change to the API, and it is reviewed as one.
 
 To regenerate (needs nightly Rust for rustdoc JSON):
 

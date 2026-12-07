@@ -20,6 +20,17 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
   - The error code is now E0277 instead of E0599.
 - `docs/COMPILED.md` has a new section, "Compile errors", on where rustc reports type errors in templates and why.
 
+### Documentation
+
+- **`docs/GUIDE.md`:** a guide from a first template to a framework application, covering both modes, Laravel Rust, Axum and migration. Its examples that use only `rustblade` run as doctests.
+- **Every public item of `rustblade` has an example**, 198 of 198 (13 before). That includes what it re-exports from `rustblade-core`.
+  - All are doctests.
+  - CI fails if an item loses its example (`scripts/count-examples.py`).
+- Writing the examples corrected three statements:
+  - `Error`'s documented help text;
+  - `Builder::max_depth` now says the template itself is the first level;
+  - an example on `compiled::Attributes::merge` shows that `merge`'s defaults come first, as in Blade.
+
 ## [0.5.0] - 2026-12-06
 
 Performance, and `Blade::if`. Runtime templates now take 1.05–1.33× MiniJinja's time on loops, includes and components on GitHub's runners (from 2.16–2.51× on one machine for 0.4.0), and CI checks every change against a stored baseline. Nothing in the public API breaks.

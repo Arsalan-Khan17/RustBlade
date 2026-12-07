@@ -36,6 +36,11 @@
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
 
+// So are docs/GUIDE.md's, which use only this crate.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/GUIDE.md")]
+struct GuideDoctests;
+
 mod cache;
 pub mod compiled;
 mod components;

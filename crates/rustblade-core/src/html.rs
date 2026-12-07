@@ -6,22 +6,51 @@ use std::sync::Arc;
 /// Ordinary strings are never trusted: `{{ }}` escapes them and `{!! !!}` refuses them. Wrap
 /// markup in `Html` only when it is safe, such as markup your own code produced or sanitised.
 /// Wrapping user input in `Html` allows cross-site scripting.
+///
+/// ```
+/// use rustblade_core::{Html, escape_html};
+///
+/// // Markup your own code builds, with untrusted parts escaped.
+/// let name = "<script>";
+/// let badge = Html::trusted(format!("<b>{}</b>", escape_html(name)));
+/// assert_eq!(badge.as_str(), "<b>&lt;script&gt;</b>");
+/// ```
 #[derive(Clone, Default, PartialEq, Eq, Hash)]
 pub struct Html(Arc<str>);
 
 impl Html {
     /// Marks `markup` as trusted HTML.
+    ///
+    /// ```
+    /// use rustblade_core::Html;
+    ///
+    /// let icon = Html::trusted("<svg aria-hidden=\"true\"></svg>");
+    /// assert_eq!(icon.to_string(), "<svg aria-hidden=\"true\"></svg>");
+    /// ```
     pub fn trusted(markup: impl Into<String>) -> Self {
         Self(Arc::from(markup.into()))
     }
 
     /// The markup.
+    ///
+    /// ```
+    /// use rustblade_core::Html;
+    ///
+    /// assert_eq!(Html::trusted("<br>").as_str(), "<br>");
+    /// ```
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
     }
 
     /// Whether the markup is empty.
+    ///
+    /// ```
+    /// use rustblade_core::Html;
+    ///
+    /// assert!(Html::trusted("").is_empty());
+    /// assert!(!Html::trusted(" ").is_empty());
+    /// ```
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
@@ -45,6 +74,12 @@ impl fmt::Debug for Html {
 ///
 /// This is **not** enough for unquoted attributes, `<script>`, `<style>` or URL values; see
 /// `docs/SECURITY.md`.
+///
+/// ```
+/// use rustblade_core::escape_html;
+///
+/// assert_eq!(escape_html("Tom & \"Jerry\" <3"), "Tom &amp; &quot;Jerry&quot; &lt;3");
+/// ```
 #[must_use]
 pub fn escape_html(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + text.len() / 8);

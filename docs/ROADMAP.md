@@ -149,7 +149,7 @@ Planned 2026-12-07, after 0.5.0. Each step starts from what exists today, measur
 3. **Errors in compiled templates point at the template.** **Done** (2026-12-08), measured. The location can't move on stable Rust; the message for an unprintable value is fixed. See `docs/COMPILED.md`, "Compile errors".
    - **First, measure:** where rustc points today for a type error in a `view!` template (a wrong method, a wrong type in `@if`).
    - **Then the work:** improve what the compiler allows. On stable Rust a procedural macro can't make a span in another file, so the likely improvement is the message (naming `template:line`), not the location. The step reports which.
-4. **Documentation.**
+4. **Documentation.** **Done** (2026-12-08): `docs/GUIDE.md`, and examples on 198 of 198 public items of `rustblade` (13 before), checked in CI.
    - **Today:** every public item is documented; CI denies `missing_docs`.
    - **The work:**
      - a guide covering both modes, Laravel Rust, Axum and migration;

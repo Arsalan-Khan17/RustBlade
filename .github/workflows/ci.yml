@@ -184,6 +184,12 @@ jobs:
           done
       - name: Fail if they changed
         run: git diff --exit-code -- docs/api
+      - name: Every public item of rustblade has an example
+        run: |
+          for c in rustblade rustblade-core; do
+            cargo +nightly-2026-12-02 rustdoc -p "$c" --all-features -- -Z unstable-options --output-format json
+          done
+          python3 scripts/count-examples.py target/doc --check
 
   publish-dry-run:
     name: Publish dry run (all crates)

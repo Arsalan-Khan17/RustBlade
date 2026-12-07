@@ -1,5 +1,50 @@
 # RustBlade Progress Log
 
+## 0.6, step 4: documentation
+
+**Date:** 2026-12-08
+
+**Counted first.**
+- **What counts as a public item:** everything reachable from `rustblade`'s root, including what it re-exports from `rustblade-core`. That covers modules, types, traits, functions, macros, constants, inherent methods and trait items. Hidden items, fields, variants and trait-impl methods aren't counted.
+- **How it's counted:** a script reads rustdoc's JSON (`scripts/count-examples.py`). Rustdoc's own `missing_doc_code_examples` lint only checks items defined in public modules, so it saw 53 of the gaps.
+- **Today:** 198 public items, 13 with an example, 185 without.
+
+**Built:**
+- **Examples on all 185:** 198 of 198 now have one, and all are doctests.
+  - Most render a template and assert the output.
+  - The constants show their value and how to change it.
+  - Filesystem examples write to a temporary directory.
+  - Compiled-template examples use five small components in `crates/rustblade/tests/compiled/docs`.
+- **CI:** the `public-api` job, already on a pinned nightly, runs the script with `--check`, so an item without an example fails the build.
+- **`docs/GUIDE.md`:** install; the two modes; a first runtime template; layouts and components; errors and reload; helpers and directives; compiled templates; Laravel Rust; Axum and Actix Web; migration; editor support.
+  - Its 9 examples that use only `rustblade` run as doctests, through `include_str!` as the README's do.
+  - The 2 framework examples are copies of the doctested ones in the adapters' READMEs. They are marked `ignore`, because `rustblade`'s doctests can't depend on the adapters.
+
+**Found while writing the examples**, and corrected:
+- **`Error`'s documented help text** was older than what RustBlade prints: "…or check its spelling" is now "…check its spelling, or write `usr ?? default`".
+- **`Builder::max_depth`** didn't say that the template itself counts. Measured: `max_depth(3)` allows two nested blocks. The doc now says so.
+- **Several first drafts were wrong in the same way.** They wrote `text@endif`, which, as in Blade, is text, because a letter comes before the `@`. The examples now put a space or a tag before the directive.
+- **Behaviour the examples now show:**
+  - an empty attribute bag leaves the template's space (`<span >`);
+  - `merge`'s defaults come first, as in Laravel's `array_merge($defaults, $attributes)`;
+  - one route parameter is a list of one;
+  - compiled templates take `@env("local")` with a Rust string.
+
+**Tests:**
+- All 607 tests pass, up from 413: the 185 examples and the guide's 9 are new.
+- The 2 framework examples in the guide are ignored, as intended.
+- clippy and fmt are clean.
+
+**0.6 is complete.** All four steps are done, and the acceptance criteria are met:
+- `check` reports five errors in the five-error file;
+- the grammar's tests cover the README's examples;
+- step 3's measurement is recorded;
+- the guide exists, and every public item of `rustblade` has an example.
+
+**Next:** releasing 0.6.0, when the owner decides.
+
+---
+
 ## 0.6, step 3: errors in compiled templates, measured
 
 **Date:** 2026-12-08

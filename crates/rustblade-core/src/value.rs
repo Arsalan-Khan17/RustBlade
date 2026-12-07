@@ -7,51 +7,131 @@ use crate::component::{AttributeBag, Slot};
 ///
 /// RustBlade's own type, so the storage behind it can change without breaking callers.
 /// Iteration follows insertion order; inserting an existing key replaces its value in place.
+///
+/// ```
+/// use rustblade_core::{Map, Value};
+///
+/// let mut map = Map::new();
+/// map.insert("b", Value::Int(1));
+/// map.insert("a", Value::Int(2));
+/// map.insert("b", Value::Int(3)); // replaced in place
+/// let keys: Vec<&str> = map.keys().map(|key| &**key).collect();
+/// assert_eq!(keys, ["b", "a"]);
+/// assert_eq!(map["b"], Value::Int(3));
+/// ```
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Map(indexmap::IndexMap<Arc<str>, Value>);
 
 impl Map {
     /// An empty map.
+    ///
+    /// ```
+    /// let map = rustblade_core::Map::new();
+    /// assert!(map.is_empty());
+    /// ```
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// An empty map with room for `capacity` entries.
+    ///
+    /// ```
+    /// use rustblade_core::{Map, Value};
+    ///
+    /// let names = ["title", "body", "author"];
+    /// let mut map = Map::with_capacity(names.len());
+    /// for name in names {
+    ///     map.insert(name, Value::Null);
+    /// }
+    /// assert_eq!(map.len(), 3);
+    /// ```
     #[must_use]
     pub fn with_capacity(capacity: usize) -> Self {
         Self(indexmap::IndexMap::with_capacity(capacity))
     }
 
     /// Makes room for at least `additional` more entries.
+    ///
+    /// ```
+    /// let mut map = rustblade_core::Map::new();
+    /// map.reserve(10);
+    /// assert!(map.is_empty());
+    /// ```
     pub fn reserve(&mut self, additional: usize) {
         self.0.reserve(additional);
     }
 
     /// The number of entries.
+    ///
+    /// ```
+    /// use rustblade_core::{Map, Value};
+    ///
+    /// let mut map = Map::new();
+    /// map.insert("a", Value::Int(1));
+    /// assert_eq!(map.len(), 1);
+    /// ```
     #[must_use]
     pub fn len(&self) -> usize {
         self.0.len()
     }
 
     /// Whether the map has no entries.
+    ///
+    /// ```
+    /// use rustblade_core::{Map, Value};
+    ///
+    /// let mut map = Map::new();
+    /// assert!(map.is_empty());
+    /// map.insert("a", Value::Null);
+    /// assert!(!map.is_empty());
+    /// ```
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
     /// The value for `key`.
+    ///
+    /// ```
+    /// use rustblade_core::{Map, Value};
+    ///
+    /// let mut map = Map::new();
+    /// map.insert("name", Value::from("Ada"));
+    /// assert_eq!(map.get("name"), Some(&Value::from("Ada")));
+    /// assert_eq!(map.get("age"), None);
+    /// ```
     #[must_use]
     pub fn get(&self, key: &str) -> Option<&Value> {
         self.0.get(key)
     }
 
     /// The value for `key`, mutably.
+    ///
+    /// ```
+    /// use rustblade_core::{Map, Value};
+    ///
+    /// let mut map = Map::new();
+    /// map.insert("count", Value::Int(1));
+    /// if let Some(Value::Int(count)) = map.get_mut("count") {
+    ///     *count += 1;
+    /// }
+    /// assert_eq!(map["count"], Value::Int(2));
+    /// ```
     pub fn get_mut(&mut self, key: &str) -> Option<&mut Value> {
         self.0.get_mut(key)
     }
 
     /// Whether `key` is present.
+    ///
+    /// ```
+    /// use rustblade_core::{Map, Value};
+    ///
+    /// let mut map = Map::new();
+    /// map.insert("nickname", Value::Null);
+    /// assert!(map.contains_key("nickname")); // present, even though null
+    /// assert!(!map.contains_key("age"));
+    /// ```
     #[must_use]
     pub fn contains_key(&self, key: &str) -> bool {
         self.0.contains_key(key)
@@ -59,37 +139,112 @@ impl Map {
 
     /// Sets `key` to `value`, returning the previous value. A new key goes last; an existing
     /// key keeps its position.
+    ///
+    /// ```
+    /// use rustblade_core::{Map, Value};
+    ///
+    /// let mut map = Map::new();
+    /// assert_eq!(map.insert("a", Value::Int(1)), None);
+    /// assert_eq!(map.insert("a", Value::Int(2)), Some(Value::Int(1)));
+    /// ```
     pub fn insert(&mut self, key: impl Into<Arc<str>>, value: Value) -> Option<Value> {
         self.0.insert(key.into(), value)
     }
 
     /// Removes `key`, keeping the order of the other entries.
+    ///
+    /// ```
+    /// use rustblade_core::{Map, Value};
+    ///
+    /// let mut map = Map::new();
+    /// for (key, n) in [("a", 1), ("b", 2), ("c", 3)] {
+    ///     map.insert(key, Value::Int(n));
+    /// }
+    /// assert_eq!(map.remove("b"), Some(Value::Int(2)));
+    /// let keys: Vec<&str> = map.keys().map(|key| &**key).collect();
+    /// assert_eq!(keys, ["a", "c"]);
+    /// ```
     pub fn remove(&mut self, key: &str) -> Option<Value> {
         self.0.shift_remove(key)
     }
 
     /// The entries, in order.
+    ///
+    /// ```
+    /// use rustblade_core::{Map, Value};
+    ///
+    /// let mut map = Map::new();
+    /// map.insert("x", Value::Int(1));
+    /// map.insert("y", Value::Int(2));
+    /// let pairs: Vec<String> = map.iter().map(|(key, value)| format!("{key}={value:?}")).collect();
+    /// assert_eq!(pairs, ["x=Int(1)", "y=Int(2)"]);
+    /// ```
     #[must_use]
     pub fn iter(&self) -> MapIter<'_> {
         MapIter(self.0.iter())
     }
 
     /// The entries, in order, with mutable values.
+    ///
+    /// ```
+    /// use rustblade_core::{Map, Value};
+    ///
+    /// let mut map = Map::new();
+    /// map.insert("a", Value::Int(1));
+    /// map.insert("b", Value::Int(2));
+    /// for (_, value) in map.iter_mut() {
+    ///     *value = Value::Null;
+    /// }
+    /// assert!(map.values().all(Value::is_null));
+    /// ```
     pub fn iter_mut(&mut self) -> impl Iterator<Item = (&Arc<str>, &mut Value)> {
         self.0.iter_mut()
     }
 
     /// The keys, in order.
+    ///
+    /// ```
+    /// use rustblade_core::{Map, Value};
+    ///
+    /// let mut map = Map::new();
+    /// map.insert("first", Value::Null);
+    /// map.insert("second", Value::Null);
+    /// assert_eq!(map.keys().map(|key| key.to_string()).collect::<Vec<_>>(), ["first", "second"]);
+    /// ```
     pub fn keys(&self) -> impl Iterator<Item = &Arc<str>> {
         self.0.keys()
     }
 
     /// The values, in order.
+    ///
+    /// ```
+    /// use rustblade_core::{Map, Value};
+    ///
+    /// let mut map = Map::new();
+    /// map.insert("a", Value::Int(1));
+    /// map.insert("b", Value::Int(2));
+    /// let total: i64 = map.values().filter_map(|value| match value {
+    ///     Value::Int(n) => Some(*n),
+    ///     _ => None,
+    /// }).sum();
+    /// assert_eq!(total, 3);
+    /// ```
     pub fn values(&self) -> impl Iterator<Item = &Value> {
         self.0.values()
     }
 
     /// The values, in order, mutably.
+    ///
+    /// ```
+    /// use rustblade_core::{Map, Value};
+    ///
+    /// let mut map = Map::new();
+    /// map.insert("a", Value::Int(1));
+    /// for value in map.values_mut() {
+    ///     *value = Value::Bool(true);
+    /// }
+    /// assert_eq!(map["a"], Value::Bool(true));
+    /// ```
     pub fn values_mut(&mut self) -> impl Iterator<Item = &mut Value> {
         self.0.values_mut()
     }
@@ -125,6 +280,15 @@ impl<K: Into<Arc<str>>> FromIterator<(K, Value)> for Map {
 }
 
 /// The entries of a [`Map`], in order, by value.
+///
+/// ```
+/// use rustblade_core::{Map, Value};
+///
+/// let mut map = Map::new();
+/// map.insert("a", Value::Int(1));
+/// let owned: Vec<(std::sync::Arc<str>, Value)> = map.into_iter().collect();
+/// assert_eq!(&*owned[0].0, "a");
+/// ```
 #[derive(Debug)]
 pub struct MapIntoIter(indexmap::map::IntoIter<Arc<str>, Value>);
 
@@ -143,6 +307,16 @@ impl Iterator for MapIntoIter {
 impl ExactSizeIterator for MapIntoIter {}
 
 /// The entries of a [`Map`], in order, by reference.
+///
+/// ```
+/// use rustblade_core::{Map, Value};
+///
+/// let mut map = Map::new();
+/// map.insert("a", Value::Int(1));
+/// for (key, value) in &map {
+///     assert_eq!((&**key, value), ("a", &Value::Int(1)));
+/// }
+/// ```
 #[derive(Debug, Clone)]
 pub struct MapIter<'a>(indexmap::map::Iter<'a, Arc<str>, Value>);
 
@@ -179,6 +353,14 @@ impl<'a> IntoIterator for &'a Map {
 }
 
 /// A value that templates read. Cloning is cheap: strings, lists and maps are shared.
+///
+/// ```
+/// use rustblade_core::Value;
+///
+/// let list = Value::from(vec![Value::from("Ada"), Value::Int(36), Value::Null]);
+/// assert_eq!(list.type_name(), "list");
+/// assert_eq!(Value::from("Ada"), Value::Str("Ada".into()));
+/// ```
 #[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub enum Value {
@@ -209,6 +391,14 @@ pub enum Value {
 impl Value {
     /// The name of the value's type, for messages: `null`, `bool`, `int`, `float`, `string`,
     /// `list`, `map`, `html`, `attributes` or `slot`.
+    ///
+    /// ```
+    /// use rustblade_core::{Map, Value};
+    ///
+    /// assert_eq!(Value::Int(1).type_name(), "int");
+    /// assert_eq!(Value::from("x").type_name(), "string");
+    /// assert_eq!(Value::from(Map::new()).type_name(), "map");
+    /// ```
     #[must_use]
     pub const fn type_name(&self) -> &'static str {
         match self {
@@ -226,6 +416,13 @@ impl Value {
     }
 
     /// Whether the value is null.
+    ///
+    /// ```
+    /// use rustblade_core::Value;
+    ///
+    /// assert!(Value::Null.is_null());
+    /// assert!(!Value::from("").is_null());
+    /// ```
     #[must_use]
     pub const fn is_null(&self) -> bool {
         matches!(self, Self::Null)
@@ -233,6 +430,16 @@ impl Value {
 
     /// Truthiness (decision D-5): `false`, `null`, `0`, `0.0`, `NaN`, `""`, `[]`, `{}`, empty
     /// HTML, an empty attribute bag and an empty slot are falsy. Everything else is truthy, **including the string `"0"`**.
+    ///
+    /// ```
+    /// use rustblade_core::Value;
+    ///
+    /// assert!(!Value::Int(0).is_truthy());
+    /// assert!(!Value::from("").is_truthy());
+    /// assert!(!Value::from(Vec::new()).is_truthy());
+    /// // Unlike PHP, the string "0" is truthy.
+    /// assert!(Value::from("0").is_truthy());
+    /// ```
     #[must_use]
     pub fn is_truthy(&self) -> bool {
         match self {
@@ -252,6 +459,14 @@ impl Value {
     /// Template equality, as `==` uses it: values of the same type compare structurally, `int`
     /// and `float` compare numerically, trusted HTML equals a string with the same text, and
     /// values of different types are unequal. There is no coercion, so `'1' == 1` is false.
+    ///
+    /// ```
+    /// use rustblade_core::{Html, Value};
+    ///
+    /// assert!(Value::Int(1).equals(&Value::Float(1.0)));
+    /// assert!(Value::Html(Html::trusted("a")).equals(&Value::from("a")));
+    /// assert!(!Value::from("1").equals(&Value::Int(1)));
+    /// ```
     #[must_use]
     pub fn equals(&self, other: &Self) -> bool {
         match (self, other) {

@@ -30,6 +30,17 @@ pub fn camel(name: &str) -> String {
 }
 
 /// A component's attributes: names and values, in order.
+///
+/// ```
+/// use rustblade_core::{Value, component::AttributeBag};
+///
+/// let mut bag = AttributeBag::new();
+/// bag.insert("class", Value::from("card"));
+/// bag.insert("hidden", Value::Bool(true));
+/// bag.insert("title", Value::Null);
+/// assert_eq!(bag.to_html()?.as_str(), "class=\"card\" hidden=\"hidden\"");
+/// # Ok::<(), String>(())
+/// ```
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AttributeBag(Vec<(String, Value)>);
 
@@ -127,12 +138,28 @@ fn arity(method: &str, args: &[Value], min: usize, max: usize) -> Result<(), Str
 
 impl AttributeBag {
     /// An empty bag.
+    ///
+    /// ```
+    /// let bag = rustblade_core::component::AttributeBag::new();
+    /// assert!(bag.is_empty());
+    /// ```
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Sets an attribute. An existing attribute keeps its position; a new one goes last.
+    ///
+    /// ```
+    /// use rustblade_core::{Value, component::AttributeBag};
+    ///
+    /// let mut bag = AttributeBag::new();
+    /// bag.insert("id", Value::from("a"));
+    /// bag.insert("class", Value::from("x"));
+    /// bag.insert("id", Value::from("b"));
+    /// assert_eq!(bag.to_html()?.as_str(), "id=\"b\" class=\"x\"");
+    /// # Ok::<(), String>(())
+    /// ```
     pub fn insert(&mut self, name: impl Into<String>, value: Value) {
         let name = name.into();
         match self.0.iter_mut().find(|(existing, _)| *existing == name) {
@@ -142,6 +169,15 @@ impl AttributeBag {
     }
 
     /// The value of the attribute `name`.
+    ///
+    /// ```
+    /// use rustblade_core::{Value, component::AttributeBag};
+    ///
+    /// let mut bag = AttributeBag::new();
+    /// bag.insert("type", Value::from("submit"));
+    /// assert_eq!(bag.get("type"), Some(&Value::from("submit")));
+    /// assert_eq!(bag.get("name"), None);
+    /// ```
     #[must_use]
     pub fn get(&self, name: &str) -> Option<&Value> {
         self.0
@@ -151,6 +187,18 @@ impl AttributeBag {
     }
 
     /// Removes the attributes whose prop name (camelCase) is `prop`, returning the last value.
+    ///
+    /// ```
+    /// use rustblade_core::{Value, component::AttributeBag};
+    ///
+    /// let mut bag = AttributeBag::new();
+    /// bag.insert("user-id", Value::Int(7));
+    /// bag.insert("class", Value::from("row"));
+    /// // `@props(['userId'])` takes `user-id` out of the bag.
+    /// assert_eq!(bag.remove_prop("userId"), Some(Value::Int(7)));
+    /// assert_eq!(bag.to_html()?.as_str(), "class=\"row\"");
+    /// # Ok::<(), String>(())
+    /// ```
     pub fn remove_prop(&mut self, prop: &str) -> Option<Value> {
         let mut removed = None;
         self.0.retain(|(name, value)| {
@@ -165,12 +213,31 @@ impl AttributeBag {
     }
 
     /// Whether the bag has no attributes.
+    ///
+    /// ```
+    /// use rustblade_core::{Value, component::AttributeBag};
+    ///
+    /// let mut bag = AttributeBag::new();
+    /// assert!(bag.is_empty());
+    /// bag.insert("id", Value::from("main"));
+    /// assert!(!bag.is_empty());
+    /// ```
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
     /// The attributes in order.
+    ///
+    /// ```
+    /// use rustblade_core::{Value, component::AttributeBag};
+    ///
+    /// let mut bag = AttributeBag::new();
+    /// bag.insert("a", Value::Int(1));
+    /// bag.insert("b", Value::Int(2));
+    /// let names: Vec<&str> = bag.iter().map(|(name, _)| name).collect();
+    /// assert_eq!(names, ["a", "b"]);
+    /// ```
     pub fn iter(&self) -> impl Iterator<Item = (&str, &Value)> {
         self.0.iter().map(|(name, value)| (name.as_str(), value))
     }
@@ -189,6 +256,19 @@ impl AttributeBag {
     /// value escaped (trusted HTML only has its `"` escaped) and, as in Blade, trimmed;
     /// `true` prints `name="name"` (`name=""` for `x-data` and `wire:` attributes); `false`
     /// and `null` are left out.
+    ///
+    /// ```
+    /// use rustblade_core::{Value, component::AttributeBag};
+    ///
+    /// let mut bag = AttributeBag::new();
+    /// bag.insert("title", Value::from("  \"Hi\" & bye  "));
+    /// bag.insert("disabled", Value::Bool(false));
+    /// assert_eq!(bag.to_html()?.as_str(), "title=\"&quot;Hi&quot; &amp; bye\"");
+    ///
+    /// bag.insert("data", Value::from(vec![Value::Int(1)]));
+    /// assert!(bag.to_html().is_err());
+    /// # Ok::<(), String>(())
+    /// ```
     ///
     /// # Errors
     ///
@@ -229,6 +309,21 @@ impl AttributeBag {
     /// Blade's `merge`: `class` and `style` are appended to their defaults (defaults first,
     /// duplicates dropped, styles ending with `;`); other attributes replace their defaults.
     /// The defaults come first, in their order, then the remaining attributes.
+    ///
+    /// ```
+    /// use rustblade_core::{Map, Value, component::AttributeBag};
+    ///
+    /// let mut bag = AttributeBag::new();
+    /// bag.insert("class", Value::from("primary"));
+    /// bag.insert("type", Value::from("submit"));
+    ///
+    /// let mut defaults = Map::new();
+    /// defaults.insert("type", Value::from("button"));
+    /// defaults.insert("class", Value::from("btn"));
+    /// let merged = bag.merge(&defaults);
+    /// assert_eq!(merged.to_html()?.as_str(), "type=\"submit\" class=\"btn primary\"");
+    /// # Ok::<(), String>(())
+    /// ```
     #[must_use]
     pub fn merge(&self, defaults: &Map) -> Self {
         let mut merged: Vec<(String, Value)> = defaults
@@ -276,6 +371,16 @@ impl AttributeBag {
     }
 
     /// Calls a Blade attribute-bag method.
+    ///
+    /// ```
+    /// use rustblade_core::{Value, component::AttributeBag};
+    ///
+    /// let mut bag = AttributeBag::new();
+    /// bag.insert("id", Value::from("x"));
+    /// assert_eq!(bag.call("has", &[Value::from("id")])?, Value::Bool(true));
+    /// assert!(bag.call("explode", &[]).is_err());
+    /// # Ok::<(), String>(())
+    /// ```
     ///
     /// # Errors
     ///
@@ -388,6 +493,16 @@ impl AttributeBag {
 }
 
 /// A component slot: rendered markup and the slot tag's own attributes.
+///
+/// ```
+/// use rustblade_core::{Html, Value, component::{AttributeBag, Slot}};
+///
+/// let mut attributes = AttributeBag::new();
+/// attributes.insert("class", Value::from("big"));
+/// let title = Slot::new(Html::trusted("<em>Settings</em>"), attributes);
+/// assert_eq!(title.html().as_str(), "<em>Settings</em>");
+/// assert!(!title.attributes().is_empty());
+/// ```
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Slot {
     html: Html,
@@ -396,30 +511,68 @@ pub struct Slot {
 
 impl Slot {
     /// A slot with its markup and attributes.
+    ///
+    /// ```
+    /// use rustblade_core::{Html, component::{AttributeBag, Slot}};
+    ///
+    /// let slot = Slot::new(Html::trusted("Body"), AttributeBag::new());
+    /// assert_eq!(slot.html().as_str(), "Body");
+    /// ```
     #[must_use]
     pub const fn new(html: Html, attributes: AttributeBag) -> Self {
         Self { html, attributes }
     }
 
     /// The slot's markup.
+    ///
+    /// ```
+    /// use rustblade_core::{Html, component::{AttributeBag, Slot}};
+    ///
+    /// let slot = Slot::new(Html::trusted("<p>Hi</p>"), AttributeBag::new());
+    /// assert_eq!(slot.html().as_str(), "<p>Hi</p>");
+    /// ```
     #[must_use]
     pub const fn html(&self) -> &Html {
         &self.html
     }
 
     /// The attributes written on the `<x-slot>` tag.
+    ///
+    /// ```
+    /// use rustblade_core::{Html, Value, component::{AttributeBag, Slot}};
+    ///
+    /// let mut attributes = AttributeBag::new();
+    /// attributes.insert("class", Value::from("footer"));
+    /// let footer = Slot::new(Html::trusted("Updated today"), attributes);
+    /// assert_eq!(footer.attributes().get("class"), Some(&Value::from("footer")));
+    /// ```
     #[must_use]
     pub const fn attributes(&self) -> &AttributeBag {
         &self.attributes
     }
 
     /// Whether the slot has no content at all.
+    ///
+    /// ```
+    /// use rustblade_core::{Html, component::{AttributeBag, Slot}};
+    ///
+    /// assert!(Slot::new(Html::trusted(""), AttributeBag::new()).is_empty());
+    /// assert!(!Slot::new(Html::trusted(" "), AttributeBag::new()).is_empty());
+    /// ```
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.html.is_empty()
     }
 
     /// Blade's `hasActualContent`: content other than whitespace and HTML comments.
+    ///
+    /// ```
+    /// use rustblade_core::{Html, component::{AttributeBag, Slot}};
+    ///
+    /// let comment_only = Slot::new(Html::trusted("  <!-- nothing -->\n"), AttributeBag::new());
+    /// assert!(!comment_only.is_empty());
+    /// assert!(!comment_only.has_actual_content());
+    /// ```
     #[must_use]
     pub fn has_actual_content(&self) -> bool {
         let mut rest = self.html.as_str();
@@ -439,6 +592,15 @@ impl Slot {
     }
 
     /// Calls a Blade slot method.
+    ///
+    /// ```
+    /// use rustblade_core::{Html, Value, component::{AttributeBag, Slot}};
+    ///
+    /// let slot = Slot::new(Html::trusted("Body"), AttributeBag::new());
+    /// assert_eq!(slot.call("isNotEmpty", &[])?, Value::Bool(true));
+    /// assert!(slot.call("toUpper", &[]).is_err());
+    /// # Ok::<(), String>(())
+    /// ```
     ///
     /// # Errors
     ///

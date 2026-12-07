@@ -1149,6 +1149,16 @@ impl RouteUrl {
     /// # Errors
     ///
     /// Laravel's message, such as `Route [x] not defined.`.
+    ///
+    /// ```
+    /// use rustblade::{Routes, compiled::set_routes};
+    ///
+    /// set_routes(Routes::new().add("home", "/"));
+    /// let html = rustblade::view!(
+    ///     source = r#"@if(let Err(message) = route("missing").into_result())<!-- {{ message }} -->@endif"#,
+    /// );
+    /// assert_eq!(html, "<!-- Route [missing] not defined. -->");
+    /// ```
     pub fn into_result(self) -> Result<String, String> {
         self.0
     }

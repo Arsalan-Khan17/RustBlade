@@ -844,6 +844,7 @@ Eight constructs had exact equivalents. `$total + 1` did not, so it is kept as w
 |---|---|
 | [docs/RESEARCH.md](docs/RESEARCH.md) | Source-level review of Laravel Rust, Blade, rustlavel-view, zeno-rs, blade-parser.rs |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Crates, pipeline, Laravel Rust adapter, risks, milestones |
+| [docs/GUIDE.md](docs/GUIDE.md) | A guide from a first template to a framework application: both modes, Laravel Rust, Axum, migration |
 | [docs/SYNTAX.md](docs/SYNTAX.md) | Template and expression syntax |
 | [docs/COMPILED.md](docs/COMPILED.md) | Compiled templates: what they support and how they differ |
 | [docs/API.md](docs/API.md) | The public API of each crate, and how it is checked |
