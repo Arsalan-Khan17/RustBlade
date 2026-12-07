@@ -17,16 +17,49 @@ use crate::renderer::Params;
 use crate::renderer::{Compiled, render};
 
 /// The largest output a render may produce by default: 32 MiB.
+///
+/// ```
+/// use rustblade::{DEFAULT_MAX_OUTPUT_BYTES, RustBlade};
+///
+/// assert_eq!(DEFAULT_MAX_OUTPUT_BYTES, 32 * 1024 * 1024);
+/// // An engine for large reports allows twice as much.
+/// let engine = RustBlade::builder()
+///     .max_output_bytes(2 * DEFAULT_MAX_OUTPUT_BYTES)
+///     .build();
+/// ```
 pub const DEFAULT_MAX_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
 
 /// The most loop iterations a render may run in total by default: 1,000,000.
+///
+/// ```
+/// assert_eq!(rustblade::DEFAULT_MAX_LOOP_ITERATIONS, 1_000_000);
+/// ```
 pub const DEFAULT_MAX_LOOP_ITERATIONS: u64 = 1_000_000;
 
 /// How deeply blocks, includes and layouts may nest in one render, together, by default.
 /// Measured to fit a 1 MiB stack in a debug build (docs/SECURITY.md §6).
+///
+/// ```
+/// assert_eq!(rustblade::DEFAULT_MAX_DEPTH, 64);
+/// ```
 pub const DEFAULT_MAX_DEPTH: usize = 64;
 
 /// What `{!! !!}` may print.
+///
+/// ```
+/// use rustblade::{RawOutput, RustBlade, context};
+///
+/// let comment = context! { comment => "<b>hi</b>" };
+///
+/// // The default: a plain string isn't trusted HTML.
+/// let strict = RustBlade::builder().build();
+/// assert!(strict.render_source("{!! comment !!}", &comment).is_err());
+///
+/// // For audited, migrated templates only.
+/// let lenient = RustBlade::builder().raw_output(RawOutput::AllowStrings).build();
+/// assert_eq!(lenient.render_source("{!! comment !!}", &comment)?, "<b>hi</b>");
+/// # Ok::<(), rustblade::Error>(())
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum RawOutput {
@@ -39,6 +72,15 @@ pub enum RawOutput {
 }
 
 /// How `{{ }}` treats strings.
+///
+/// ```
+/// use rustblade::{Escape, RustBlade, context};
+///
+/// let text = RustBlade::builder().escape(Escape::None).build();
+/// let mail = text.render_source("Hi {{ name }}", &context! { name => "Tom & Jerry" })?;
+/// assert_eq!(mail, "Hi Tom & Jerry");
+/// # Ok::<(), rustblade::Error>(())
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Escape {
@@ -91,11 +133,32 @@ pub struct RustBlade {
 
 impl RustBlade {
     /// An engine that loads `.blade.rs` templates from `root`, such as `resources/views`.
+    ///
+    /// ```
+    /// use rustblade::{RustBlade, context};
+    ///
+    /// let root = std::env::temp_dir().join("rustblade-doc-new");
+    /// std::fs::create_dir_all(root.join("users"))?;
+    /// std::fs::write(root.join("users/index.blade.rs"), "{{ count }} users")?;
+    ///
+    /// let engine = RustBlade::new(&root);
+    /// assert_eq!(engine.render("users.index", &context! { count => 2 })?, "2 users");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self::builder().root(root).build()
     }
 
     /// Starts configuring an engine.
+    ///
+    /// ```
+    /// use rustblade::RustBlade;
+    ///
+    /// let engine = RustBlade::builder()
+    ///     .root("resources/views")
+    ///     .reload(cfg!(debug_assertions))
+    ///     .build();
+    /// ```
     #[must_use]
     pub fn builder() -> Builder {
         Builder::default()
@@ -104,6 +167,25 @@ impl RustBlade {
     /// Renders the template named `name`, such as `users.index`
     /// (`users/index.blade.rs`), with `context`: a [`Context`](crate::Context), or any
     /// `Serialize` struct or map.
+    ///
+    /// ```
+    /// use rustblade::{MemoryLoader, RustBlade};
+    ///
+    /// #[derive(serde::Serialize)]
+    /// struct Page<'a> {
+    ///     users: Vec<&'a str>,
+    /// }
+    ///
+    /// let engine = RustBlade::builder()
+    ///     .loader(MemoryLoader::new().with(
+    ///         "users.index",
+    ///         "@foreach(users as user)<li>{{ user }}</li>@endforeach",
+    ///     ))
+    ///     .build();
+    /// let html = engine.render("users.index", &Page { users: vec!["Ada", "Bob"] })?;
+    /// assert_eq!(html, "<li>Ada</li><li>Bob</li>");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     ///
     /// # Errors
     ///
@@ -120,6 +202,21 @@ impl RustBlade {
 
     /// Renders only the `@fragment(fragment) … @endfragment` block of the template `name`,
     /// with the template's layouts and sections evaluated as for a full render.
+    ///
+    /// ```
+    /// use rustblade::{MemoryLoader, RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder()
+    ///     .loader(MemoryLoader::new().with(
+    ///         "users",
+    ///         "<h1>Users</h1>@fragment('list')<ul>{{ count }}</ul>@endfragment",
+    ///     ))
+    ///     .build();
+    /// // For htmx and similar: only the part of the page that changed.
+    /// let html = engine.render_fragment("users", "list", &context! { count => 3 })?;
+    /// assert_eq!(html, "<ul>3</ul>");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     ///
     /// # Errors
     ///
@@ -139,6 +236,15 @@ impl RustBlade {
 
     /// Renders with per-render settings: data layers, escaping, a fragment and helpers. This
     /// is the API framework adapters use; see [`RenderRequest`].
+    ///
+    /// ```
+    /// use rustblade::{RenderRequest, RustBlade};
+    ///
+    /// let engine = RustBlade::builder().build();
+    /// let html = engine.render_with(RenderRequest::source("greeting", "Hello"))?;
+    /// assert_eq!(html, "Hello");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     ///
     /// # Errors
     ///
@@ -170,6 +276,18 @@ impl RustBlade {
 
     /// Renders a template given as source text. Errors name the template `<inline>`.
     ///
+    /// ```
+    /// use rustblade::{RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder().build();
+    /// let html = engine.render_source("<p>{{ name }}</p>", &context! { name => "Ada" })?;
+    /// assert_eq!(html, "<p>Ada</p>");
+    ///
+    /// let error = engine.render_source("{{ missing }}", &context! {}).unwrap_err();
+    /// assert_eq!(error.template(), Some("<inline>"));
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
+    ///
     /// # Errors
     ///
     /// Fails as [`render`](Self::render) does, except for loading.
@@ -189,11 +307,38 @@ impl RustBlade {
     }
 
     /// Empties the parsed-template cache, so every template is read again on next use.
+    ///
+    /// ```
+    /// use rustblade::{MemoryLoader, RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder()
+    ///     .loader(MemoryLoader::new().with("home", "Home"))
+    ///     .build();
+    /// engine.render("home", &context! {})?;
+    /// assert_eq!(engine.cached_templates(), 1);
+    ///
+    /// engine.clear_cache();
+    /// assert_eq!(engine.cached_templates(), 0);
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     pub fn clear_cache(&self) {
         self.cache.clear();
     }
 
     /// How many parsed templates the cache holds.
+    ///
+    /// ```
+    /// use rustblade::{MemoryLoader, RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder()
+    ///     .loader(MemoryLoader::new().with("a", "A").with("b", "B"))
+    ///     .build();
+    /// engine.render("a", &context! {})?;
+    /// engine.render("b", &context! {})?;
+    /// engine.render("a", &context! {})?;
+    /// assert_eq!(engine.cached_templates(), 2);
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     #[must_use]
     pub fn cached_templates(&self) -> usize {
         self.cache.len()
@@ -281,11 +426,32 @@ pub struct RenderRequest {
 
 impl RenderRequest {
     /// Renders the template named `name`.
+    ///
+    /// ```
+    /// use rustblade::{MemoryLoader, RenderRequest, RustBlade};
+    ///
+    /// let engine = RustBlade::builder()
+    ///     .loader(MemoryLoader::new().with("home", "Home"))
+    ///     .build();
+    /// assert_eq!(engine.render_with(RenderRequest::view("home"))?, "Home");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     pub fn view(name: impl Into<String>) -> Self {
         Self::new(Target::View(name.into()))
     }
 
     /// Renders `text` as a template named `name` (for messages).
+    ///
+    /// ```
+    /// use rustblade::{RenderRequest, RustBlade};
+    ///
+    /// let engine = RustBlade::builder().build();
+    /// let error = engine
+    ///     .render_with(RenderRequest::source("emails.welcome", "{{ name }}"))
+    ///     .unwrap_err();
+    /// // The error names the template.
+    /// assert_eq!(error.template(), Some("emails.welcome"));
+    /// ```
     pub fn source(name: impl Into<String>, text: impl Into<String>) -> Self {
         Self::new(Target::Source {
             name: name.into(),
@@ -305,6 +471,17 @@ impl RenderRequest {
     }
 
     /// The template's data.
+    ///
+    /// ```
+    /// use rustblade::{Map, RenderRequest, RustBlade, Value};
+    ///
+    /// let mut data = Map::new();
+    /// data.insert("name", Value::from("Ada"));
+    /// let engine = RustBlade::builder().build();
+    /// let html = engine.render_with(RenderRequest::source("hi", "Hi {{ name }}").data(data))?;
+    /// assert_eq!(html, "Hi Ada");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     #[must_use]
     pub fn data(mut self, data: Map) -> Self {
         self.data = data;
@@ -313,6 +490,19 @@ impl RenderRequest {
 
     /// Data shared with every template of this render, including components, over the
     /// engine's [`Builder::share`] data and under the template's data.
+    ///
+    /// ```
+    /// use rustblade::{Map, RenderRequest, RustBlade, Value};
+    ///
+    /// let engine = RustBlade::builder().share("app", "Shop").build();
+    /// let mut shared = Map::new();
+    /// shared.insert("user", Value::from("Ada")); // such as the signed-in user, per request
+    /// let html = engine.render_with(
+    ///     RenderRequest::source("nav", "{{ app }}: {{ user }}").shared(shared),
+    /// )?;
+    /// assert_eq!(html, "Shop: Ada");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     #[must_use]
     pub fn shared(mut self, shared: Map) -> Self {
         self.shared = shared;
@@ -321,6 +511,18 @@ impl RenderRequest {
 
     /// The answers of the application's authorization, for `@can`, `@cannot`, `@canany`,
     /// `@auth` and `@guest` in this render and its components. See [`Gate`].
+    ///
+    /// ```
+    /// use rustblade::{Gate, RenderRequest, RustBlade};
+    ///
+    /// let engine = RustBlade::builder().build();
+    /// let gate = Gate::new().authenticated(false);
+    /// let html = engine.render_with(
+    ///     RenderRequest::source("nav", "@guest<a href=\"/login\">Log in</a>@endguest").gate(&gate),
+    /// )?;
+    /// assert_eq!(html, "<a href=\"/login\">Log in</a>");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     ///
     /// [`Gate`]: crate::Gate
     ///
@@ -335,6 +537,20 @@ impl RenderRequest {
     }
 
     /// Escaping for this render, such as [`Escape::None`] for a plain-text email.
+    ///
+    /// ```
+    /// use rustblade::{Escape, Map, RenderRequest, RustBlade, Value};
+    ///
+    /// let mut data = Map::new();
+    /// data.insert("name", Value::from("Tom & Jerry"));
+    /// let engine = RustBlade::builder().build();
+    /// let html = engine.render_with(RenderRequest::source("t", "{{ name }}").data(data.clone()))?;
+    /// let text = engine.render_with(
+    ///     RenderRequest::source("t", "{{ name }}").data(data).escape(Escape::None),
+    /// )?;
+    /// assert_eq!((html.as_str(), text.as_str()), ("Tom &amp; Jerry", "Tom & Jerry"));
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     #[must_use]
     pub const fn escape(mut self, escape: Escape) -> Self {
         self.escape = Some(escape);
@@ -342,6 +558,18 @@ impl RenderRequest {
     }
 
     /// Renders only this `@fragment`.
+    ///
+    /// ```
+    /// use rustblade::{RenderRequest, RustBlade};
+    ///
+    /// let engine = RustBlade::builder().build();
+    /// let html = engine.render_with(
+    ///     RenderRequest::source("page", "<h1>Page</h1>@fragment('row')<tr></tr>@endfragment")
+    ///         .fragment("row"),
+    /// )?;
+    /// assert_eq!(html, "<tr></tr>");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     #[must_use]
     pub fn fragment(mut self, fragment: impl Into<String>) -> Self {
         self.fragment = Some(fragment.into());
@@ -349,6 +577,19 @@ impl RenderRequest {
     }
 
     /// A helper for this render only, over the engine's helper with the same name.
+    ///
+    /// ```
+    /// use rustblade::{RenderRequest, RustBlade, Value};
+    ///
+    /// let engine = RustBlade::builder().build();
+    /// // Such as a CSRF token from this request's session.
+    /// let html = engine.render_with(
+    ///     RenderRequest::source("form", "<input value=\"{{ csrf_token() }}\">")
+    ///         .helper("csrf_token", |_: &[Value]| Ok(Value::from("abc123"))),
+    /// )?;
+    /// assert_eq!(html, "<input value=\"abc123\">");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     ///
     /// # Panics
     ///
@@ -376,6 +617,21 @@ impl std::fmt::Debug for RenderRequest {
 }
 
 /// Configures a [`RustBlade`] engine.
+///
+/// ```
+/// use rustblade::{RustBlade, Value};
+///
+/// let engine = RustBlade::builder()
+///     .root("resources/views")
+///     .namespace("mail", "resources/mail")
+///     .share("app_name", "Shop")
+///     .helper("money", |args: &[Value]| match args {
+///         [Value::Int(cents)] => Ok(Value::from(format!("${}.{:02}", cents / 100, cents % 100))),
+///         _ => Err("money(cents) takes an integer".to_owned()),
+///     })
+///     .max_output_bytes(4 * 1024 * 1024)
+///     .build();
+/// ```
 #[derive(Default)]
 pub struct Builder {
     filesystem: Option<FileSystemLoader>,
@@ -397,6 +653,16 @@ pub struct Builder {
 
 impl Builder {
     /// Adds a template root directory. Roots are searched in the order they're added.
+    ///
+    /// ```
+    /// use rustblade::RustBlade;
+    ///
+    /// // A theme's views override the application's.
+    /// let engine = RustBlade::builder()
+    ///     .root("themes/dark/views")
+    ///     .root("resources/views")
+    ///     .build();
+    /// ```
     #[must_use]
     pub fn root(mut self, root: impl Into<PathBuf>) -> Self {
         let loader = self.filesystem.take().unwrap_or_default();
@@ -405,6 +671,19 @@ impl Builder {
     }
 
     /// Registers the directory of views named `namespace::…`.
+    ///
+    /// ```
+    /// use rustblade::{RustBlade, context};
+    ///
+    /// let mail = std::env::temp_dir().join("rustblade-doc-namespace");
+    /// std::fs::create_dir_all(&mail)?;
+    /// std::fs::write(mail.join("welcome.blade.rs"), "Welcome, {{ name }}")?;
+    ///
+    /// let engine = RustBlade::builder().namespace("mail", &mail).build();
+    /// let text = engine.render("mail::welcome", &context! { name => "Ada" })?;
+    /// assert_eq!(text, "Welcome, Ada");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn namespace(
         mut self,
@@ -418,6 +697,16 @@ impl Builder {
 
     /// Loads templates with a custom [`Loader`] instead of from directories. It replaces any
     /// roots and namespaces.
+    ///
+    /// ```
+    /// use rustblade::{MemoryLoader, RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder()
+    ///     .loader(MemoryLoader::new().with("home", "Welcome"))
+    ///     .build();
+    /// assert_eq!(engine.render("home", &context! {})?, "Welcome");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     #[must_use]
     pub fn loader(mut self, loader: impl Loader) -> Self {
         self.loader = Some(Arc::new(loader));
@@ -425,6 +714,13 @@ impl Builder {
     }
 
     /// Sets what `{!! !!}` may print. The default allows only trusted HTML.
+    ///
+    /// ```
+    /// use rustblade::{RawOutput, RustBlade};
+    ///
+    /// // Only for migrated templates whose `{!! !!}` output has been audited.
+    /// let engine = RustBlade::builder().raw_output(RawOutput::AllowStrings).build();
+    /// ```
     #[must_use]
     pub const fn raw_output(mut self, raw_output: RawOutput) -> Self {
         self.raw_output = raw_output;
@@ -432,6 +728,13 @@ impl Builder {
     }
 
     /// Sets how `{{ }}` treats strings. The default escapes HTML.
+    ///
+    /// ```
+    /// use rustblade::{Escape, RustBlade};
+    ///
+    /// // An engine for plain-text emails only.
+    /// let text = RustBlade::builder().root("resources/text").escape(Escape::None).build();
+    /// ```
     #[must_use]
     pub const fn escape(mut self, escape: Escape) -> Self {
         self.escape = escape;
@@ -439,6 +742,13 @@ impl Builder {
     }
 
     /// Sets the largest output, in bytes, a render may produce. The default is 32 MiB.
+    ///
+    /// ```
+    /// use rustblade::{RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder().max_output_bytes(5).build();
+    /// assert!(engine.render_source("{{ text }}", &context! { text => "too long" }).is_err());
+    /// ```
     #[must_use]
     pub const fn max_output_bytes(mut self, bytes: usize) -> Self {
         self.max_output_bytes = Some(bytes);
@@ -447,6 +757,15 @@ impl Builder {
 
     /// Sets the largest template file, in bytes, the directory loader reads. The default is
     /// 8 MiB.
+    ///
+    /// ```
+    /// use rustblade::RustBlade;
+    ///
+    /// let engine = RustBlade::builder()
+    ///     .root("resources/views")
+    ///     .max_template_bytes(256 * 1024)
+    ///     .build();
+    /// ```
     #[must_use]
     pub const fn max_template_bytes(mut self, bytes: u64) -> Self {
         self.max_template_bytes = Some(bytes);
@@ -455,15 +774,35 @@ impl Builder {
 
     /// Sets the most loop iterations one render may run, counting every iteration of every
     /// loop. The default is 1,000,000.
+    ///
+    /// ```
+    /// use rustblade::{RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder().max_loop_iterations(3).build();
+    /// let template = "@foreach(items as item){{ item }}@endforeach";
+    /// assert!(engine.render_source(template, &context! { items => vec![1, 2, 3] }).is_ok());
+    /// assert!(engine.render_source(template, &context! { items => vec![1, 2, 3, 4] }).is_err());
+    /// ```
     #[must_use]
     pub const fn max_loop_iterations(mut self, iterations: u64) -> Self {
         self.max_loop_iterations = Some(iterations);
         self
     }
 
-    /// Sets how deeply blocks, includes and layouts may nest in one render, counted together.
-    /// The default, 64, is measured to fit a 1 MiB stack in a debug build. Raising it needs a
-    /// bigger thread stack.
+    /// Sets how deeply blocks, includes and layouts may nest in one render, counted together;
+    /// the template itself is the first level. The default, 64, is measured to fit a 1 MiB
+    /// stack in a debug build. Raising it needs a bigger thread stack.
+    ///
+    /// ```
+    /// use rustblade::{RustBlade, context};
+    ///
+    /// // The template, and two blocks inside it.
+    /// let engine = RustBlade::builder().max_depth(3).build();
+    /// let two = "@if(true) @if(true) deep @endif @endif";
+    /// let three = "@if(true) @if(true) @if(true) too deep @endif @endif @endif";
+    /// assert!(engine.render_source(two, &context! {}).is_ok());
+    /// assert!(engine.render_source(three, &context! {}).is_err());
+    /// ```
     #[must_use]
     pub const fn max_depth(mut self, depth: usize) -> Self {
         self.max_depth = Some(depth);
@@ -473,6 +812,16 @@ impl Builder {
     /// Turns development reload on or off (default off). With reload on, every render checks
     /// whether each template it uses changed, through the loader's [`Stamp`](crate::Stamp),
     /// and reparses the ones that did. With it off, templates are parsed once and cached.
+    ///
+    /// ```
+    /// use rustblade::RustBlade;
+    ///
+    /// // Reload in development builds only.
+    /// let engine = RustBlade::builder()
+    ///     .root("resources/views")
+    ///     .reload(cfg!(debug_assertions))
+    ///     .build();
+    /// ```
     #[must_use]
     pub const fn reload(mut self, reload: bool) -> Self {
         self.reload = reload;
@@ -481,6 +830,19 @@ impl Builder {
 
     /// Sets how many parsed templates the cache keeps (default 1,024). The least recently used
     /// is evicted first. `0` turns the cache off.
+    ///
+    /// ```
+    /// use rustblade::{MemoryLoader, RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder()
+    ///     .loader(MemoryLoader::new().with("a", "A").with("b", "B"))
+    ///     .cache_capacity(1)
+    ///     .build();
+    /// engine.render("a", &context! {})?;
+    /// engine.render("b", &context! {})?;
+    /// assert_eq!(engine.cached_templates(), 1);
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     #[must_use]
     pub const fn cache_capacity(mut self, capacity: usize) -> Self {
         self.cache_capacity = Some(capacity);
@@ -489,6 +851,17 @@ impl Builder {
 
     /// Shares a value with every template the engine renders, including components, under
     /// `name`. A template's own data replaces a shared value with the same name.
+    ///
+    /// ```
+    /// use rustblade::{RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder().share("app_name", "Shop").build();
+    /// assert_eq!(engine.render_source("{{ app_name }}", &context! {})?, "Shop");
+    /// // The template's data wins.
+    /// let html = engine.render_source("{{ app_name }}", &context! { app_name => "Admin" })?;
+    /// assert_eq!(html, "Admin");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     ///
     /// # Panics
     ///
@@ -507,6 +880,28 @@ impl Builder {
 
     /// Registers a Rust-backed component, used as `<x-name>`. It takes precedence over an
     /// anonymous component file with the same name.
+    ///
+    /// ```
+    /// use rustblade::{Component, Context, Map, MemoryLoader, RustBlade, context};
+    ///
+    /// struct Clock;
+    ///
+    /// impl Component for Clock {
+    ///     fn view(&self) -> &str {
+    ///         "components.clock"
+    ///     }
+    ///     fn data(&self, _attributes: &Map) -> Result<Context, String> {
+    ///         Ok(context! { time => "12:00" })
+    ///     }
+    /// }
+    ///
+    /// let engine = RustBlade::builder()
+    ///     .loader(MemoryLoader::new().with("components.clock", "<time>{{ time }}</time>"))
+    ///     .component("clock", Clock)
+    ///     .build();
+    /// assert_eq!(engine.render_source("<x-clock />", &context! {})?, "<time>12:00</time>");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     #[must_use]
     pub fn component(mut self, name: &str, component: impl Component) -> Self {
         self.components.insert(name.to_owned(), Arc::new(component));
@@ -552,6 +947,15 @@ impl Builder {
     /// Laravel's `app()->environment()` (`APP_ENV`). Without this, it's the `APP_ENV`
     /// environment variable, or `production` when that isn't set, as in Laravel's
     /// `config/app.php`. The Laravel Rust adapter sets it from the application's `app.env`.
+    ///
+    /// ```
+    /// use rustblade::{RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder().environment("local").build();
+    /// let html = engine.render_source("@env('local') debug bar @endenv", &context! {})?;
+    /// assert_eq!(html, " debug bar ");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     #[must_use]
     pub fn environment(mut self, environment: impl Into<String>) -> Self {
         self.environment = Some(environment.into());
@@ -697,6 +1101,16 @@ impl Builder {
     /// Registers Laravel's `route()` helper for these named routes (decision R-7):
     /// `{{ route('articles.show', [article]) }}` gives the URL Laravel gives. See [`Routes`].
     ///
+    /// ```
+    /// use rustblade::{Routes, RustBlade, context};
+    ///
+    /// let routes = Routes::new().root("https://example.com").add("articles.show", "/articles/{article}");
+    /// let engine = RustBlade::builder().routes(routes).build();
+    /// let html = engine.render_source("{{ route('articles.show', [7]) }}", &context! {})?;
+    /// assert_eq!(html, "https://example.com/articles/7");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
+    ///
     /// [`Routes`]: crate::Routes
     #[must_use]
     pub fn routes(self, routes: crate::Routes) -> Self {
@@ -704,6 +1118,14 @@ impl Builder {
     }
 
     /// Builds the engine.
+    ///
+    /// ```
+    /// use rustblade::{RustBlade, context};
+    ///
+    /// let engine = RustBlade::builder().build();
+    /// assert_eq!(engine.render_source("ok", &context! {})?, "ok");
+    /// # Ok::<(), rustblade::Error>(())
+    /// ```
     #[must_use]
     pub fn build(self) -> RustBlade {
         let loader = self.loader.unwrap_or_else(|| {
