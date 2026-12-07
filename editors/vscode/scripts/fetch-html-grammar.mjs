@@ -14,7 +14,15 @@ const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 if (existsSync(target) && sha(readFileSync(target)) === SHA256) {
   console.log("HTML grammar: already downloaded");
 } else {
-  const response = await fetch(url);
+  // raw.githubusercontent.com rate-limits shared CI runners (HTTP 429), so retry with backoff.
+  let response;
+  for (let attempt = 1; ; attempt++) {
+    response = await fetch(url);
+    if (response.ok || attempt === 5 || ![429, 500, 502, 503, 504].includes(response.status)) break;
+    const wait = Number(response.headers.get("retry-after")) || 2 ** attempt * 5;
+    console.log(`HTML grammar: HTTP ${response.status}, retrying in ${wait} s`);
+    await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+  }
   if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
   const bytes = Buffer.from(await response.arrayBuffer());
   if (sha(bytes) !== SHA256) throw new Error(`${url}: SHA-256 is ${sha(bytes)}, expected ${SHA256}`);

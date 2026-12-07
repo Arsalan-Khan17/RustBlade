@@ -87,6 +87,11 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: editors/vscode/package-lock.json
+      # VS Code's HTML grammar, which the tests download at a pinned commit.
+      - uses: actions/cache@v4
+        with:
+          path: editors/vscode/test/grammars
+          key: vscode-html-grammar-${{ hashFiles('editors/vscode/scripts/fetch-html-grammar.mjs') }}
       - run: npm ci
       - run: npm test
       - run: npx vsce package
