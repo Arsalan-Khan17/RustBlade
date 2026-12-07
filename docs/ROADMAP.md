@@ -129,21 +129,39 @@ Planned 2026-12-05, after 0.4.0. Every speed claim comes from a measurement on t
 - compiled templates measured and documented: **done**;
 - all security, conformance and equivalence tests unchanged.
 
-### 0.6: tooling and diagnostics (M)
+### 0.6: tooling and diagnostics (M) — in progress
 
-- **`rustblade check`** reports every error in a file, not only the first. This needs parser error recovery.
-- **Editor support:**
-  - a TextMate grammar and VS Code extension for `.blade.rs`;
-  - a `.gitattributes` template.
-- **Compiled-mode errors:** point rustc's type errors at the template line, where the compiler allows it, instead of the `view!` call.
-- **Documentation:**
-  - a guide covering both modes, Laravel Rust, Axum and migration;
-  - every public item documented with an example.
+Planned 2026-12-07, after 0.5.0. Each step starts from what exists today, measured, and ends with a test that shows the result.
+
+1. **`rustblade check` reports every error in a file.** **Done** (2026-12-07): the five-error test file gives five errors and nothing else; `check` takes `--directive`/`--if-directive`.
+   - **Today:** it stops at the first parse error, because the parser returns one diagnostic. It also ignores custom directives, so a project using `@title` or `@disk` gets false "isn't a RustBlade directive" warnings; `report` and `migrate` take `--directive`/`--if-directive`, `check` doesn't.
+   - **The work:** parser error recovery, as a separate entry point so normal rendering keeps stopping at the first error.
+     - A bad expression or argument list is recorded and replaced with a placeholder, so its block still parses and its `@end…` isn't reported as a second error.
+     - Other directive and tag errors are recorded, and parsing continues with the next token.
+     - `check` gains `--directive`/`--if-directive`.
+   - **What stays a single error:** lexer errors (an unterminated `{{` or string), because they leave the rest of the file's structure unknown. Any knock-on errors that remain are listed in `docs/SYNTAX.md`.
+2. **Editor support.**
+   - **Today:** none.
+   - **The work:**
+     - a TextMate grammar for `.blade.rs`, packaged as a VS Code extension;
+     - grammar tests run in CI;
+     - a `.gitattributes` line for applications, so GitHub highlights `.blade.rs` as Blade.
+3. **Errors in compiled templates point at the template.**
+   - **First, measure:** where rustc points today for a type error in a `view!` template (a wrong method, a wrong type in `@if`).
+   - **Then the work:** improve what the compiler allows. On stable Rust a procedural macro can't make a span in another file, so the likely improvement is the message (naming `template:line`), not the location. The step reports which.
+4. **Documentation.**
+   - **Today:** every public item is documented; CI denies `missing_docs`.
+   - **The work:**
+     - a guide covering both modes, Laravel Rust, Axum and migration;
+     - examples on the public items of `rustblade` that have none, counted first, so the change is measurable.
+
+**Carried over** (small): **syn 3** for `rustblade-macros`, a decision for the owner. syn 2 still works.
 
 **Acceptance:**
-- `check` reports all the independent syntax errors in a test file with five of them;
-- the extension highlights every construct in the README examples;
-- no undocumented public items.
+- `check` reports all five independent syntax errors in a test file that has five, with no knock-on errors;
+- the grammar's tests cover every construct in the README examples;
+- step 3's measurement and result are recorded, whichever way it goes;
+- the guide exists, and every public item of `rustblade` has an example.
 
 ### 0.7: security review and release candidate (M)
 

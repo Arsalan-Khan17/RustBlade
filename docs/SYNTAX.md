@@ -603,7 +603,13 @@ The view receives the attributes plus `data()`'s values. An `Err` from `data()` 
 
 ## 8. Diagnostics
 
-Every parse and render error carries the template name, file path (or embedded path), and 1-based line and column (columns count Unicode scalar values). Errors show a source excerpt and, where applicable, the include, component and layout chain. The parser stops at the first syntax error, so `rustblade check` reports one error per file; error recovery, to report several at once, is planned and not yet implemented.
+Every parse and render error carries the template name, file path (or embedded path), and 1-based line and column (columns count Unicode scalar values). Errors show a source excerpt and, where applicable, the include, component and layout chain. Rendering stops at the first syntax error.
+
+`rustblade check` (0.6) reports every syntax error it can find in a file, in order:
+- **A bad expression or argument list** (in `{{ }}`, a directive, a `@foreach` head or a component attribute) is reported, and its block still parses, so the block's `@end…` or closing tag isn't reported as well.
+- **Any other bad directive or tag** is reported and skipped.
+- **Still reported as only one error:** a lexer error, such as an unterminated `{{` or string, because the rest of the file can't be split into tokens.
+- **What can still produce a second error:** a block-level mistake can make later lines look wrong too. One example is an `@if` that is never closed, which swallows the rest of the file. Another is a `@php` block, where `@endphp` is reported as unsupported too.
 
 ---
 

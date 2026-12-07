@@ -4,9 +4,10 @@ use std::io;
 use std::path::Path;
 
 use rustblade_core::ast::Node;
-use rustblade_core::diagnostics::locate;
-use rustblade_core::lexer::{TokenKind, tokenize};
-use rustblade_core::parser::parse;
+use rustblade_core::diagnostics::{Diagnostic, locate};
+use rustblade_core::directives::CustomDirectives;
+use rustblade_core::lexer::{TokenKind, tokenize_with};
+use rustblade_core::parser::parse_recovering;
 
 use crate::project::{display, find};
 
@@ -95,37 +96,47 @@ fn unquoted_attribute_value(before: &str) -> bool {
     names_an_attribute && in_tag
 }
 
+/// A syntax error as a finding.
+fn error_finding(source: &str, error: Diagnostic) -> Finding {
+    // A parse error on a line `rustblade migrate` marked is that TODO, not a new problem.
+    let start = source[..error.span.start]
+        .rfind('\n')
+        .map_or(0, |at| at + 1);
+    let end = source[error.span.start..]
+        .find('\n')
+        .map_or(source.len(), |at| error.span.start + at);
+    let help = if source[start..end].contains("RUSTBLADE-TODO") {
+        Some("this line still has a `RUSTBLADE-TODO` from `rustblade migrate`; rewrite the PHP it kept, then remove the comment".to_owned())
+    } else {
+        error.help
+    };
+    finding(source, error.span.start, "error", error.message, help)
+}
+
 /// Checks one template's source. `file` is left empty.
 #[must_use]
 pub fn check_source(source: &str) -> Vec<Finding> {
-    let nodes = match parse(source) {
+    check_source_with(source, &CustomDirectives::new())
+}
+
+/// [`check_source`] for a project that registers custom directives: they are directives,
+/// not text that looks like one. Reports every syntax error the parser can find, not only
+/// the first.
+#[must_use]
+pub fn check_source_with(source: &str, custom: &CustomDirectives) -> Vec<Finding> {
+    let nodes = match parse_recovering(source, custom) {
         Ok(nodes) => nodes,
-        Err(error) => {
-            // A parse error on a line `rustblade migrate` marked is that TODO, not a new problem.
-            let start = source[..error.span.start]
-                .rfind('\n')
-                .map_or(0, |at| at + 1);
-            let end = source[error.span.start..]
-                .find('\n')
-                .map_or(source.len(), |at| error.span.start + at);
-            let help = if source[start..end].contains("RUSTBLADE-TODO") {
-                Some("this line still has a `RUSTBLADE-TODO` from `rustblade migrate`; rewrite the PHP it kept, then remove the comment".to_owned())
-            } else {
-                error.help
-            };
-            return vec![finding(
-                source,
-                error.span.start,
-                "error",
-                error.message,
-                help,
-            )];
+        Err(errors) => {
+            return errors
+                .into_iter()
+                .map(|error| error_finding(source, error))
+                .collect();
         }
     };
     let mut findings = Vec::new();
 
     // `<a href={{ url }}>`: escaping makes an echo safe only inside a quoted attribute value.
-    if let Ok(tokens) = tokenize(source) {
+    if let Ok(tokens) = tokenize_with(source, custom) {
         for token in tokens {
             if matches!(token.kind, TokenKind::Echo | TokenKind::RawEcho)
                 && unquoted_attribute_value(&source[..token.span.start])
@@ -186,11 +197,20 @@ pub fn check_source(source: &str) -> Vec<Finding> {
 ///
 /// Fails if the directory or a file can't be read.
 pub fn check_dir(root: &Path) -> io::Result<(usize, Vec<Finding>)> {
+    check_dir_with(root, &CustomDirectives::new())
+}
+
+/// [`check_dir`] with the project's custom directives, as [`check_source_with`].
+///
+/// # Errors
+///
+/// Fails if the directory or a file can't be read.
+pub fn check_dir_with(root: &Path, custom: &CustomDirectives) -> io::Result<(usize, Vec<Finding>)> {
     let files = find(root, ".blade.rs")?;
     let mut findings = Vec::new();
     for path in &files {
         let source = std::fs::read_to_string(path)?;
-        for mut item in check_source(&source) {
+        for mut item in check_source_with(&source, custom) {
             item.file = display(root, path);
             findings.push(item);
         }
@@ -245,5 +265,31 @@ mod tests {
             check_source("@extends('app')\nlost {{ x }}\n@section('a') kept @endsection\n");
         let lines: Vec<usize> = findings.iter().map(|f| f.line).collect();
         assert_eq!(lines, [2, 2]);
+    }
+
+    #[test]
+    fn reports_every_error_and_knows_the_projects_directives() {
+        let source = "{{ }}\n@if(a +)\nx\n@endif\n@endforeach\n";
+        let lines: Vec<usize> = check_source(source).iter().map(|f| f.line).collect();
+        assert_eq!(lines, [1, 2, 5]);
+
+        // Unregistered, `@title(…)` looks like a custom directive printed as text, and
+        // `@disk(…)` … `@enddisk` too; registered, they are directives.
+        let source = "@title('News')\n@disk('local')\nyes\n@enddisk\n";
+        assert_eq!(check_source(source).len(), 2);
+        let mut custom = CustomDirectives::new();
+        custom
+            .insert("title", rustblade_core::directives::CustomKind::Output)
+            .unwrap();
+        custom
+            .insert("disk", rustblade_core::directives::CustomKind::Condition)
+            .unwrap();
+        assert!(check_source_with(source, &custom).is_empty());
+        // A condition's block must close.
+        let findings = check_source_with("@disk('local')\nyes\n", &custom);
+        assert_eq!(
+            findings[0].message,
+            "`@disk` is never closed: expected `@enddisk`"
+        );
     }
 }

@@ -6,7 +6,7 @@
 |---|---|---|---|
 | `rustblade report <dir> [--compiled] [--json]` | `.blade.php` | nothing | 0, or 2 on an I/O error |
 | `rustblade migrate <dir> [--dry-run] [--force] [--compiled] [--json]` | `.blade.php` | `.blade.rs` beside each original | 0, or 2 on an I/O error |
-| `rustblade check <dir> [--json]` | `.blade.rs` | nothing | 1 if any template has an error, else 0; 2 on an I/O error |
+| `rustblade check <dir> [--directive NAME] [--if-directive NAME] [--json]` | `.blade.rs` | nothing | 1 if any template has an error, else 0; 2 on an I/O error |
 
 `<dir>` is a view directory such as `resources/views`. Subdirectories are included; symbolic links aren't followed.
 
@@ -144,7 +144,7 @@ These need a human, because they depend on the data's types at run time:
 - a custom directive without parentheses (`@datetime`) isn't flagged: it is indistinguishable from text such as an Alpine attribute;
 - dynamic view names (`@include($name)`) aren't checked for existence.
 
-`check` reports the first syntax error in each file; fix it and run `check` again for the next.
+`check` reports every syntax error it can find in each file (0.6; before, only the first). Pass the same `--directive NAME` and `--if-directive NAME` as to `migrate`, so your custom directives are directives rather than text that looks like one.
 
 ## Migrating to compiled templates (`--compiled`)
 

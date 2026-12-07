@@ -380,6 +380,7 @@ pub fn rustblade_core::lexer::tokenize_with(&str, &rustblade_core::directives::C
 pub mod rustblade_core::parser
 pub const rustblade_core::parser::MAX_NESTING: usize
 pub fn rustblade_core::parser::parse(&str) -> core::result::Result<alloc::vec::Vec<rustblade_core::ast::Node>, rustblade_core::diagnostics::Diagnostic>
+pub fn rustblade_core::parser::parse_recovering(&str, &rustblade_core::directives::CustomDirectives) -> core::result::Result<alloc::vec::Vec<rustblade_core::ast::Node>, alloc::vec::Vec<rustblade_core::diagnostics::Diagnostic>>
 pub fn rustblade_core::parser::parse_with(&str, &rustblade_core::directives::CustomDirectives) -> core::result::Result<alloc::vec::Vec<rustblade_core::ast::Node>, rustblade_core::diagnostics::Diagnostic>
 pub fn rustblade_core::parser::text(&str, rustblade_core::diagnostics::Span) -> &str
 #[non_exhaustive] pub enum rustblade_core::DiagnosticKind

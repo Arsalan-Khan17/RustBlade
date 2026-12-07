@@ -5,8 +5,9 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use rustblade_cli::{
-    Options, Outcome, Severity, Target, check_dir, migrate_dir_with, report_dir_with,
+    Options, Outcome, Severity, Target, check_dir_with, migrate_dir_with, report_dir_with,
 };
+use rustblade_core::directives::{CustomDirectives, CustomKind};
 
 #[derive(Parser)]
 #[command(name = "rustblade", version, about)]
@@ -21,6 +22,16 @@ enum Command {
     Check {
         /// The view directory.
         path: PathBuf,
+        /// A custom directive your application registers with RustBlade
+        /// (`Builder::directive` or `assign_directive`): `@NAME` is a directive, not text.
+        /// Repeatable.
+        #[arg(long = "directive", value_name = "NAME")]
+        directives: Vec<String>,
+        /// A custom condition your application registers with RustBlade
+        /// (`Builder::if_directive`): `@NAME`, `@unlessNAME`, `@elseNAME` and `@endNAME` are
+        /// directives. Repeatable.
+        #[arg(long = "if-directive", value_name = "NAME")]
+        if_directives: Vec<String>,
         /// Print JSON instead of text.
         #[arg(long)]
         json: bool,
@@ -109,9 +120,25 @@ fn run(cli: Cli) -> std::io::Result<ExitCode> {
     match cli.command {
         Command::Check {
             path,
+            directives,
+            if_directives,
             json: as_json,
         } => {
-            let (files, findings) = check_dir(&path)?;
+            let mut custom = CustomDirectives::new();
+            let kinds = directives
+                .iter()
+                .map(|name| (name, CustomKind::Output))
+                .chain(
+                    if_directives
+                        .iter()
+                        .map(|name| (name, CustomKind::Condition)),
+                );
+            for (name, kind) in kinds {
+                custom.insert(name, kind).map_err(|message| {
+                    std::io::Error::new(std::io::ErrorKind::InvalidInput, message)
+                })?;
+            }
+            let (files, findings) = check_dir_with(&path, &custom)?;
             let errors = findings.iter().filter(|f| f.severity == "error").count();
             if as_json {
                 println!(

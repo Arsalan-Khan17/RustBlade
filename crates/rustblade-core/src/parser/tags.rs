@@ -2,7 +2,27 @@
 
 use crate::ast::{Attr, Interp};
 use crate::diagnostics::{Diagnostic, Span};
-use crate::expression::parse_expression;
+use std::cell::RefCell;
+
+use crate::expression::{Expr, Literal, parse_expression};
+
+/// Errors recorded while recovering (`parse_recovering`), if the parser is.
+type Sink<'a> = Option<&'a RefCell<Vec<Diagnostic>>>;
+
+/// Parses an attribute's expression. While recovering, an error is recorded and a null
+/// placeholder stands in, so the tag (and the component it opens) still parses.
+fn expression(source: &str, span: Span, sink: Sink<'_>) -> Result<Expr, Diagnostic> {
+    match (parse_expression(source, span), sink) {
+        (Err(error), Some(errors)) => {
+            errors.borrow_mut().push(error);
+            Ok(Expr::Literal {
+                value: Literal::Null,
+                span,
+            })
+        }
+        (result, _) => result,
+    }
+}
 use crate::lexer::{Token, find_close};
 
 /// A component or slot tag, as written.
@@ -24,7 +44,7 @@ fn valid_name(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | ':' | '.' | '@'))
 }
 
-pub(super) fn parse_tag(source: &str, token: &Token) -> Result<Tag, Diagnostic> {
+pub(super) fn parse_tag(source: &str, token: &Token, sink: Sink<'_>) -> Result<Tag, Diagnostic> {
     let span = token.span;
     let bytes = source.as_bytes();
     let closing = source[span.start..].starts_with("</");
@@ -41,7 +61,7 @@ pub(super) fn parse_tag(source: &str, token: &Token) -> Result<Tag, Diagnostic> 
         end = back - 1;
     }
 
-    let attrs = parse_attrs(source, token.inner.end, end)?;
+    let attrs = parse_attrs(source, token.inner.end, end, sink)?;
     if closing && !attrs.is_empty() {
         return Err(Diagnostic::syntax(
             format!("the closing tag `</x-{name}>` can't have attributes"),
@@ -57,7 +77,12 @@ pub(super) fn parse_tag(source: &str, token: &Token) -> Result<Tag, Diagnostic> 
     })
 }
 
-fn parse_attrs(source: &str, start: usize, end: usize) -> Result<Vec<Attr>, Diagnostic> {
+fn parse_attrs(
+    source: &str,
+    start: usize,
+    end: usize,
+    sink: Sink<'_>,
+) -> Result<Vec<Attr>, Diagnostic> {
     let bytes = source.as_bytes();
     let mut attrs = Vec::new();
     let mut pos = start;
@@ -76,7 +101,7 @@ fn parse_attrs(source: &str, start: usize, end: usize) -> Result<Vec<Attr>, Diag
             })??;
             let span = Span::new(pos, close + 2);
             attrs.push(Attr::Forward {
-                expr: parse_expression(source, Span::new(pos + 2, close))?,
+                expr: expression(source, Span::new(pos + 2, close), sink)?,
                 span,
             });
             pos = close + 2;
@@ -134,7 +159,9 @@ fn parse_attrs(source: &str, start: usize, end: usize) -> Result<Vec<Attr>, Diag
         if let Some(passthrough) = name.strip_prefix("::") {
             attrs.push(Attr::Literal {
                 name: format!(":{passthrough}"),
-                value: value.map(|value| interpolate(source, value)).transpose()?,
+                value: value
+                    .map(|value| interpolate(source, value, sink))
+                    .transpose()?,
                 span,
             });
         } else if let Some(bound) = name.strip_prefix(':') {
@@ -146,13 +173,15 @@ fn parse_attrs(source: &str, start: usize, end: usize) -> Result<Vec<Attr>, Diag
             };
             attrs.push(Attr::Bound {
                 name: bound.to_owned(),
-                expr: parse_expression(source, value)?,
+                expr: expression(source, value, sink)?,
                 span,
             });
         } else {
             attrs.push(Attr::Literal {
                 name: name.to_owned(),
-                value: value.map(|value| interpolate(source, value)).transpose()?,
+                value: value
+                    .map(|value| interpolate(source, value, sink))
+                    .transpose()?,
                 span,
             });
         }
@@ -160,7 +189,7 @@ fn parse_attrs(source: &str, start: usize, end: usize) -> Result<Vec<Attr>, Diag
 }
 
 /// Splits a literal attribute value into text and `{{ … }}` echoes.
-fn interpolate(source: &str, value: Span) -> Result<Vec<Interp>, Diagnostic> {
+fn interpolate(source: &str, value: Span, sink: Sink<'_>) -> Result<Vec<Interp>, Diagnostic> {
     let mut parts = Vec::new();
     let mut pos = value.start;
     while let Some(found) = source[pos..value.end].find("{{") {
@@ -185,7 +214,7 @@ fn interpolate(source: &str, value: Span) -> Result<Vec<Interp>, Diagnostic> {
                 Span::new(open, close + 2),
             ));
         }
-        parts.push(Interp::Echo(parse_expression(source, inner)?));
+        parts.push(Interp::Echo(expression(source, inner, sink)?));
         pos = close + 2;
     }
     if pos < value.end {

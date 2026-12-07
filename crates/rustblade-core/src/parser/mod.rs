@@ -2,6 +2,8 @@
 
 mod tags;
 
+use std::cell::RefCell;
+
 use crate::ast::{
     Attr, AttributeKind, Branch, Case, ComponentName, IncludeKind, Interp, Node, SectionBody,
     SectionClose, Test,
@@ -9,7 +11,9 @@ use crate::ast::{
 use crate::component::camel;
 use crate::diagnostics::{Diagnostic, Span, locate};
 use crate::directives::{self, ConditionForm, CustomDirectives, CustomKind, Support};
-use crate::expression::{Expr, parse_arguments, parse_expression, parse_foreach};
+use crate::expression::{
+    Expr, ForeachHead, Literal, parse_arguments, parse_expression, parse_foreach,
+};
 use crate::lexer::{Token, TokenKind, tokenize_with};
 
 /// The deepest nesting of directive blocks a template may have. Measured: parsing 32 nested
@@ -32,22 +36,46 @@ pub fn parse(source: &str) -> Result<Vec<Node>, Diagnostic> {
 ///
 /// As [`parse`].
 pub fn parse_with(source: &str, custom: &CustomDirectives) -> Result<Vec<Node>, Diagnostic> {
-    let mut parser = Parser {
-        source,
-        custom,
-        tokens: tokenize_with(source, custom)?,
-        pos: 0,
-        open: Vec::new(),
-        loops: 0,
-        switches: 0,
-        sections: 0,
-        extends: false,
-        closing: Vec::new(),
-        components: 0,
-        directive_components: 0,
-    };
+    let mut parser = Parser::new(source, custom, tokenize_with(source, custom)?, false);
     let (nodes, _) = parser.block(&[])?;
     Ok(nodes)
+}
+
+/// [`parse_with`] that doesn't stop at the first error, for tools such as `rustblade check`:
+/// every syntax error it can find independently, in source order.
+///
+/// After an error it carries on. A bad expression or argument list is replaced with a
+/// placeholder, so the block it opens still parses and its `@end…` isn't reported as well;
+/// any other bad directive or tag is skipped. A lexer error, such as an unterminated `{{`, is
+/// the only error reported, because the rest of the template can't be split into tokens.
+///
+/// # Errors
+///
+/// The errors, when there is at least one.
+pub fn parse_recovering(
+    source: &str,
+    custom: &CustomDirectives,
+) -> Result<Vec<Node>, Vec<Diagnostic>> {
+    let tokens = tokenize_with(source, custom).map_err(|error| vec![error])?;
+    let mut parser = Parser::new(source, custom, tokens, true);
+    let result = parser.block(&[]);
+    let mut errors = parser.errors.into_inner();
+    match result {
+        Ok((nodes, _)) if errors.is_empty() => return Ok(nodes),
+        Ok(_) => {}
+        Err(error) => errors.push(error),
+    }
+    errors.sort_by_key(|error| (error.span.start, error.span.end));
+    errors.dedup_by(|a, b| a.span == b.span && a.message == b.message);
+    Err(errors)
+}
+
+/// A null literal standing in for an expression that didn't parse, while recovering.
+fn placeholder(span: Span) -> Expr {
+    Expr::Literal {
+        value: Literal::Null,
+        span,
+    }
 }
 
 /// The text a span covers.
@@ -75,6 +103,10 @@ struct Parser<'s> {
     directive_components: usize,
     /// How many components are open, for `<x-slot>`.
     components: usize,
+    /// Whether to record errors and carry on ([`parse_recovering`]) rather than stop.
+    recovering: bool,
+    /// The errors recorded while recovering.
+    errors: RefCell<Vec<Diagnostic>>,
 }
 
 /// What ended a block: the terminator's key (its name, or `empty:bare` for `@empty` without
@@ -82,6 +114,63 @@ struct Parser<'s> {
 type Stop<'s> = Option<(&'s str, Token)>;
 
 impl<'s> Parser<'s> {
+    fn new(
+        source: &'s str,
+        custom: &'s CustomDirectives,
+        tokens: Vec<Token>,
+        recovering: bool,
+    ) -> Self {
+        Self {
+            source,
+            custom,
+            tokens,
+            pos: 0,
+            open: Vec::new(),
+            loops: 0,
+            switches: 0,
+            sections: 0,
+            extends: false,
+            closing: Vec::new(),
+            components: 0,
+            directive_components: 0,
+            recovering,
+            errors: RefCell::new(Vec::new()),
+        }
+    }
+
+    /// While recovering, records an error and goes on with `placeholder()`; otherwise returns
+    /// the error.
+    fn recover<T>(
+        &self,
+        result: Result<T, Diagnostic>,
+        placeholder: impl FnOnce() -> T,
+    ) -> Result<T, Diagnostic> {
+        match result {
+            Err(error) if self.recovering => {
+                self.errors.borrow_mut().push(error);
+                Ok(placeholder())
+            }
+            other => other,
+        }
+    }
+
+    /// Adds a node to `nodes`; while recovering, a failed node is recorded and left out.
+    fn keep(
+        &self,
+        node: Result<Node, Diagnostic>,
+        nodes: &mut Vec<Node>,
+    ) -> Result<(), Diagnostic> {
+        if let Some(node) = self.recover(node.map(Some), || None)? {
+            nodes.push(node);
+        }
+        Ok(())
+    }
+
+    /// Where `tags` records attribute errors while recovering.
+    fn sink(&self) -> Option<&RefCell<Vec<Diagnostic>>> {
+        self.recovering.then_some(&self.errors)
+    }
+
     fn name(&self, token: &Token) -> &'s str {
         text(self.source, token.inner)
     }
@@ -102,19 +191,21 @@ impl<'s> Parser<'s> {
     }
 
     fn expression(&self, token: &Token) -> Result<Expr, Diagnostic> {
-        let args = token.args.ok_or_else(|| {
-            Diagnostic::syntax(
+        let result = match token.args {
+            Some(args) => parse_expression(self.source, args),
+            None => Err(Diagnostic::syntax(
                 format!("`@{}` needs an argument", self.name(token)),
                 token.span,
-            )
-        })?;
-        parse_expression(self.source, args)
+            )),
+        };
+        self.recover(result, || placeholder(token.span))
     }
 
     /// Parses a directive's argument list and checks how many arguments there are.
     fn arguments(&self, token: &Token, min: usize, max: usize) -> Result<Vec<Expr>, Diagnostic> {
-        let args = match token.args {
-            Some(args) => parse_arguments(self.source, args)?,
+        let placeholders = |count: usize| (0..count).map(|_| placeholder(token.span)).collect();
+        let mut args = match token.args {
+            Some(args) => self.recover(parse_arguments(self.source, args), || placeholders(min))?,
             None => Vec::new(),
         };
         if (min..=max).contains(&args.len()) {
@@ -126,14 +217,20 @@ impl<'s> Parser<'s> {
             (min, max) if max == min + 1 => format!("{min} or {max} arguments"),
             (min, max) => format!("{min} to {max} arguments"),
         };
-        Err(Diagnostic::syntax(
+        let error = Diagnostic::syntax(
             format!(
                 "`@{}` takes {expected}, not {}",
                 self.name(token),
                 args.len()
             ),
             token.span,
-        ))
+        );
+        // While recovering, go on with as many arguments as the directive takes.
+        let count = args.len().clamp(min, max);
+        args.truncate(count);
+        let missing = count - args.len();
+        args.extend::<Vec<Expr>>(placeholders(missing));
+        self.recover(Err(error), || args)
     }
 
     fn line(&self, span: Span) -> usize {
@@ -149,28 +246,40 @@ impl<'s> Parser<'s> {
             match token.kind {
                 TokenKind::Text => nodes.push(Node::Text(token.span)),
                 TokenKind::Comment => {}
-                TokenKind::Echo | TokenKind::RawEcho => nodes.push(self.echo(&token)?),
+                TokenKind::Echo | TokenKind::RawEcho => {
+                    let node = self.echo(&token);
+                    self.keep(node, &mut nodes)?;
+                }
                 TokenKind::Tag => {
-                    let tag = tags::parse_tag(self.source, &token)?;
+                    let tag = match tags::parse_tag(self.source, &token, self.sink()) {
+                        Ok(tag) => tag,
+                        Err(error) => {
+                            self.keep(Err(error), &mut nodes)?;
+                            continue;
+                        }
+                    };
                     if tag.closing {
                         if stops.contains(&"tag:close") && self.closes_innermost(&tag.name) {
                             return Ok((nodes, Some(("tag:close", token))));
                         }
-                        return Err(self.unexpected_close(&tag.name, token.span));
+                        let error = self.unexpected_close(&tag.name, token.span);
+                        self.keep(Err(error), &mut nodes)?;
+                        continue;
                     }
                     let node = if tag.name == "slot" || tag.name.starts_with("slot:") {
-                        self.slot(tag)?
+                        self.slot(tag)
                     } else {
-                        self.component(tag)?
+                        self.component(tag)
                     };
-                    nodes.push(node);
+                    self.keep(node, &mut nodes)?;
                 }
                 TokenKind::Directive => {
                     let key = self.key(&token);
                     if stops.contains(&key) {
                         return Ok((nodes, Some((key, token))));
                     }
-                    nodes.push(self.directive(&token, stops)?);
+                    let node = self.directive(&token, stops);
+                    self.keep(node, &mut nodes)?;
                 }
             }
         }
@@ -179,15 +288,17 @@ impl<'s> Parser<'s> {
 
     fn echo(&self, token: &Token) -> Result<Node, Diagnostic> {
         let raw = token.kind == TokenKind::RawEcho;
-        if text(self.source, token.inner).trim().is_empty() {
+        let expr = if text(self.source, token.inner).trim().is_empty() {
             let echo = if raw { "{!! !!}" } else { "{{ }}" };
-            return Err(Diagnostic::syntax(
+            Err(Diagnostic::syntax(
                 format!("empty `{echo}`: expected an expression"),
                 token.span,
-            ));
-        }
+            ))
+        } else {
+            parse_expression(self.source, token.inner)
+        };
         Ok(Node::Echo {
-            expr: parse_expression(self.source, token.inner)?,
+            expr: self.recover(expr, || placeholder(token.span))?,
             raw,
             span: token.span,
         })
@@ -427,7 +538,9 @@ impl<'s> Parser<'s> {
                 }
                 let when = token
                     .args
-                    .map(|args| parse_expression(self.source, args))
+                    .map(|args| {
+                        self.recover(parse_expression(self.source, args), || placeholder(args))
+                    })
                     .transpose()?;
                 Ok(if is_break {
                     Node::Break { when, span }
@@ -1168,7 +1281,11 @@ impl<'s> Parser<'s> {
 
     fn foreach(&mut self, token: &Token, forelse: bool) -> Result<Node, Diagnostic> {
         let args = token.args.expect("the lexer requires @foreach arguments");
-        let head = parse_foreach(self.source, args)?;
+        let head = self.recover(parse_foreach(self.source, args), || ForeachHead {
+            subject: placeholder(args),
+            key: None,
+            value: "_".to_owned(),
+        })?;
         let (name, closer, stops): (&'static str, &str, &[&str]) = if forelse {
             ("forelse", "endforelse", &["empty:bare", "endforelse"])
         } else {
@@ -1767,5 +1884,78 @@ mod tests {
             );
             parse(&source).unwrap();
         });
+    }
+
+    // --- Recovery (`parse_recovering`, for `rustblade check`) ----------------------------------
+
+    /// Each error's line and message, in order.
+    fn recovered(source: &str) -> Vec<(usize, String)> {
+        parse_recovering(source, &CustomDirectives::new())
+            .unwrap_err()
+            .into_iter()
+            .map(|error| (locate(source, error.span.start).line, error.message))
+            .collect()
+    }
+
+    #[test]
+    fn recovery_reports_five_independent_errors_and_nothing_else() {
+        let source = "<p>{{ }}</p>\n@if(user +)\n  <p>yes</p>\n@endif\n@include()\n<x-card :title=\"(\">body</x-card>\n@endforeach\n<p>{{ name }}</p>\n";
+        let errors = recovered(source);
+        let lines: Vec<usize> = errors.iter().map(|(line, _)| *line).collect();
+        // No knock-on errors: not the `@endif` of the bad `@if`, nor the `</x-card>`.
+        assert_eq!(lines, [1, 2, 5, 6, 7], "{errors:?}");
+        assert_eq!(errors[0].1, "empty `{{ }}`: expected an expression");
+        assert_eq!(errors[2].1, "`@include` takes 1 or 2 arguments, not 0");
+        assert_eq!(errors[4].1, "unexpected `@endforeach`");
+        // The ordinary parser still stops at the first.
+        assert_eq!(
+            parse(source).unwrap_err().message,
+            "empty `{{ }}`: expected an expression"
+        );
+    }
+
+    #[test]
+    fn recovery_keeps_blocks_whose_opener_is_bad() {
+        // The loop's head, a `@break` condition and an argument count are all wrong, but each
+        // block still closes where it should.
+        let source = "@foreach(items as)\n@break(x +)\n@endforeach\n@section('a', 'b', 'c')\n@if(ok)\n{{ a + }}\n@endif";
+        let lines: Vec<usize> = recovered(source).iter().map(|(line, _)| *line).collect();
+        assert_eq!(lines, [1, 2, 4, 6]);
+        // An error in a nested block is found too, and an unclosed block at the end.
+        let errors = recovered("@if(a)\n@unless(b)\n{{ }}\n@endunless\n@foreach(xs as x)\n");
+        let expected = [
+            (1, "`@if` is never closed: expected `@endif`"),
+            (3, "empty `{{ }}`: expected an expression"),
+            (5, "`@foreach` is never closed: expected `@endforeach`"),
+        ];
+        let expected: Vec<(usize, String)> = expected
+            .into_iter()
+            .map(|(line, message)| (line, message.to_owned()))
+            .collect();
+        assert_eq!(errors, expected);
+    }
+
+    #[test]
+    fn recovery_finds_errors_in_component_attributes() {
+        let source = "<x-card :a=\"(\" b=\"{{ ) }}\" />\n<x-card :c=\"1 +\">x</x-card>";
+        let lines: Vec<usize> = recovered(source).iter().map(|(line, _)| *line).collect();
+        assert_eq!(lines, [1, 1, 2]);
+    }
+
+    #[test]
+    fn a_valid_template_or_a_lexer_error_recovers_as_before() {
+        let custom = CustomDirectives::new();
+        let source = "@if(a){{ b }}@endif";
+        assert_eq!(
+            parse_recovering(source, &custom).unwrap(),
+            parse(source).unwrap()
+        );
+        // The lexer can't split the rest into tokens, so its error is the only one.
+        let errors = parse_recovering("{{ a }} {{ b", &custom).unwrap_err();
+        assert_eq!(errors.len(), 1);
+        assert_eq!(
+            errors[0].message,
+            parse("{{ a }} {{ b").unwrap_err().message
+        );
     }
 }

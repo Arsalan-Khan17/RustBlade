@@ -16,7 +16,7 @@ cargo install rustblade-cli
 rustblade report resources/views             # what converts automatically, what needs work, and why
 rustblade migrate resources/views --dry-run  # what would be written
 rustblade migrate resources/views            # writes a .blade.rs beside each .blade.php
-rustblade check resources/views              # parses every .blade.rs and reports problems
+rustblade check resources/views              # parses every .blade.rs and reports every problem
 
 rustblade report resources/views --directive title  # treat @title(…) as your custom directive (0.4)
 rustblade report resources/views --compiled  # the same, for compiled templates (view!) (0.4)

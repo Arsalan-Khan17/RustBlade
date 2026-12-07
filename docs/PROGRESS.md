@@ -1,5 +1,59 @@
 # RustBlade Progress Log
 
+## 0.6, step 1: `rustblade check` reports every error
+
+**Date:** 2026-12-07
+
+**Roadmap:** the 0.6 section is rewritten in ordered steps, each starting from a measured "today":
+1. `check` reports every error;
+2. editor support;
+3. compiled-template errors, measured first;
+4. documentation.
+
+Two corrections to the old plan:
+- "no undocumented public items" was already true, since CI denies `missing_docs`. The documentation step is now about examples and a guide.
+- On stable Rust a procedural macro can't point an error into another file, so step 3 starts by measuring.
+
+**Today, before the change:**
+- **Errors:** on a file with five independent errors, `rustblade check` reported one, the first.
+- **Custom directives:** `check` didn't take them, so `@title(…)` or `@disk(…)` in a project that registers them was warned about as text.
+
+**Built:**
+- **`parser::parse_recovering`** (in `rustblade-core`), a separate entry point; `parse` and rendering still stop at the first error.
+  - A bad expression or argument list (in an echo, a directive, a `@foreach` head, a `@break` condition, or a component attribute) is recorded and replaced with a placeholder. So the block it opens still parses, and its `@end…` or closing tag isn't reported as well.
+  - Any other bad directive or tag is recorded and skipped.
+  - Errors come back in source order, without duplicates.
+  - A lexer error stays the only error, because the rest of the file can't be tokenised.
+- **`rustblade check`:**
+  - uses it;
+  - takes `--directive NAME` and `--if-directive NAME`;
+  - is in the library as `check_source_with`/`check_dir_with`.
+
+**Result:**
+- **The five-error file:**
+  - lines 1, 2, 5, 6 and 7: an empty `{{ }}`, `@if(user +)`, `@include()`, a bad `:title` attribute and a stray `@endforeach`;
+  - nothing else: not the `@endif` of the bad `@if`, nor the `</x-card>`.
+- **Still more than one error:**
+  - a block that is never closed swallows the rest of the file;
+  - a `@php` block also reports its `@endphp`.
+  These are listed in `docs/SYNTAX.md`.
+
+**Tests:**
+- Four parser tests:
+  - the five-error file;
+  - bad block openers that still close;
+  - nested and unclosed blocks;
+  - component attributes;
+  - that a valid template parses identically, and that a lexer error stays a single error.
+- A `check` test for several errors and for registered directives.
+- All 413 tests pass; clippy is clean.
+
+**Fuzzing:** the `parse` fuzz target now also runs `parse_recovering` and checks that the two agree: the same tree for a valid template, at least one error for an invalid one. 5 minutes, 888,493 inputs, no failure.
+
+**Next:** step 2, editor support.
+
+---
+
 ## laravel/rust-framework#901 closed upstream
 
 **Date:** 2026-12-06

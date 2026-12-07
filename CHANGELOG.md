@@ -4,6 +4,13 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- **`rustblade check` reports every syntax error in a file**, not only the first.
+  - A bad expression or argument list is reported without knock-on errors from the block it opens.
+  - New `--directive NAME` and `--if-directive NAME` options, as for `migrate`, so registered custom directives aren't warned about as text.
+- In `rustblade-core`, `parser::parse_recovering`, which returns every error it finds. In `rustblade-cli`, `check_source_with` and `check_dir_with`.
+
 ## [0.5.0] - 2026-12-06
 
 Performance, and `Blade::if`. Runtime templates now take 1.05–1.33× MiniJinja's time on loops, includes and components on GitHub's runners (from 2.16–2.51× on one machine for 0.4.0), and CI checks every change against a stored baseline. Nothing in the public API breaks.

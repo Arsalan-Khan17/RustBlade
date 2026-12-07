@@ -8,7 +8,9 @@ pub rustblade_cli::check::Finding::line: usize
 pub rustblade_cli::check::Finding::message: alloc::string::String
 pub rustblade_cli::check::Finding::severity: &'static str
 pub fn rustblade_cli::check::check_dir(&std::path::Path) -> core::io::error::Result<(usize, alloc::vec::Vec<rustblade_cli::check::Finding>)>
+pub fn rustblade_cli::check::check_dir_with(&std::path::Path, &rustblade_core::directives::CustomDirectives) -> core::io::error::Result<(usize, alloc::vec::Vec<rustblade_cli::check::Finding>)>
 pub fn rustblade_cli::check::check_source(&str) -> alloc::vec::Vec<rustblade_cli::check::Finding>
+pub fn rustblade_cli::check::check_source_with(&str, &rustblade_core::directives::CustomDirectives) -> alloc::vec::Vec<rustblade_cli::check::Finding>
 pub mod rustblade_cli::migrate
 pub enum rustblade_cli::migrate::Severity
 pub rustblade_cli::migrate::Severity::Manual
@@ -126,7 +128,9 @@ pub rustblade_cli::WriteResult::source: alloc::string::String
 pub rustblade_cli::WriteResult::target: alloc::string::String
 pub rustblade_cli::WriteResult::todo: usize
 pub fn rustblade_cli::check_dir(&std::path::Path) -> core::io::error::Result<(usize, alloc::vec::Vec<rustblade_cli::check::Finding>)>
+pub fn rustblade_cli::check_dir_with(&std::path::Path, &rustblade_core::directives::CustomDirectives) -> core::io::error::Result<(usize, alloc::vec::Vec<rustblade_cli::check::Finding>)>
 pub fn rustblade_cli::check_source(&str) -> alloc::vec::Vec<rustblade_cli::check::Finding>
+pub fn rustblade_cli::check_source_with(&str, &rustblade_core::directives::CustomDirectives) -> alloc::vec::Vec<rustblade_cli::check::Finding>
 pub fn rustblade_cli::migrate(&str) -> rustblade_cli::migrate::Migration
 pub fn rustblade_cli::migrate_dir(&std::path::Path, bool, bool) -> core::io::error::Result<alloc::vec::Vec<rustblade_cli::project::WriteResult>>
 pub fn rustblade_cli::migrate_dir_with(&std::path::Path, bool, bool, &rustblade_cli::migrate::Options) -> core::io::error::Result<alloc::vec::Vec<rustblade_cli::project::WriteResult>>
