@@ -1,3 +1,33 @@
+# RustBlade 0.6.0 — release notes
+
+**Released 2026-12-09.** Still 0.x: the API may change before 1.0 (`docs/ROADMAP.md`). Nothing from 0.5 breaks.
+
+```toml
+rustblade = "0.6"
+```
+
+## What's new
+
+- **`rustblade check` reports every syntax error in a file**, not only the first.
+  - A bad expression or argument list is reported without the knock-on errors of the block it opens. A file with five independent errors gives five errors.
+  - `check` takes `--directive NAME` and `--if-directive NAME`, as `migrate` does, so your custom directives aren't warned about as text.
+- **A VS Code extension**, in `editors/vscode`, highlights `.blade.rs` templates.
+  - It covers echoes, directives, expressions, components and escapes, on top of VS Code's HTML grammar.
+  - CI tests it against every RustBlade example in the README and builds the `.vsix`. It isn't on the Marketplace yet.
+  - The README gives the `.gitattributes` lines that make GitHub show `.blade.rs` files as Blade.
+- **A clearer compile error in compiled templates.** Echoing a value that is neither `Display` nor `rustblade::Html` now fails with "`{{ … }}` can't print `T`" and says what to do, instead of "no method named `__rustblade_echo`" and RustBlade's internal traits.
+  - `docs/COMPILED.md`, "Compile errors", explains where rustc reports type errors in templates (the `view!` or `#[derive]` line) and why it can't point into the template on stable Rust.
+- **Documentation.**
+  - `docs/GUIDE.md` goes from a first template to a framework application: both modes, Laravel Rust, Axum and migration.
+  - Every public item of `rustblade` has a tested example: 198 of 198, from 13. CI keeps it that way.
+
+## Upgrading from 0.5
+
+1. Change `rustblade = "0.5"` to `"0.6"`, and the adapter crates likewise. No code changes are needed. `rustblade-laravel` still targets `laravel-rust` 0.2.
+2. **If a test expects a compile error code:** echoing an unprintable value in a compiled template is now E0277, not E0599.
+
+---
+
 # RustBlade 0.5.0 — release notes
 
 **Released 2026-12-06.** Still 0.x: the API may change before 1.0 (`docs/ROADMAP.md`). Nothing from 0.4 breaks.

@@ -4,7 +4,7 @@
 
 ```toml
 [dependencies]
-rustblade-laravel = "0.5"
+rustblade-laravel = "0.6"
 ```
 
 ## Setup
@@ -123,7 +123,7 @@ impl ServiceProvider for Views {
 
 ## Compiled templates
 
-`view("…")` renders runtime `.blade.rs` views, with hot reload and Laravel Rust's view finder. For a view whose `{{ }}` should hold any Rust expression, compile it with `rustblade::view!` (add `rustblade = { version = "0.5", features = ["derive"] }`) and return it as Laravel Rust's `Html`:
+`view("…")` renders runtime `.blade.rs` views, with hot reload and Laravel Rust's view finder. For a view whose `{{ }}` should hold any Rust expression, compile it with `rustblade::view!` (add `rustblade = { version = "0.6", features = ["derive"] }`) and return it as Laravel Rust's `Html`:
 
 ```rust,no_run
 use laravel::view::Html;
@@ -144,6 +144,8 @@ The [`rustblade-cli`](https://crates.io/crates/rustblade-cli) command reports on
 
 | rustblade-laravel | laravel-rust | Rust |
 |---|---|---|
+| 0.6 | 0.2 | 1.99+ (Laravel Rust's own minimum) |
+| 0.5 | 0.2 | 1.99+ (Laravel Rust's own minimum) |
 | 0.4 | 0.2 | 1.99+ (Laravel Rust's own minimum) |
 | 0.3 | 0.1.4+ | 1.99+ |
 | 0.2 | 0.1.4+ | 1.99+ |

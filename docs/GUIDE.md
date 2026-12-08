@@ -11,7 +11,7 @@ The Rust examples that use only `rustblade` are compiled and run as doctests of 
 
 ```toml
 [dependencies]
-rustblade = "0.5"
+rustblade = "0.6"
 ```
 
 Templates are `.blade.rs` files, usually under `resources/views`. Keep them out of `src/`: they aren't Rust source, and tools that format every `**/*.rs` file would try to.
@@ -160,7 +160,7 @@ Turn on the `derive` feature:
 
 ```toml
 [dependencies]
-rustblade = { version = "0.5", features = ["derive"] }
+rustblade = { version = "0.6", features = ["derive"] }
 ```
 
 `view!` renders a template from `resources/views` with the variables you name, like Blade's `view('users.index', compact('users'))`. Inside `{{ }}` is Rust:

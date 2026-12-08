@@ -22,9 +22,9 @@ RustBlade is a Rust-native, Blade-inspired template engine. Templates use the `.
 
 ```toml
 [dependencies]
-rustblade = "0.5"
+rustblade = "0.6"
 # For compiled templates, with any Rust expression in {{ }}:
-# rustblade = { version = "0.5", features = ["derive"] }
+# rustblade = { version = "0.6", features = ["derive"] }
 ```
 
 RustBlade renders `.blade.rs` templates with:

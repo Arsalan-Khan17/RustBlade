@@ -4,6 +4,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-09
+
+Tooling and diagnostics. Nothing in the public API or the template language breaks.
+
 ### Added
 
 - **`rustblade check` reports every syntax error in a file**, not only the first.
@@ -243,7 +247,8 @@ Found by running RustBlade on laravel.io's views and comparing the output with L
 
 - The parser's directive dispatch grew in Milestone 5 enough that nesting at the limit overflowed a 1 MiB stack in some builds. It is now a thin dispatcher, measured at 751 KiB (debug) at the limit.
 
-[Unreleased]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.2.1...v0.3.0
