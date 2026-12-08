@@ -1,5 +1,29 @@
 # RustBlade Progress Log
 
+## Release 0.6.0
+
+**Date:** 2026-12-09
+
+**Status:** Published.
+- **crates.io:** all seven crates are at 0.6.0.
+- **Tag:** `v0.6.0` points at the release commit `74b9fa1`.
+- **GitHub release:** the `Release` workflow created it from the changelog section, which has no cross-repository references.
+
+**Before publishing:**
+- CI and Benchmarks were green on `74b9fa1`.
+- A full Scheduled run (fuzzing, the Laravel conformance comparison and the newest `laravel-rust`) passed on the commit before it, which differs only in versions and documentation.
+
+**Publishing:** in dependency order, with a fresh target directory. `rustblade-cli`'s build dependencies hit five TLS "unexpected eof" errors while downloading; cargo's retries got through, and the upload succeeded.
+
+**Checked from outside the repository:** a new project depending on `rustblade = "=0.6.0"` (feature `derive`) from crates.io rendered a runtime template (`<p>&lt;Ada&gt;</p>`) and a compiled one (`<p>42</p>`).
+
+**Also in the release commit:**
+- the install snippets now say `0.6`;
+- the adapters' version tables have rows for 0.5, missed in that release, and 0.6;
+- the fuzz and conformance-runner lock files now record the workspace crates at 0.6.0.
+
+---
+
 ## 0.6, step 4: documentation
 
 **Date:** 2026-12-08

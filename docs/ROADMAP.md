@@ -73,6 +73,7 @@ Performance is **not** a 1.0 criterion. It is a goal with measured targets (0.5)
 
 - **0.4.0** (2026-12-05): closing the migration gaps, below.
 - **0.5.0** (2026-12-06): performance, benchmarks in CI, and `Blade::if`, below.
+- **0.6.0** (2026-12-09): `check` reports every error, a VS Code extension, clearer compile errors, the guide, and an example on every public item, below.
 
 ### 0.4: closing the migration gaps (L) — released as 0.4.0
 
@@ -129,7 +130,7 @@ Planned 2026-12-05, after 0.4.0. Every speed claim comes from a measurement on t
 - compiled templates measured and documented: **done**;
 - all security, conformance and equivalence tests unchanged.
 
-### 0.6: tooling and diagnostics (M) — in progress
+### 0.6: tooling and diagnostics (M) — done, released as 0.6.0 (2026-12-09)
 
 Planned 2026-12-07, after 0.5.0. Each step starts from what exists today, measured, and ends with a test that shows the result.
 
