@@ -164,12 +164,26 @@ Planned 2026-12-07, after 0.5.0. Each step starts from what exists today, measur
 - step 3's measurement and result are recorded, whichever way it goes;
 - the guide exists, and every public item of `rustblade` has an example.
 
-### 0.7: security review and release candidate (M)
+### 0.7: security review and release candidate (M) — in progress
 
-- **An independent security review** of both modes, by someone who didn't write the code. It covers escaping, raw output, the attribute bags, component isolation, and path handling in the macros and the loader. Findings are recorded in `docs/SECURITY.md` and fixed or documented.
-- **Fuzzing:** a full release cycle of nightly runs with no open finding.
-- **Freeze the template language.** After 0.7, only bug fixes; anything new waits for 1.1.
-- **Publish `1.0.0-rc.1`** and invite migration of at least one real application (C5).
+Planned 2026-12-14, after 0.6.0. Each step starts from what exists today, measured.
+
+1. **`docs/SECURITY.md` covers what RustBlade is today, and every control has a test.**
+   - **Today:** it was last reviewed at 0.1 (2026-12-03, §13). Compiled templates (0.3), Rust and anonymous components with attribute bags and slots, `@can`/`@auth`, `route()`, custom directives and `Blade::if` (0.4–0.5) came later, and none of them are in it.
+   - **The work:**
+     - list every feature added since 0.1, with its threat, its control and the test that proves the control;
+     - write the tests that are missing;
+     - review the code of each new area with reviewers who didn't write it and aren't handed this list's conclusions, and fix or document what they find.
+   - **What this isn't:** the independent review of step 2. The same people (and the same AI) wrote and reviewed the code, so this step prepares that review and doesn't replace it.
+2. **An independent security review** of both modes, by someone who didn't write the code: escaping, raw output, the attribute bags, component isolation, and path handling in the macros and the loader.
+   - **Today:** none.
+   - **The work:** a review packet (scope, threat model, where each control lives, how to run the tests), and the review itself. Who reviews is **the owner's decision**. Findings are recorded in `docs/SECURITY.md` and fixed or documented.
+3. **Fuzzing for a release cycle.**
+   - **Today:** six targets run nightly; every nightly run since 2026-12-04 has passed. Compiled templates aren't fuzzed: their translation runs inside the macro.
+   - **The work:** fuzz the compiled translation, then keep a release cycle of nightly runs with no open finding.
+4. **Freeze the template language and publish `1.0.0-rc.1`.**
+   - **Today:** C1 has one open row, translations (`@lang`, `@choice`, `__()`), which needs a decision: supported, or rejected for a stated reason.
+   - **The work:** decide translations, freeze the language (after 0.7, only bug fixes; anything new waits for 1.1), publish `1.0.0-rc.1`, and invite migration of at least one real application (C5, **the owner's**).
 
 **Acceptance:**
 - every security finding is closed;

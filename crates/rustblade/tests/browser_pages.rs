@@ -120,7 +120,7 @@ const PAGE: &str = r#"<!DOCTYPE html>
 #[derive(Serialize)]
 struct Page {
     file: String,
-    context: &'static str,
+    context: String,
     payload_name: &'static str,
     check: &'static str,
     payload: String,
@@ -155,7 +155,7 @@ fn render_browser_pages() {
         }
         pages.push(Page {
             file,
-            context,
+            context: context.to_owned(),
             payload_name,
             check,
             payload,
@@ -180,7 +180,36 @@ fn render_browser_pages() {
         r#"<button id="out" title={{ payload }}>go</button>"#,
     );
 
-    assert_eq!(pages.len(), CONTEXTS.len() * payloads().len() + 1);
+    // The same contexts in compiled templates (`#[derive(Template)]`), whose escaping is
+    // generated Rust rather than the runtime engine's.
+    #[cfg(feature = "derive")]
+    for (context_name, check, render) in compiled::contexts() {
+        for (payload_name, payload) in payloads() {
+            let file = format!("compiled-{context_name}--{payload_name}.html");
+            let title = format!("compiled-{context_name}: {payload_name}");
+            let html = render(title, payload.clone());
+            if let Some(directory) = &directory {
+                std::fs::write(directory.join(&file), html).unwrap();
+            }
+            pages.push(Page {
+                file,
+                context: format!("compiled-{context_name}"),
+                payload_name,
+                check,
+                payload,
+            });
+        }
+    }
+
+    let compiled_pages = if cfg!(feature = "derive") {
+        CONTEXTS.len() * payloads().len()
+    } else {
+        0
+    };
+    assert_eq!(
+        pages.len(),
+        CONTEXTS.len() * payloads().len() + 1 + compiled_pages
+    );
 
     if let Some(directory) = &directory {
         // The manifest is rendered by RustBlade's own `@json`.
@@ -188,5 +217,63 @@ fn render_browser_pages() {
             .render_source("{\"pages\": @json(pages)}", &context! { pages })
             .unwrap();
         std::fs::write(directory.join("manifest.json"), manifest).unwrap();
+    }
+}
+
+/// Compiled versions of [`CONTEXTS`], in the same order, each extending
+/// `tests/compiled/browser/page.blade.rs`.
+#[cfg(feature = "derive")]
+mod compiled {
+    use rustblade::Template;
+
+    type Render = fn(String, String) -> String;
+
+    macro_rules! context {
+        ($name:ident, $source:literal) => {
+            #[derive(Template)]
+            #[template(source = $source, root = "tests/compiled/browser")]
+            struct $name {
+                title: String,
+                payload: String,
+            }
+        };
+    }
+
+    context!(Text, r#"@extends('page')@section('body')<p id="out">{{ payload }}</p>@endsection"#);
+    context!(DoubleQuoted, r#"@extends('page')@section('body')<div id="out" title="{{ payload }}"></div>@endsection"#);
+    context!(SingleQuoted, r#"@extends('page')@section('body')<div id="out" title='{{ payload }}'></div>@endsection"#);
+    context!(Textarea, r#"@extends('page')@section('body')<textarea id="out">{{ payload }}</textarea>@endsection"#);
+    context!(JsonInScript, r#"@extends('page')@section('body')<script>window.__value = @json(payload);</script>@endsection"#);
+    context!(JsInScript, r#"@extends('page')@section('body')<script>window.__value = @js(payload);</script>@endsection"#);
+    context!(JsInEvent, r#"@extends('page')@section('body')<button id="out" onclick="window.__value = @js(payload)">go</button>@endsection"#);
+    context!(JsonInSingleQuoted, r#"@extends('page')@section('body')<div id="out" data-value='@json(payload)'></div>@endsection"#);
+    context!(BoundAttribute, r#"@extends('page')@section('body')<x-box :title="payload.as_str()" />@endsection"#);
+    context!(LiteralAttribute, r#"@extends('page')@section('body')<x-box title="{{ payload }}" />@endsection"#);
+
+    macro_rules! render {
+        ($name:ident) => {
+            (|title, payload| $name { title, payload }.render().unwrap()) as Render
+        };
+    }
+
+    /// Name, check and renderer, as in `CONTEXTS`.
+    pub(crate) fn contexts() -> Vec<(&'static str, &'static str, Render)> {
+        let renders = [
+            render!(Text),
+            render!(DoubleQuoted),
+            render!(SingleQuoted),
+            render!(Textarea),
+            render!(JsonInScript),
+            render!(JsInScript),
+            render!(JsInEvent),
+            render!(JsonInSingleQuoted),
+            render!(BoundAttribute),
+            render!(LiteralAttribute),
+        ];
+        super::CONTEXTS
+            .iter()
+            .zip(renders)
+            .map(|(&(name, _, check), render)| (name, check, render))
+            .collect()
     }
 }
