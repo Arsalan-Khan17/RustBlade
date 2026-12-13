@@ -850,6 +850,7 @@ Eight constructs had exact equivalents. `$total + 1` did not, so it is kept as w
 | [docs/API.md](docs/API.md) | The public API of each crate, and how it is checked |
 | [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) | Blade compatibility matrix |
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model and controls |
+| [docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md) | Brief for an independent security reviewer |
 | [docs/MIGRATION.md](docs/MIGRATION.md) | Migrating `.blade.php` views with the `rustblade` command |
 | [benchmarks/README.md](benchmarks/README.md) | Measured comparison with MiniJinja and rustlavel-view |
 | [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md) | Release notes, with upgrade steps between versions |

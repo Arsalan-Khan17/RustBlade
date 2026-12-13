@@ -2,7 +2,7 @@
 
 **Status:**
 - **Reviewed at 0.1** (Milestone 8, 2026-12-03), recorded in §13.
-- **Reviewed again for 0.7** (2026-12-14), recorded in §15. That review covers what was added since 0.1, including compiled templates. It wasn't independent: the same AI that wrote the code reviewed it. An independent review is the next step (`docs/ROADMAP.md`, 0.7 step 2).
+- **Reviewed again for 0.7** (2026-12-14), recorded in §15. That review covers what was added since 0.1, including compiled templates. It wasn't independent: the same AI that wrote the code reviewed it. An independent review is the next step (`docs/ROADMAP.md`, 0.7 step 2); its brief is `docs/SECURITY-REVIEW.md`.
  Each control below names the milestone that implemented it and the tests that prove it. A control counts as in place only when its tests pass.
 
 ## 1. Threat model

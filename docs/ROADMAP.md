@@ -177,7 +177,8 @@ Planned 2026-12-14, after 0.6.0. Each step starts from what exists today, measur
    - **What this isn't:** the independent review of step 2. The same people (and the same AI) wrote and reviewed the code, so this step prepares that review and doesn't replace it.
 2. **An independent security review** of both modes, by someone who didn't write the code: escaping, raw output, the attribute bags, component isolation, and path handling in the macros and the loader.
    - **Today:** none.
-   - **The work:** a review packet (scope, threat model, where each control lives, how to run the tests), and the review itself. Who reviews is **the owner's decision**. Findings are recorded in `docs/SECURITY.md` and fixed or documented.
+   - **The work:** a review packet (scope, threat model, where each control lives, how to run the tests), and the review itself. Who reviews is **the owner's decision**.
+   - **Packet:** done (2026-12-14), `docs/SECURITY-REVIEW.md`. The owner is asking a reviewer. The brief asks the reviewer to say which findings a person confirmed, because the reviewer may use AI tools, like those that wrote the code. Findings are recorded in `docs/SECURITY.md` and fixed or documented.
 3. **Fuzzing for a release cycle.**
    - **Today:** six targets run nightly; every nightly run since 2026-12-04 has passed. Compiled templates aren't fuzzed: their translation runs inside the macro.
    - **The work:** fuzz the compiled translation, then keep a release cycle of nightly runs with no open finding.

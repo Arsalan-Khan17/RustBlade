@@ -20,7 +20,7 @@ From the repository root:
 # 1. Render the pages.
 docker run --rm -v "$PWD":/work -w /work -v rustblade-pages:/pages \
   -e RUSTBLADE_BROWSER_PAGES=/pages rust:1 \
-  cargo test -p rustblade --test browser_pages
+  cargo test -p rustblade --features derive --test browser_pages
 
 # 2. Load them in the browsers.
 docker run --rm -v "$PWD":/work -w /work/tests/browser -v rustblade-pages:/pages \
@@ -34,7 +34,7 @@ The Playwright image version must match `@playwright/test` in `package.json`.
 ## Running locally
 
 ```bash
-RUSTBLADE_BROWSER_PAGES=$PWD/target/browser-pages cargo test -p rustblade --test browser_pages
+RUSTBLADE_BROWSER_PAGES=$PWD/target/browser-pages cargo test -p rustblade --features derive --test browser_pages
 cd tests/browser && npm ci && npx playwright install --with-deps
 RUSTBLADE_BROWSER_PAGES=$PWD/../../target/browser-pages npx playwright test
 ```
