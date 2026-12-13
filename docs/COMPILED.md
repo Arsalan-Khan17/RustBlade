@@ -196,7 +196,14 @@ An error in an included view, a layout or a component points at the same place a
 - **The runtime guarantees carry over:**
   - `{{ }}` escapes;
   - `{!! !!}` accepts only trusted HTML, now checked by the compiler;
-  - view and component names are checked and stay under the template root;
-  - components are isolated.
+  - view and component names in templates (`view!("…")`, `@include`, `@each`, `<x-…>`, `@componentFirst`) are checked and stay under the template root;
+  - components and `@each` views are isolated (below).
+- **`path = "…"` and `root = "…"` aren't confined.** Like `include_str!`, they are paths in your Rust code, so `..` and absolute paths work, and the file is built into the binary. Don't build them from anything but literals you wrote.
+- **How isolation works:** a component or `@each` view is inlined into the caller's code, so the caller's variables are still in Rust's scope.
+  - Reading one by name is a compile error with RustBlade's message.
+  - Every other use is a compile error too: indexing it, calling it, capturing it in `format!("{name}")`. Inside the component, the generated code shadows each caller variable with `compiled::HiddenCallerVariable`, which implements nothing.
+  - `self` is refused inside a component.
+  - Before 0.7, the name check alone was the guard, and the 0.7 review got past it four ways.
+- **Generated names aren't hygienic:** template code can name the generated variables (`__out` and others) and write to the output directly. Only a template's author can do that, and an author can already print `Html::trusted(…)`, so it isn't an escalation; data can't reach them.
 - **The runtime's nesting, loop and output limits don't apply,** because a compiled template is ordinary Rust code written by the application's own developers. The trust model in `docs/SECURITY.md` ("template authors are trusted") is unchanged.
 - **D-6 now applies to runtime templates only.** Compiled templates call your methods, because that is the point of the mode. The template author is the application's developer, and the compiler checks every call.

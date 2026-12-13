@@ -1,5 +1,55 @@
 # RustBlade Progress Log
 
+## 0.7, step 1: the security model brought up to date
+
+**Date:** 2026-12-14
+
+**Roadmap:** 0.7 is rewritten in four steps:
+1. this one;
+2. an independent review, whose reviewer is the owner's decision;
+3. fuzzing the compiled translation for a release cycle;
+4. deciding translations, freezing the language and `1.0.0-rc.1`.
+
+**Today, before the change:**
+- **`docs/SECURITY.md`** was last reviewed at 0.1. Nothing added since was in it: compiled templates, components' newer features, the gate, `route()`, custom directives.
+- **The browser tests** rendered runtime templates only.
+- **Nightly fuzzing** had passed every run since 2026-12-04.
+
+**How:**
+- the browser tests were extended to compiled templates;
+- two adversarial reviews ran in parallel, one of compiled mode and one of the runtime features of 0.4–0.5. Each was given the code and the threat model, not conclusions;
+- each finding was reproduced before it was acted on;
+- each fix has a test that fails without it. The gate test was run against the code before the fix, and failed there.
+
+**The reviews weren't independent:** they were instances of the same AI that wrote the code. Step 2 is the independent review.
+
+**Results:**
+- **Browser tests:** compiled templates render the same 12 payloads in the same 10 contexts. 241 pages, 726 of 726 checks pass in Chromium, Firefox and WebKit.
+- **14 findings** (`docs/SECURITY.md` §15):
+  - **two medium:**
+    - a `__gate` key in untrusted data, or in an `@include` map, forged `@can`'s answers;
+    - attribute names from a data map were printed raw;
+  - **six low, all fixed:**
+    - compiled bags dropped escaping when text met trusted markup;
+    - compiled isolation was bypassable four ways;
+    - `@stack` escaped the output limit (87.5 MB under a 1 MB limit);
+    - `route()` was quadratic (2.74 s for 32,000 keys);
+    - `last_error` was stale;
+    - `assign_directive` took reserved names;
+  - **six informational or accepted, documented.** One example: a route parameter containing `{x}` fails the render. Laravel 13.45 does the same, checked by running its `route()` in the conformance suite's Laravel app.
+- **Tests added for controls that had none:** `route()` with hostile parameters, and view names from data (`@include(name)`, `@each`, `<x-dynamic-component>`).
+- **`docs/SECURITY.md`:** a status line, the output-limit and data-depth facts in §6, the browser-test numbers in §10, and §15 with every post-0.1 control and its test.
+- **`docs/COMPILED.md`:** "Safety" now says that `path =` and `root =` aren't confined, how isolation works, and that generated names aren't hygienic.
+
+**Changed for applications:**
+- a `__gate` in a template's data is ignored; the documented ways of passing the gate are unchanged;
+- an invalid attribute name is a render error, where Blade prints it;
+- `assign_directive` refuses reserved variables.
+
+**Next:** step 2, the independent review: a review packet, and **the owner's choice of reviewer**.
+
+---
+
 ## Release 0.6.0
 
 **Date:** 2026-12-09

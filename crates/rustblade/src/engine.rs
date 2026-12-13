@@ -1027,10 +1027,20 @@ impl Builder {
     ///
     /// # Panics
     ///
-    /// When `name` isn't a valid directive name, or is one of Blade's own directives.
+    /// When `name` isn't a valid directive name, or is one of Blade's own directives; or when
+    /// `variable` isn't an identifier, or is `loop`, `attributes`, `slot` or the gate's
+    /// variable, which RustBlade reserves.
     #[must_use]
     #[track_caller]
     pub fn assign_directive(mut self, name: &str, variable: &str) -> Self {
+        // A variable RustBlade gives a meaning to would change what templates see:
+        // `loop` inside `@foreach`, a component's `attributes` and `slot`, or the gate.
+        assert!(
+            is_helper_name(variable)
+                && !matches!(variable, "loop" | "attributes" | "slot")
+                && variable != crate::gate::GATE_VARIABLE,
+            "`{variable}` can't be set by a directive: it isn't a name, or RustBlade reserves it"
+        );
         if let Err(message) = self
             .directives
             .names

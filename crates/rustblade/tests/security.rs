@@ -148,3 +148,31 @@ fn symlinks_inside_the_root_are_allowed() {
     let engine = RustBlade::new(root.path());
     assert_eq!(engine.render("alias", &context! {}).unwrap(), "real");
 }
+
+/// View names that come from data at render time go through the same rules as names given
+/// to `render`: a dynamic `@include`, `@each` or `<x-dynamic-component>` can't leave the roots.
+#[test]
+fn view_names_from_data_are_checked_too() {
+    let engine = RustBlade::builder()
+        .loader(rustblade::MemoryLoader::new().with("row", "row"))
+        .build();
+    for template in [
+        "@include(name)",
+        "@each(name, items, 'item')",
+        "<x-dynamic-component :component=\"name\" />",
+    ] {
+        for name in [
+            "../secret",
+            "..\\secret",
+            "/etc/passwd",
+            "row/../../x",
+            "x\ny",
+        ] {
+            let result = engine.render_source(
+                template,
+                &rustblade::context! { name => name, items => vec![1] },
+            );
+            assert!(result.is_err(), "{template} with {name:?}: {result:?}");
+        }
+    }
+}

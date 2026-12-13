@@ -4,6 +4,23 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Security
+
+Found by the 0.7 review (`docs/SECURITY.md` §15), each with a regression test:
+- **The gate can't be forged by data.** `@can`, `@auth` and the other authorization directives read `__gate` like any variable, so a `__gate` key in the template's data, or in a map passed to `@include`, overrode the application's gate. The gate is now read only from the render's shared data, which `RenderRequest::gate` and `rustblade_laravel::share_gate` use.
+- **Attribute names from data can't inject markup.** A map given to `attributes.merge(map)` makes its keys attribute names, and they were printed as they are. An invalid name is now a render error.
+- **Compiled templates:**
+  - untrusted text merged with a trusted class or style is escaped; before, it lost its escaping;
+  - a component or `@each` view can't reach the caller's variables by indexing, calling or `format!` capture, nor read `self`. Before, only reading a variable by name was refused;
+  - `compiled::last_error` is cleared at the start of each render.
+- **Limits:** `@stack` output counts against `max_output_bytes`, and `route()` takes linear time in its parameters (32,000 query keys took 2.74 s).
+
+### Changed
+
+- **A `__gate` in a template's data is ignored.** Pass the gate with `RenderRequest::gate`, `Builder::share`, `rustblade_laravel::share_gate`, or `__gate` in `view!`, as documented.
+- `Builder::assign_directive` panics for the variables RustBlade reserves (`loop`, `attributes`, `slot`, the gate's) and for a variable that isn't a name.
+- **The browser tests cover compiled templates:** 241 pages, 726 checks in Chromium, Firefox and WebKit.
+
 ## [0.6.0] - 2026-12-09
 
 Tooling and diagnostics. Nothing in the public API or the template language breaks.

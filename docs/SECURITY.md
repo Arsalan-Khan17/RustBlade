@@ -1,6 +1,9 @@
 # RustBlade Security Model
 
-**Status:** Reviewed in Milestone 8 (2026-12-03); §13 records the review. Each control below names the milestone that implemented it and the tests that prove it. A control counts as in place only when its tests pass.
+**Status:**
+- **Reviewed at 0.1** (Milestone 8, 2026-12-03), recorded in §13.
+- **Reviewed again for 0.7** (2026-12-14), recorded in §15. That review covers what was added since 0.1, including compiled templates. It wasn't independent: the same AI that wrote the code reviewed it. An independent review is the next step (`docs/ROADMAP.md`, 0.7 step 2).
+ Each control below names the milestone that implemented it and the tests that prove it. A control counts as in place only when its tests pass.
 
 ## 1. Threat model
 
@@ -67,6 +70,14 @@ HTML escaping is **not** sufficient in these contexts, and RustBlade does not cl
 
 Limits fail **loudly**. Nothing is truncated silently (unlike zeno-rs's silent 10,000-iteration loop cap).
 
+The output limit counts the final output, including what `@stack` adds when the render ends (since 0.7; before, stacked content wasn't counted, §15).
+
+**Not limited:**
+- **Data nesting depth.** Data nested tens of thousands of levels deep overflows the stack when it is dropped, before any template runs. serde_json's default 128-level parse limit keeps parsed input far below that.
+- **Work inside a std method a template calls**, such as `a.replace("", b)`, which builds a string `a.len() × b.len()` long before the output limit can see it. The template's author writes the call; the data sets the size.
+
+Compiled templates have no render limits; see `docs/COMPILED.md`, "Safety".
+
 **Nesting limits are measured, not assumed.** Milestone 0 proposed 256 blocks and 128 expression levels. Milestone 2 tests found that those values **overflow the stack**. Stack needed to parse, found by binary search with one process per attempt (`rust:1` 1.100.1, x86_64 Linux, 2026-12-02):
 
 | Case | Debug build | Release build |
@@ -112,7 +123,7 @@ The parser limits are 32 and 32, so the worst parse fits in a 1 MiB stack in a d
 
 ## 10. Browser, property and fuzz testing
 
-- **Browser tests (in place since M2, run in CI):** `tests/browser` renders 12 XSS payloads into 10 output contexts and loads all 121 pages in Chromium, Firefox and WebKit with Playwright. Each page must run no payload, open no dialog and throw no error, and the browser must read back exactly the original string.
+- **Browser tests (in place since M2, run in CI):** `tests/browser` renders 12 XSS payloads into 10 output contexts and loads the pages in Chromium, Firefox and WebKit with Playwright. Since 0.7, every context is rendered twice, by the runtime engine and by a compiled template (`#[derive(Template)]`): 241 pages, 726 checks. Each page must run no payload, open no dialog and throw no error, and the browser must read back exactly the original string.
   - The contexts are: element text, double- and single-quoted attributes, `<textarea>`, `@json` and `@js` in `<script>`, `@js` in an event attribute, `@json` in a single-quoted attribute, and (since M4) component attribute bags fed by a bound prop and by an interpolated literal attribute.
   - A negative control (unescaped payloads, run once and not committed) showed the same checks catch execution in every browser, including asynchronous `<img onerror>`.
   - The unquoted-attribute limitation (§3) has its own page, which asserts that the injection **does** work, so the documented warning stays true.
@@ -149,3 +160,49 @@ Each area of this document was checked against the code, not against the earlier
 ## 14. Reporting vulnerabilities
 
 See the root `SECURITY.md`. Reports go through GitHub's private vulnerability reporting, enabled on the repository on 2026-12-03.
+
+## 15. Review for 0.7 (2026-12-14)
+
+**What it is:**
+- the controls for everything added since 0.1, listed below with their tests;
+- two adversarial code reviews, one of compiled templates and one of the runtime features of 0.4 and 0.5. The reviewers were given the code and this document's threat model, not this list;
+- each finding reproduced, then fixed with a regression test, or documented.
+
+**What it isn't:** independent. The reviewers were instances of the AI that wrote the code. 0.7 step 2 is a review by someone who didn't write it.
+
+### Controls added since 0.1
+
+| Feature | Threat | Control | Test |
+|---|---|---|---|
+| Compiled `{{ }}` (0.3) | data printed unescaped | the generated code escapes every echo | `compiled.rs::echoes_take_any_rust_expression_and_escape_it`; the browser tests' compiled pages |
+| Compiled `{!! !!}` (0.3) | a plain string printed raw | only `IsHtml` types compile | `compile_fail` doctest in `compiled.rs` (E0277) |
+| Compiled attribute bags | data loses escaping | values escaped; merged text escaped when joined with markup | `compiled.rs::merged_classes_keep_untrusted_text_escaped`; browser pages |
+| Compiled component and `@each` isolation | a component reads the caller's variables | name check, and the caller's variables shadowed with `HiddenCallerVariable`; `self` refused | five `compile_fail` doctests on `compiled::HiddenCallerVariable` |
+| Compiled view names | names leave the template root | `valid_name`: letters, digits, `_` and `-` between dots | two `compile_fail` doctests in `compiled.rs`'s module docs; `path =`/`root =` documented as unconfined |
+| Attribute bags at runtime (since M4) | names from data close the tag | invalid names are a render error | `components.rs::attribute_names_from_data_cannot_inject_markup` |
+| `@can`, `@auth` and the gate (0.4) | data forges the answers | the gate is read only from the render's shared data; a missing answer is an error | `gate.rs::data_cannot_forge_the_gate`, `what_the_gate_was_not_told_is_an_error` |
+| `route()` (0.4) | parameters break out of the URL or attribute | Laravel's percent-encoding; output escaped; linear time | `routes.rs::hostile_parameters_stay_inside_the_url`, `many_query_parameters_take_linear_time` |
+| Custom directives (0.4, 0.5) | a directive overrides a reserved variable | `assign_directive` refuses `loop`, `attributes`, `slot`, the gate's variable and non-names | `custom_directives.rs::assign_directives_cannot_set_reserved_variables` |
+| Dynamic view names (`@include(name)`, `@each`, `<x-dynamic-component>`) | data names leave the roots | `ViewName::parse`, as for `render` | `security.rs::view_names_from_data_are_checked_too` |
+| `@stack` (since M3) | output past the limit | stacked output counted | `layouts.rs::stacks_count_against_the_output_limit` |
+| `compiled::last_error` (0.4) | one request's error shown to another | cleared at the start of every render | `compiled.rs::last_error_belongs_to_the_last_render` |
+| `rustblade check`'s recovering parser (0.6) | a panic on hostile input | none needed beyond the parser's | the `parse` fuzz target compares it with `parse` |
+
+### Findings
+
+| # | Area | Severity | Result |
+|---|---|---|---|
+| 1 | `@can`/`@auth`: a `__gate` key in data, or in a map given to `@include`, overrode the application's gate | medium | **Fixed.** A `__gate` in template data is now ignored. |
+| 2 | Attribute names from a data map (`attributes.merge(map)`) printed as they are, so data could close the tag. Blade does the same. | medium | **Fixed**, unlike Blade: an invalid name is a render error. |
+| 3 | Compiled bags: untrusted text joined with a trusted class or style lost its escaping | low (a `"` was still escaped) | **Fixed** |
+| 4 | Compiled component and `@each` isolation was a name check; indexing, calls, `format!` captures and `self` got past it | low (template authors are trusted), but it broke a documented guarantee | **Fixed** |
+| 5 | `@stack` output wasn't counted against `max_output_bytes`; four nested stacks gave 87.5 MB under a 1 MB limit | low | **Fixed** |
+| 6 | `route()` took quadratic time in its parameters: 32,000 query keys took 2.74 s | low | **Fixed** |
+| 7 | `compiled::last_error` kept an earlier render's error | low | **Fixed** |
+| 8 | `assign_directive` accepted reserved variable names | low (application code) | **Fixed** |
+| 9 | A route parameter containing `{x}` fails the render ("Missing required parameter"); in `view!`, that is a panic | low | **Accepted:** Laravel 13.45 throws the same error (checked by running its `route()`), and `view!` documents that render failures panic. Use `#[derive(Template)]` and `render()` where parameters come from users. |
+| 10 | `path =` and `root =` reach outside the template root | informational | **Documented** in `docs/COMPILED.md`: they are Rust code, like `include_str!`. |
+| 11 | Generated variables (`__out`, …) can be named by template code | informational | **Documented**: needs a template author, who can already print trusted HTML. |
+| 12 | Data nesting depth, and std methods such as `replace("", b)`, aren't limited | informational | **Documented** in §6. |
+| 13 | Error messages include view names from data as they are (newlines too), and `NotFound` lists absolute paths | informational | **Accepted:** `to_html_page(false)`, for production, shows neither. Log lines should escape them. |
+| 14 | On Windows, a view-name part ending in `.` or a space names the same file as one without | informational | **Accepted:** it stays inside the root. |

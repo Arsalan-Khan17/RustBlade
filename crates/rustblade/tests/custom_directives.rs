@@ -225,3 +225,22 @@ fn a_condition_can_be_registered_again_as_another_kind() {
 fn conditions_cant_make_blades_own_directives() {
     let _ = RustBlade::builder().if_directive("ComponentFirst", |_: &[Value]| Ok(true));
 }
+
+/// Found in the 0.7 review: an assign directive could set `loop`, a component's `attributes`
+/// or `slot`, or the gate's variable, changing what templates see.
+#[test]
+fn assign_directives_cannot_set_reserved_variables() {
+    for variable in [
+        "loop",
+        "attributes",
+        "slot",
+        rustblade::GATE_VARIABLE,
+        "not a name",
+    ] {
+        let result = std::panic::catch_unwind(|| {
+            rustblade::RustBlade::builder().assign_directive("pick", variable)
+        });
+        assert!(result.is_err(), "{variable}");
+    }
+    let _ = rustblade::RustBlade::builder().assign_directive("title", "title");
+}

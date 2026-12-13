@@ -212,3 +212,50 @@ fn many_query_parameters_take_linear_time() {
     // in release builds.
     assert!(took < std::time::Duration::from_secs(2), "{took:?}");
 }
+
+/// Hostile route parameters can't break out of the attribute or change the URL's origin:
+/// the path and query are percent-encoded as Laravel's are, and the URL is escaped where it
+/// is printed. (`../` stays, as in Laravel 13.45, checked by running its `route()`.)
+#[test]
+fn hostile_parameters_stay_inside_the_url() {
+    let routes = rustblade::Routes::new()
+        .root("https://example.com")
+        .add("users.show", "/users/{user}");
+    let engine = rustblade::RustBlade::builder().routes(routes).build();
+    let render = |value: &str| {
+        let mut data = rustblade::Map::new();
+        data.insert("v", rustblade::Value::from(value));
+        data.insert(
+            "q",
+            rustblade::to_value(&serde_json::json!({ "user": 1, "x\"<": value })).unwrap(),
+        );
+        engine
+            .render_with(
+                rustblade::RenderRequest::source(
+                    "page",
+                    "<a href=\"{{ route('users.show', [v]) }}\"></a><a href=\"{{ route('users.show', q) }}\"></a>",
+                )
+                .data(data),
+            )
+            .unwrap()
+    };
+    for value in [
+        "\"><script>x</script>",
+        "javascript:alert(1)",
+        "//evil.com",
+        "a\\b?c#d",
+    ] {
+        let html = render(value);
+        // Only the two tags' own quotes and angle brackets.
+        assert_eq!(html.matches('"').count(), 4, "{value}: {html}");
+        assert_eq!(html.matches('<').count(), 4, "{value}: {html}");
+        assert!(
+            html.contains("href=\"https://example.com/users/"),
+            "{value}: {html}"
+        );
+        assert!(
+            !html.contains("href=\"javascript:") && !html.contains("href=\"//"),
+            "{value}: {html}"
+        );
+    }
+}

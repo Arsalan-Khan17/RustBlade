@@ -168,7 +168,7 @@ Planned 2026-12-07, after 0.5.0. Each step starts from what exists today, measur
 
 Planned 2026-12-14, after 0.6.0. Each step starts from what exists today, measured.
 
-1. **`docs/SECURITY.md` covers what RustBlade is today, and every control has a test.**
+1. **`docs/SECURITY.md` covers what RustBlade is today, and every control has a test.** **Done** (2026-12-14): 14 findings, 8 fixed with regression tests, 6 documented (`docs/SECURITY.md` §15).
    - **Today:** it was last reviewed at 0.1 (2026-12-03, §13). Compiled templates (0.3), Rust and anonymous components with attribute bags and slots, `@can`/`@auth`, `route()`, custom directives and `Blade::if` (0.4–0.5) came later, and none of them are in it.
    - **The work:**
      - list every feature added since 0.1, with its threat, its control and the test that proves the control;

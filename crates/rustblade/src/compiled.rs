@@ -52,6 +52,16 @@
 //! let html = rustblade::view!(source = "@if(ok) yes", ok);
 //! ```
 //!
+//! View names stay under the template root, in `view!` and in templates:
+//!
+//! ```compile_fail
+//! let html = rustblade::view!("../secret");
+//! ```
+//!
+//! ```compile_fail
+//! let html = rustblade::view!(source = "@include('../secret')", root = "tests/compiled");
+//! ```
+//!
 //! A component can't read the caller's variables, as at runtime: pass them as attributes.
 //!
 //! ```compile_fail
