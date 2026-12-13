@@ -550,3 +550,60 @@ fn attribute_values_used_as_props_are_escaped_once() {
         "<b>Tom &amp; Jerry</b><i>A&amp;B &lt;i&gt; x</i>"
     );
 }
+
+/// Found in the 0.7 review: attribute names were printed as they are, and a map given to
+/// `merge` makes its keys attribute names, so data could close the tag. A name with
+/// whitespace, a quote, `<`, `>`, `/`, `=` or a control character is now a render error.
+#[test]
+fn attribute_names_from_data_cannot_inject_markup() {
+    let engine = rustblade::RustBlade::builder()
+        .loader(rustblade::MemoryLoader::new().with(
+            "components.extra",
+            "@props(['extra'])\n<input {{ attributes.merge(extra) }}>",
+        ))
+        .build();
+    for name in [
+        "a><script>alert(3)</script",
+        "x\" onmouseover=\"alert(1)",
+        "a b",
+        "a=b",
+        "a/",
+    ] {
+        let mut extra = rustblade::Map::new();
+        extra.insert(name, rustblade::Value::from("v"));
+        let mut data = rustblade::Map::new();
+        data.insert("extra", rustblade::Value::from(extra));
+        let result = engine.render_with(
+            rustblade::RenderRequest::source("page", "<x-extra :extra=\"extra\" />").data(data),
+        );
+        let error = result.expect_err(name);
+        assert!(
+            error
+                .message()
+                .contains("isn't a valid HTML attribute name"),
+            "{name}: {error}"
+        );
+    }
+    // Ordinary names still work, including Alpine's and Livewire's.
+    let mut extra = rustblade::Map::new();
+    for name in [
+        "data-id",
+        "x-on:click",
+        "@click",
+        "wire:model.live",
+        ":class",
+    ] {
+        extra.insert(name, rustblade::Value::from("v"));
+    }
+    let mut data = rustblade::Map::new();
+    data.insert("extra", rustblade::Value::from(extra));
+    let html = engine
+        .render_with(
+            rustblade::RenderRequest::source("page", "<x-extra :extra=\"extra\" />").data(data),
+        )
+        .unwrap();
+    assert!(
+        html.contains("x-on:click=\"v\"") && html.contains("@click=\"v\""),
+        "{html}"
+    );
+}

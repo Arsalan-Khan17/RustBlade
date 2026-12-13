@@ -186,3 +186,29 @@ fn the_helper_takes_laravels_arguments() {
     );
     assert!(render("{{ route('home', [], 'yes') }}").is_err());
 }
+
+/// Found in the 0.7 review: building `route()`'s parameters took quadratic time, so a
+/// request's whole query map (a usual Laravel idiom for pagination links) with tens of
+/// thousands of keys took seconds. Measured before the fix: 32,000 keys in 2.74 s.
+#[test]
+fn many_query_parameters_take_linear_time() {
+    let routes = rustblade::Routes::new().add("search", "/search");
+    let engine = rustblade::RustBlade::builder().routes(routes).build();
+    let mut q = rustblade::Map::new();
+    for i in 0..32_000 {
+        q.insert(format!("k{i}"), rustblade::Value::Int(i));
+    }
+    let mut data = rustblade::Map::new();
+    data.insert("q", rustblade::Value::from(q));
+    let started = std::time::Instant::now();
+    let html = engine
+        .render_with(
+            rustblade::RenderRequest::source("page", "{{ route('search', q, false) }}").data(data),
+        )
+        .unwrap();
+    let took = started.elapsed();
+    assert!(html.starts_with("/search?k0=0&amp;k1=1"), "{}", &html[..40]);
+    // Generous for a debug build on a slow runner; the quadratic version took seconds even
+    // in release builds.
+    assert!(took < std::time::Duration::from_secs(2), "{took:?}");
+}

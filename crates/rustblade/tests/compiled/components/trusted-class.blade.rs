@@ -1,0 +1,1 @@
+<b {{ attributes.merge([("class", rustblade::Html::trusted("x&amp;y"))]) }}></b>

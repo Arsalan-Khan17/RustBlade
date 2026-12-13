@@ -483,3 +483,57 @@ fn directive_components_match_the_runtime_engine() {
         "{compiled:?}"
     );
 }
+
+// --- Isolation, found in the 0.7 review ------------------------------------------------------
+
+/// The generated code shadows the caller's variables inside a component; the component's own
+/// attributes and slot are untouched. The bypasses the review found (indexing, calling,
+/// `format!` captures, `self`) are `compile_fail` doctests on `compiled::HiddenCallerVariable`.
+#[test]
+fn components_still_see_their_own_attributes_and_slots() {
+    let html = rustblade::view!(
+        source = r#"<x-alert kind="error">body</x-alert>"#,
+        root = "tests/compiled",
+    );
+    assert!(
+        html.contains("alert-error") && html.contains("body"),
+        "{html}"
+    );
+}
+
+/// Found in the 0.7 review: a caller's class (text) merged with a trusted default (markup)
+/// became markup, printed with only `"` escaped, so `<`, `>` and `&` from data came out raw.
+#[test]
+fn merged_classes_keep_untrusted_text_escaped() {
+    let user = "&quot; onmouseover=alert(1) <script>";
+    let html = rustblade::view!(
+        source = r#"<x-trusted-class :class="user" />"#,
+        root = "tests/compiled",
+        user,
+    );
+    assert_eq!(
+        html,
+        r#"<b class="x&amp;y &amp;quot; onmouseover=alert(1) &lt;script&gt;"></b>"#
+    );
+}
+
+/// Found in the 0.7 review: `last_error` was never cleared, so a later failure (or success)
+/// on the same thread still reported an earlier render's route error.
+#[test]
+fn last_error_belongs_to_the_last_render() {
+    use rustblade::Template;
+
+    #[derive(Template)]
+    #[template(source = r#"{{ route("missing") }}"#)]
+    struct Missing;
+
+    #[derive(Template)]
+    #[template(source = "ok")]
+    struct Fine;
+
+    rustblade::compiled::set_routes(rustblade::Routes::new());
+    assert!(Missing.render().is_err());
+    assert!(rustblade::compiled::last_error().is_some());
+    assert_eq!(Fine.render().unwrap(), "ok");
+    assert_eq!(rustblade::compiled::last_error(), None);
+}

@@ -119,6 +119,11 @@ pub(crate) struct Layered<'a> {
     pub(crate) environment: &'a str,
     /// For custom conditions (`Builder::if_directive`).
     pub(crate) conditions: &'a HashMap<String, Arc<ConditionFn>>,
+    /// The gate `@can`, `@auth` and the rest test: the one in the render's shared data, which
+    /// only the application sets (`RenderRequest::gate`, or the Laravel Rust adapter's
+    /// `share_gate`). A `__gate` in the template's data, or in an `@include` map, could come
+    /// from user input, so it is never used.
+    pub(crate) gate: Value,
 }
 
 /// The internal `@if` call a custom condition parses to: the condition's name, then the
@@ -187,7 +192,12 @@ impl Functions for Layered<'_> {
             return Some(environment(args, self.environment));
         }
         if name == "@gate" {
-            return Some(crate::gate::test(args));
+            // The parser passes `__gate ?? null` second; replace it with the trusted gate.
+            let mut args = args.to_vec();
+            if let Some(gate) = args.get_mut(1) {
+                *gate = self.gate.clone();
+            }
+            return Some(crate::gate::test(&args));
         }
         if name == "@if" {
             return Some(condition(args, self.conditions));

@@ -330,6 +330,9 @@ pub struct Render {
 impl Render {
     #[must_use]
     pub fn new(fragment: Option<&str>) -> Self {
+        // Each render starts without an error, so `last_error` never reports an earlier
+        // render's (on a pooled thread, possibly another request's).
+        LAST_ERROR.with(|error| *error.borrow_mut() = None);
         Self {
             fragment: fragment.map(str::to_owned),
             ..Self::default()
@@ -483,6 +486,48 @@ impl<T: Display + ?Sized> EchoDisplay for Echo<'_, T> {
         write!(Escaper(&mut out.text), "{}", self.0)
     }
 }
+
+/// What a caller's variable is inside a component or an `@each` view: the generated code
+/// shadows each with this, so a component can't read one by indexing it, calling it or
+/// capturing it in `format!`. It implements nothing, so any use is a compile error.
+///
+/// Found in the 0.7 review, when each of these printed the caller's value:
+///
+/// ```compile_fail,E0277
+/// // tests/compiled/docs/components/leak-format.blade.rs: <p>{{ format!("{secret:?}") }}</p>
+/// let secret = vec!["s"];
+/// rustblade::view!(source = "<x-leak-format />", root = "tests/compiled/docs", secret = &secret);
+/// ```
+///
+/// ```compile_fail,E0608
+/// // tests/compiled/docs/components/leak-index.blade.rs: <p>{{ secret[0] }}</p>
+/// let secret = vec!["s"];
+/// rustblade::view!(source = "<x-leak-index />", root = "tests/compiled/docs", secret = &secret);
+/// ```
+///
+/// ```compile_fail,E0618
+/// // tests/compiled/docs/components/leak-call.blade.rs: <p>{{ getter() }}</p>
+/// let getter = || "s";
+/// rustblade::view!(source = "<x-leak-call />", root = "tests/compiled/docs", getter);
+/// ```
+///
+/// ```compile_fail
+/// // tests/compiled/docs/components/leak-self.blade.rs: <p>{{ self.secret }}</p>
+/// #[derive(rustblade::Template)]
+/// #[template(source = "<x-leak-self />", root = "tests/compiled/docs")]
+/// struct Page {
+///     secret: String,
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// // tests/compiled/docs/partials/leak-each.blade.rs: <i>{{ item }}:{{ format!("{secret:?}") }}</i>
+/// let (secret, items) = (vec!["s"], vec!["a"]);
+/// rustblade::view!(source = "@each('partials.leak-each', items, 'item')", root = "tests/compiled/docs", secret = &secret, items);
+/// ```
+#[doc(hidden)]
+#[derive(Clone, Copy)]
+pub struct HiddenCallerVariable;
 
 /// Never implemented: [`EchoFallback`] requires it, so echoing a value that is neither
 /// `Display` nor trusted HTML fails with this message, not "no method named
@@ -929,7 +974,17 @@ impl Attributes {
 }
 
 fn join_css(default: &AttrValue, given: &AttrValue, style: bool) -> AttrValue {
-    let text = |v: &AttrValue| v.as_str().unwrap_or("").trim().to_owned();
+    // A result with a markup side is markup, printed with only `"` escaped, so a text side is
+    // escaped here; otherwise untrusted text would lose its escaping by being joined.
+    let markup = matches!(default, AttrValue::Markup(_)) || matches!(given, AttrValue::Markup(_));
+    let text = |v: &AttrValue| {
+        let text = v.as_str().unwrap_or("").trim();
+        if markup && matches!(v, AttrValue::Text(_)) {
+            rustblade_core::escape_html(text)
+        } else {
+            text.to_owned()
+        }
+    };
     let (a, b) = (text(default), text(given));
     let joined = if style {
         let end = |s: &str| {
@@ -953,9 +1008,10 @@ fn join_css(default: &AttrValue, given: &AttrValue, style: bool) -> AttrValue {
         }
         seen.join(" ")
     };
-    match (default, given) {
-        (AttrValue::Markup(_), _) | (_, AttrValue::Markup(_)) => AttrValue::Markup(joined),
-        _ => AttrValue::Text(joined),
+    if markup {
+        AttrValue::Markup(joined)
+    } else {
+        AttrValue::Text(joined)
     }
 }
 

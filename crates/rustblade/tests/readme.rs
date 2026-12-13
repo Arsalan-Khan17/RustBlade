@@ -210,8 +210,12 @@ fn setup(id: &str, builder: Builder) -> (Builder, Context) {
                 .authenticated(true)
                 .check("update", &post, true)
                 .check("delete", &post, false);
-            // `RenderRequest::gate` shares it as `__gate`, as this does.
-            (builder, context! { post => post, __gate => gate })
+            // As `RenderRequest::gate` does, in shared data: a `__gate` in the template's own
+            // data is ignored, because data can come from users.
+            (
+                builder.share(rustblade::GATE_VARIABLE, &gate),
+                context! { post => post },
+            )
         }
         "directive-components" => (builder, context! {}),
         other => panic!("no setup for the README example `{other}`"),

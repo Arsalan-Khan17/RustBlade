@@ -1729,6 +1729,8 @@ struct Generator {
     hidden: BTreeSet<String>,
     /// What isolates the current scope, for the error when it reads a hidden name.
     isolation: &'static str,
+    /// How many isolated scopes (components, `@each` views) enclose the code being generated.
+    isolated: usize,
     /// For `@aware`: the attributes passed to each component being inlined, outermost first,
     /// as variables holding their values (Blade's component data stack).
     aware: Vec<Vec<(String, Ident)>>,
@@ -1752,6 +1754,7 @@ impl Generator {
             locals: Vec::new(),
             hidden: BTreeSet::new(),
             isolation: "component",
+            isolated: 0,
             aware: Vec::new(),
             loops: Vec::new(),
             sections: HashMap::new(),
@@ -1759,6 +1762,29 @@ impl Generator {
             fragments: BTreeSet::new(),
             counter: 0,
         }
+    }
+
+    /// `let name = HiddenCallerVariable;` for each name the isolated scope can't see. The
+    /// caller's variables are still in Rust's scope, because components and `@each` views are
+    /// inlined; the token check in `rewrite` gives the clear message, and these make every
+    /// other way of reaching them (indexing, calling, `format!("{name}")`) a type error.
+    fn shadows(&self) -> TokenStream2 {
+        let mut out = TokenStream2::new();
+        for name in &self.hidden {
+            if matches!(name.as_str(), "self" | "Self" | "super" | "crate" | "_") {
+                continue;
+            }
+            let ident = if KEYWORDS.contains(&name.as_str()) {
+                Ident::new_raw(name, proc_macro2::Span::call_site())
+            } else {
+                Ident::new(name, proc_macro2::Span::call_site())
+            };
+            out.extend(quote! {
+                #[allow(unused_variables)]
+                let #ident = ::rustblade::compiled::HiddenCallerVariable;
+            });
+        }
+        out
     }
 
     fn is_local(&self, name: &str) -> bool {
@@ -1807,6 +1833,18 @@ impl Generator {
                         && !before_path
                         && !before_colon
                         && !is_punct(next, '!');
+                    if name == "self" && self.isolated > 0 {
+                        return Err(format!(
+                            "a {} can't use `self`: it would reach the caller's fields",
+                            if self.isolation == "each" {
+                                "view rendered by `@each`"
+                            } else if self.isolation == "directive component" {
+                                "view rendered by `@component`"
+                            } else {
+                                "component"
+                            }
+                        ));
+                    }
                     if name == "route"
                         && a_name
                         && !self.is_local(&name)
@@ -2394,10 +2432,15 @@ impl Generator {
             self.hidden.remove(visible);
         }
         self.isolation = isolation;
+        let shadows = self.shadows();
+        self.isolated += 1;
         self.locals.push(scope);
         self.including.push(name.to_owned());
-        let body = self.nodes(expander, &nodes, file);
+        let body = self
+            .nodes(expander, &nodes, file)
+            .map(|body| quote! { { #shadows #body } });
         self.including.pop();
+        self.isolated -= 1;
         self.locals = saved_locals;
         self.loops = saved_loops;
         self.fields = saved_fields;
@@ -2792,6 +2835,8 @@ impl Generator {
         {
             self.hidden.remove(visible);
         }
+        let shadows = self.shadows();
+        self.isolated += 1;
         self.locals.push(scope);
         let mut prop_lets = TokenStream2::new();
         let mut result = Ok(());
@@ -2865,6 +2910,7 @@ impl Generator {
             Err(e) => Err(e),
         };
         self.including.pop();
+        self.isolated -= 1;
         self.locals = saved_locals;
         self.loops = saved_loops;
         self.fields = saved_fields;
@@ -2883,6 +2929,7 @@ impl Generator {
                     attributes.forward(&__forwarded);
                     let slot = ::rustblade::compiled::Slot::new(&#slot_var, ::rustblade::compiled::Attributes::default());
                     #slot_bindings
+                    #shadows
                     #prop_lets
                     #body
                 }

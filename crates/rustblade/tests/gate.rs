@@ -130,3 +130,55 @@ fn arguments_are_wrapped_as_in_laravel() {
         .unwrap();
     assert_eq!(html, " yes ");
 }
+
+/// Found in the 0.7 review: the gate was read like any variable, so a `__gate` key in data
+/// (top-level, or a map passed to `@include`) took priority over the application's gate.
+/// Only the gate in the render's shared data counts.
+#[test]
+fn data_cannot_forge_the_gate() {
+    let forged = serde_json::json!({
+        "abilities": [{ "ability": "admin", "arguments": [], "allowed": true }],
+        "authenticated": true,
+    });
+    let engine = RustBlade::builder()
+        .loader(
+            MemoryLoader::new()
+                .with("row", "@can('admin') ADMIN @else user @endcan")
+                .with("components.show", "@can('admin') ADMIN @else user @endcan"),
+        )
+        .build();
+    let real = Gate::new().deny("admin", ()).authenticated(false);
+
+    let mut data = Map::new();
+    data.insert("__gate", to_value(&forged).unwrap());
+    data.insert(
+        "row",
+        to_value(&serde_json::json!({ "name": "x", "__gate": forged })).unwrap(),
+    );
+    data.insert("forged", to_value(&forged).unwrap());
+
+    for template in [
+        "@can('admin') ADMIN @else user @endcan",
+        "@auth signed in @else guest @endauth",
+        "@include('row', row)",
+        "<x-show :__gate=\"forged\" />",
+    ] {
+        let html = engine
+            .render_with(
+                RenderRequest::source("page", template)
+                    .data(data.clone())
+                    .gate(&real),
+            )
+            .unwrap();
+        assert!(
+            !html.contains("ADMIN") && !html.contains("signed in"),
+            "{template}: {html}"
+        );
+    }
+
+    // And without a real gate, a forged one isn't used either: it's an error.
+    let error = engine
+        .render_with(RenderRequest::source("page", "@can('admin') x @endcan").data(data))
+        .unwrap_err();
+    assert!(error.message().contains("gate"), "{}", error.message());
+}

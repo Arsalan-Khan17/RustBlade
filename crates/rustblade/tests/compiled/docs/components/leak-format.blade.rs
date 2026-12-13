@@ -1,0 +1,1 @@
+<p>{{ format!("{secret:?}") }}</p>

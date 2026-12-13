@@ -44,6 +44,16 @@ pub fn camel(name: &str) -> String {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AttributeBag(Vec<(String, Value)>);
 
+/// Whether `name` is a valid HTML attribute name: not empty, and without whitespace, quotes,
+/// `<`, `>`, `/`, `=` or control characters (the HTML standard's rule, which also excludes
+/// noncharacters; those are allowed here because they can't end a tag).
+fn is_attribute_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.chars().any(|c| {
+            c.is_whitespace() || c.is_control() || matches!(c, '"' | '\'' | '<' | '>' | '/' | '=')
+        })
+}
+
 /// A value's text for an attribute's class or style list.
 fn text(value: &Value) -> String {
     match value {
@@ -276,6 +286,14 @@ impl AttributeBag {
     pub fn to_html(&self) -> Result<Html, String> {
         let mut out = String::new();
         for (name, value) in &self.0 {
+            if !is_attribute_name(name) {
+                // Blade prints names as they are. A name can come from data (a map given to
+                // `merge`), and printed raw it could close the tag, so it is refused.
+                return Err(format!(
+                    "`{}` isn't a valid HTML attribute name",
+                    name.escape_debug()
+                ));
+            }
             let rendered = match value {
                 Value::Null | Value::Bool(false) => continue,
                 Value::Bool(true) if name == "x-data" || name.starts_with("wire:") => String::new(),

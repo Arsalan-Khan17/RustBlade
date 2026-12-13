@@ -111,6 +111,10 @@ pub(crate) fn render(
             engine: &engine.helpers,
             environment: &engine.options.environment,
             conditions: &engine.directives.condition,
+            gate: shared
+                .get(crate::gate::GATE_VARIABLE)
+                .cloned()
+                .unwrap_or(Value::Null),
         },
         escape: params.escape.unwrap_or(engine.options.escape),
         fragment: params.fragment,
@@ -559,26 +563,41 @@ impl Renderer<'_> {
             }
         }
         let mut html = String::with_capacity(self.out.bytes);
-        self.flatten(&pieces, &mut html, 0);
+        self.flatten(&pieces, &mut html, 0)?;
         Ok(html)
     }
 
-    fn flatten(&self, pieces: &[Piece], html: &mut String, depth: usize) {
+    /// Writes the output with every `@stack` filled in. Stacks can repeat content, so the
+    /// output limit is checked here too, not only while rendering.
+    fn flatten(&self, pieces: &[Piece], html: &mut String, depth: usize) -> Result<(), Error> {
         for piece in pieces {
             match piece {
-                Piece::Text(text) => html.push_str(text),
+                Piece::Text(text) => {
+                    if html.len() + text.len() > self.engine.options.max_output_bytes {
+                        return Err(Error::new(
+                            ErrorKind::Render,
+                            format!(
+                                "the rendered output is larger than the {}-byte limit",
+                                self.engine.options.max_output_bytes
+                            ),
+                        )
+                        .with_template(self.template.name.clone(), self.template.path.as_deref()));
+                    }
+                    html.push_str(text);
+                }
                 Piece::Parent => {}
                 // A stack inside pushed content resolves too, a few levels deep at most.
                 Piece::Stack(name) if depth < 8 => {
                     if let Some(stack) = self.stacks.get(&**name) {
                         for content in stack.prepends.iter().rev().chain(&stack.pushes) {
-                            self.flatten(content, html, depth + 1);
+                            self.flatten(content, html, depth + 1)?;
                         }
                     }
                 }
                 Piece::Stack(_) => {}
             }
         }
+        Ok(())
     }
 
     /// The views being rendered, outermost first, for error notes.

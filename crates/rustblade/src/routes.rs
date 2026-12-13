@@ -244,7 +244,7 @@ impl Routes {
 // --- PHP arrays -------------------------------------------------------------------------------
 
 /// A PHP array key.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Key {
     Int(i64),
     Str(String),
@@ -289,11 +289,28 @@ impl Array {
     }
 
     fn from_map(map: &Map) -> Self {
-        let mut array = Self::default();
-        for (key, value) in map {
-            array.set(Key::from_str(key), value.clone());
+        Self::from_pairs(
+            map.iter()
+                .map(|(key, value)| (Key::from_str(key), value.clone())),
+        )
+    }
+
+    /// `$array[$key] = $value` for each pair, in order: a repeated key replaces in place.
+    /// Keys are indexed, so building from many parameters (a request's whole query, say)
+    /// takes linear time, not quadratic.
+    fn from_pairs(pairs: impl IntoIterator<Item = (Key, Value)>) -> Self {
+        let mut index: std::collections::HashMap<Key, usize> = std::collections::HashMap::new();
+        let mut entries: Vec<(Key, Value)> = Vec::new();
+        for (key, value) in pairs {
+            match index.get(&key) {
+                Some(&i) => entries[i].1 = value,
+                None => {
+                    index.insert(key.clone(), entries.len());
+                    entries.push((key, value));
+                }
+            }
         }
-        array
+        Self(entries)
     }
 
     fn len(&self) -> usize {
@@ -361,6 +378,8 @@ impl Array {
     /// and renumbered.
     fn merge(arrays: Vec<Self>) -> Self {
         let mut merged = Self::default();
+        let mut strings: std::collections::HashMap<String, usize> =
+            std::collections::HashMap::new();
         let mut next = 0;
         for array in arrays {
             for (key, value) in array.0 {
@@ -369,7 +388,13 @@ impl Array {
                         merged.0.push((Key::Int(next), value));
                         next += 1;
                     }
-                    Key::Str(_) => merged.set(key, value),
+                    Key::Str(name) => match strings.get(&name) {
+                        Some(&i) => merged.0[i].1 = value,
+                        None => {
+                            strings.insert(name.clone(), merged.0.len());
+                            merged.0.push((Key::Str(name), value));
+                        }
+                    },
                 }
             }
         }
@@ -601,7 +626,6 @@ impl Route {
     fn format_parameters(&self, parameters: &Value) -> Array {
         let mut parameters = Array::wrap(parameters);
         let mut named = Array::default();
-        let mut named_query = Array::default();
         let mut required: Vec<String> = Vec::new();
 
         for name in self.parameter_names() {
@@ -620,12 +644,14 @@ impl Route {
 
         // Named parameters that aren't route parameters go to the query string.
         let mut positional = Array::default();
+        let mut query = Vec::new();
         for (key, value) in std::mem::take(&mut parameters.0) {
             match key {
-                Key::Str(_) => named_query.set(key, value),
+                Key::Str(_) => query.push((key, value)),
                 Key::Int(_) => positional.0.push((key, value)),
             }
         }
+        let named_query = Array::from_pairs(query);
         let mut parameters = positional;
 
         // Positional parameters fill the required parameters without a value, in order.

@@ -239,16 +239,46 @@ mod compiled {
         };
     }
 
-    context!(Text, r#"@extends('page')@section('body')<p id="out">{{ payload }}</p>@endsection"#);
-    context!(DoubleQuoted, r#"@extends('page')@section('body')<div id="out" title="{{ payload }}"></div>@endsection"#);
-    context!(SingleQuoted, r#"@extends('page')@section('body')<div id="out" title='{{ payload }}'></div>@endsection"#);
-    context!(Textarea, r#"@extends('page')@section('body')<textarea id="out">{{ payload }}</textarea>@endsection"#);
-    context!(JsonInScript, r#"@extends('page')@section('body')<script>window.__value = @json(payload);</script>@endsection"#);
-    context!(JsInScript, r#"@extends('page')@section('body')<script>window.__value = @js(payload);</script>@endsection"#);
-    context!(JsInEvent, r#"@extends('page')@section('body')<button id="out" onclick="window.__value = @js(payload)">go</button>@endsection"#);
-    context!(JsonInSingleQuoted, r#"@extends('page')@section('body')<div id="out" data-value='@json(payload)'></div>@endsection"#);
-    context!(BoundAttribute, r#"@extends('page')@section('body')<x-box :title="payload.as_str()" />@endsection"#);
-    context!(LiteralAttribute, r#"@extends('page')@section('body')<x-box title="{{ payload }}" />@endsection"#);
+    context!(
+        Text,
+        r#"@extends('page')@section('body')<p id="out">{{ payload }}</p>@endsection"#
+    );
+    context!(
+        DoubleQuoted,
+        r#"@extends('page')@section('body')<div id="out" title="{{ payload }}"></div>@endsection"#
+    );
+    context!(
+        SingleQuoted,
+        r#"@extends('page')@section('body')<div id="out" title='{{ payload }}'></div>@endsection"#
+    );
+    context!(
+        Textarea,
+        r#"@extends('page')@section('body')<textarea id="out">{{ payload }}</textarea>@endsection"#
+    );
+    context!(
+        JsonInScript,
+        r#"@extends('page')@section('body')<script>window.__value = @json(payload);</script>@endsection"#
+    );
+    context!(
+        JsInScript,
+        r#"@extends('page')@section('body')<script>window.__value = @js(payload);</script>@endsection"#
+    );
+    context!(
+        JsInEvent,
+        r#"@extends('page')@section('body')<button id="out" onclick="window.__value = @js(payload)">go</button>@endsection"#
+    );
+    context!(
+        JsonInSingleQuoted,
+        r#"@extends('page')@section('body')<div id="out" data-value='@json(payload)'></div>@endsection"#
+    );
+    context!(
+        BoundAttribute,
+        r#"@extends('page')@section('body')<x-box :title="payload.as_str()" />@endsection"#
+    );
+    context!(
+        LiteralAttribute,
+        r#"@extends('page')@section('body')<x-box title="{{ payload }}" />@endsection"#
+    );
 
     macro_rules! render {
         ($name:ident) => {

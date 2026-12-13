@@ -508,3 +508,36 @@ fn stop_append_and_overwrite_end_sections_as_in_laravel() {
     // `@overwrite` in the layout replaces the child's `e`, as in Laravel.
     assert_eq!(html, "[a\n][b1\nb2\n][c2\n]\n[layout e\n]");
 }
+
+/// Found in the 0.7 review: stacks are filled in after rendering, and that output wasn't
+/// counted against `max_output_bytes`, so `@stack` in a loop, or pushed content holding
+/// `@stack`, could produce many times the limit.
+#[test]
+fn stacks_count_against_the_output_limit() {
+    let engine = rustblade::RustBlade::builder()
+        .max_output_bytes(100_000)
+        .build();
+    let s = "x".repeat(1_000);
+    let in_a_loop = "@push('a')\n{{ s }}\n@endpush\n@foreach(list as i)\n@stack('a')\n@endforeach";
+    let list: Vec<i32> = (0..1_000).collect();
+    let error = engine
+        .render_source(in_a_loop, &rustblade::context! { s, list })
+        .unwrap_err();
+    assert!(error.message().contains("byte limit"), "{error}");
+
+    let s = "x".repeat(1_000);
+    let nested = "@push('a')\n{{ s }} @stack('a')\n@endpush\n".repeat(4) + "@stack('a')";
+    let error = engine
+        .render_source(&nested, &rustblade::context! { s })
+        .unwrap_err();
+    assert!(error.message().contains("byte limit"), "{error}");
+
+    // Under the limit, stacks render as before.
+    let html = engine
+        .render_source(
+            "@push('a')<b>A</b>@endpush[@stack('a')]",
+            &rustblade::context! {},
+        )
+        .unwrap();
+    assert_eq!(html, "[<b>A</b>]");
+}
