@@ -26,6 +26,10 @@
   - **Tests:** the input is a regression test in `expand.rs`, with tests of `name_ident`.
   - **Severity:** inside the compiler, a macro panic is only an unhelpful compile error. Template authors are trusted, so this was robustness, not security.
 - **Second run, 5 minutes: 113,714 inputs, no failure.**
+- **First CI run, 10 minutes: one more failure.** `@foreach(charts as c-hart/)` was emitted as `for c - hart / in`. Loop, `@if(let …)` and `@case` patterns were only split into tokens.
+  - **Fix:** they are now parsed as Rust patterns (`rust_pattern`), and an invalid one is a located error. The input and two related ones are regression tests.
+  - **The issue:** the run opened issue #1 automatically; it is closed with the fix.
+  - **The next CI run:** all seven targets passed, 10 minutes each.
 - **All tests:** 626 pass; clippy and fmt are clean.
 
 **Next:** the release cycle of clean nightly runs, then step 4. Step 2, the independent review, is with the owner.

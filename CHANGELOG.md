@@ -15,7 +15,7 @@ Found by the 0.7 review (`docs/SECURITY.md` §15), each with a regression test:
   - `compiled::last_error` is cleared at the start of each render.
 - **Limits:** `@stack` output counts against `max_output_bytes`, and `route()` takes linear time in its parameters (32,000 query keys took 2.74 s).
 
-- **Compiled templates:** a template name that isn't a Rust identifier is a located compile error, instead of a panic in the macro. One example is an `@slot`, prop or `@each` variable named `t\0tle`. Found by the new `compiled` fuzz target.
+- **Compiled templates:** a template name that isn't a Rust identifier is a located compile error, instead of a panic in the macro. One example is an `@slot`, prop or `@each` variable named `t\0tle`. Found by the new `compiled` fuzz target, which also found that a pattern in `@foreach(items as …)`, `@if(let …)` or `@case(…)` that isn't a Rust pattern was emitted as it was: it is now a located error too.
 
 ### Changed
 
