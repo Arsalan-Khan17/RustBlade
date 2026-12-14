@@ -96,7 +96,7 @@ pub fn escape_html_into(out: &mut String, text: &str) {
             b'<' => "&lt;",
             b'>' => "&gt;",
             b'"' => "&quot;",
-            b'\'' => "&#39;",
+            b'\'' => "&#039;",
             _ => continue,
         };
         out.push_str(&text[last..index]);
@@ -114,7 +114,7 @@ mod tests {
     fn escapes_the_five_special_characters() {
         assert_eq!(
             escape_html(r#"<a href="x">Tom & 'Jerry'</a>"#),
-            "&lt;a href=&quot;x&quot;&gt;Tom &amp; &#39;Jerry&#39;&lt;/a&gt;"
+            "&lt;a href=&quot;x&quot;&gt;Tom &amp; &#039;Jerry&#039;&lt;/a&gt;"
         );
     }
 

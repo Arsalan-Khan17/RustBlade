@@ -68,7 +68,7 @@ fn recursive_partials_render_threads() {
     let html = render("home");
     let welcome = html.find("Welcome!").unwrap();
     let thanks = html.find("Thanks!").unwrap();
-    let reply = html.find("You&#39;re welcome.").unwrap();
+    let reply = html.find("You&#039;re welcome.").unwrap();
     assert!(welcome < thanks && thanks < reply);
     assert!(html.contains("Ada &lt;Lovelace&gt;"), "names are escaped");
     assert!(html.contains("Welcome, guest"));

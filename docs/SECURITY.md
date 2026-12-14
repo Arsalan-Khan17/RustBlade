@@ -16,7 +16,7 @@
 
 ## 2. Output escaping (M1)
 
-- `{{ }}` escapes `& < > " '` → `&amp; &lt; &gt; &quot; &#39;`.
+- `{{ }}` escapes `& < > " '` → `&amp; &lt; &gt; &quot; &#039;`, the same entities as Laravel's `e()` (since 0.7; `'` was `&#39;` before).
 - Trusted HTML (`Value::Html`) is never escaped twice.
 - Plain-text renders (Laravel Rust `is_plain_text()`) disable escaping. The flag is per render, never global or cached.
 

@@ -84,9 +84,9 @@ fn migrated_views_render_as_laravel_does() {
 }
 
 /// `compare.py`'s `norm`: whitespace collapsed, and removed between tags and before `>`.
+/// RustBlade escapes `'` as `&#039;`, as Laravel does (since 0.7), so entities aren't touched.
 fn normalize(html: &str) -> String {
-    html.replace("&#039;", "&#39;")
-        .split_whitespace()
+    html.split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
         .replace("> <", "><")

@@ -19,6 +19,9 @@ Found by the 0.7 review (`docs/SECURITY.md` §15), each with a regression test:
 
 ### Changed
 
+- **`'` is escaped as `&#039;`, as Laravel does**, instead of `&#39;`. Browsers read both as the same character, but now pages with apostrophes are byte-identical to Laravel's. Checked against Laravel 13.45's `e()` and `Blade::render`. Found by comparing RustBlade with another Blade engine for Rust.
+- **`rustblade-laravel` works with Laravel Rust 0.3**: the requirement is now `>=0.2.0, <0.4`, and the adapter's tests pass against 0.2.0 and 0.3.0. The lock file uses 0.3.0.
+- **The Laravel comparison runs against Laravel 13.46.0.** Composer no longer installs 13.45.0, which has security advisories. It passes the gate as an application does, in shared data, and its `gate` page is now byte-identical.
 - **A `__gate` in a template's data is ignored.** Pass the gate with `RenderRequest::gate`, `Builder::share`, `rustblade_laravel::share_gate`, or `__gate` in `view!`, as documented.
 - **Translations aren't in 1.0** (`docs/COMPATIBILITY.md`). The `@lang`/`@choice` error now says to register a `__` helper and write `{{ __('key') }}`, instead of pointing at the roadmap.
 - `Builder::assign_directive` panics for the variables RustBlade reserves (`loop`, `attributes`, `slot`, the gate's) and for a variable that isn't a name.

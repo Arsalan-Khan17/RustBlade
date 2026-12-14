@@ -30,9 +30,23 @@ fn main() {
     for entry in std::fs::read_dir(data).unwrap() {
         let path = entry.unwrap().path();
         let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
-        let value: serde_json::Value =
+        let mut value: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        let html = match engine.render(&format!("cases.{name}"), &value) {
+        // A case's `__gate` is the application's gate. It goes in shared data, as
+        // `RenderRequest::gate` puts it: a `__gate` in the template's own data is ignored,
+        // because data can come from users (0.7).
+        let mut shared = rustblade::Map::new();
+        if let Some(gate) = value.as_object_mut().and_then(|data| data.remove("__gate")) {
+            shared.insert(rustblade::GATE_VARIABLE, rustblade::to_value(&gate).unwrap());
+        }
+        let data = match rustblade::to_value(&value).unwrap() {
+            rustblade::Value::Map(map) => (*map).clone(),
+            _ => rustblade::Map::new(),
+        };
+        let request = rustblade::RenderRequest::view(format!("cases.{name}"))
+            .data(data)
+            .shared(shared);
+        let html = match engine.render_with(request) {
             Ok(html) => html,
             Err(error) => format!("ERROR: {error}"),
         };

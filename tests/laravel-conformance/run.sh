@@ -10,7 +10,7 @@ ROOT_MOUNT="$( (cd "$ROOT" && pwd -W 2>/dev/null) || echo "$ROOT")"
 BUILD="$HERE/build"
 IN=/work/tests/laravel-conformance/build
 
-LARAVEL_FRAMEWORK=13.45.0
+LARAVEL_FRAMEWORK=13.46.0
 LARAVELIO_COMMIT=8a95a7a6b2ee592a3aea37f025a9f0bec4cd9488
 # Git Bash on Windows rewrites /paths for native programs; Docker needs them unchanged.
 

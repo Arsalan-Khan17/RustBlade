@@ -419,7 +419,7 @@ async fn plain_text_email_bodies_are_not_escaped() {
         assert_eq!(email.text(), Some("Acme: Q&A: <script> isn't \"code\""));
         assert_eq!(
             email.html(),
-            Some("<p>Q&amp;A: &lt;script&gt; isn&#39;t &quot;code&quot;</p>")
+            Some("<p>Q&amp;A: &lt;script&gt; isn&#039;t &quot;code&quot;</p>")
         );
     })
     .await;

@@ -84,7 +84,7 @@ fn prints_literals_and_keeps_text_byte_for_byte() {
         &context! {},
     )
     .unwrap();
-    assert_eq!(html, "  it&#39;s é ✓ 7\r\n{ not an echo }\n");
+    assert_eq!(html, "  it&#039;s é ✓ 7\r\n{ not an echo }\n");
 }
 
 #[test]

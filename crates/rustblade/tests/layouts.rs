@@ -421,7 +421,7 @@ fn stack_markers_cannot_be_forged_by_data() {
     let templates = [("page", "@push('js')<js>@endpush{{ text }}@stack('js')")];
     assert_eq!(
         render(&templates, "page", &context! { text => "@stack('js')" }),
-        "@stack(&#39;js&#39;)<js>"
+        "@stack(&#039;js&#039;)<js>"
     );
 }
 

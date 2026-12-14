@@ -46,7 +46,7 @@ An unknown `@word` is **text**. This keeps CSS `@media`, `@font-face`, Alpine `@
 <p>{{ users[0].email }}</p>
 ```
 
-Escaped output is the default. Strings are escaped as `&` → `&amp;`, `<` → `&lt;`, `>` → `&gt;`, `"` → `&quot;`, `'` → `&#39;`. This is safe in element content and in **quoted** attribute values. It is not safe in unquoted attributes, `<script>`, `<style>` or URL contexts (see SECURITY.md §3).
+Escaped output is the default. Strings are escaped as `&` → `&amp;`, `<` → `&lt;`, `>` → `&gt;`, `"` → `&quot;`, `'` → `&#039;`, as Laravel's `e()` writes them (since 0.7; before, `'` was `&#39;`). This is safe in element content and in **quoted** attribute values. It is not safe in unquoted attributes, `<script>`, `<style>` or URL contexts (see SECURITY.md §3).
 
 How each value type prints:
 
