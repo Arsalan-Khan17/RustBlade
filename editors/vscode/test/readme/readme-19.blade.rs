@@ -1,7 +1,4 @@
-<section class="card">
-    <h2 {{ title.attributes }}>{{ title }}</h2>
+@props({ type: 'info' })
+<div {{ attributes.class({ 'alert': true, 'alert-success': type == 'success' }).merge({ role: 'alert' }) }}>
     {{ slot }}
-@isset(footer)
-    <footer>{{ footer }}</footer>
-@endisset
-</section>
+</div>

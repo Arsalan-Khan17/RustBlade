@@ -1,9 +1,8 @@
-@auth
-<p>Signed in</p>
-@endauth
-@can('update', post)
-<a href="/posts/{{ post.id }}/edit">Edit</a>
-@endcan
-@cannot('delete', post)
-<p>You can't delete this post.</p>
-@endcannot
+@production
+<script src="/analytics.js"></script>
+@endproduction
+@env(['local', 'stag*'])
+<p>Not live</p>
+@else
+<p>Live</p>
+@endenv

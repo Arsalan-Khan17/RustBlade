@@ -1,2 +1,4 @@
-@aware({ color: 'gray' })
-<li class="text-{{ color }}">{{ slot }}</li>
+@props({ color: 'gray' })
+<ul class="menu-{{ color }}">
+    {{ slot }}
+</ul>

@@ -1,4 +1,3 @@
-@props({ color: 'gray' })
-<ul class="menu-{{ color }}">
-    {{ slot }}
-</ul>
+<x-menu color="purple">
+    <x-menu-item>Home</x-menu-item>
+</x-menu>

@@ -1,1 +1,1 @@
-<p>Total: {{ money(total) }}</p>
+<span {{ attributes.merge({ class: 'avatar' }) }}>{{ initials }}</span>

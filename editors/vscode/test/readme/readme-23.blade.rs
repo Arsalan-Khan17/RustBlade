@@ -1,1 +1,2 @@
-<x-avatar :name="user.name" class="small" />
+@aware({ color: 'gray' })
+<li class="text-{{ color }}">{{ slot }}</li>

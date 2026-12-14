@@ -1,1 +1,6 @@
-<div class="alert alert-{{ type }}"><strong>{{ title }}</strong> {{ slot }}</div>
+@component('alerts.box', { type: 'error' })
+@slot('title')
+Oops
+@endslot
+Something went wrong.
+@endcomponent
