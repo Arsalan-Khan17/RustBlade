@@ -30,7 +30,7 @@ These are measured facts. The sources are in `docs/PROGRESS.md`.
 
 | # | Criterion | How it's checked | State at 0.3.0 |
 |---|---|---|---|
-| C1 | **The template language is settled.** Every Blade construct in `COMPATIBILITY.md` is supported, or rejected for a stated reason, in both modes. No entry says "planned" or "initially". | Review of `COMPATIBILITY.md` and `COMPILED.md`, where every row has a test or a reason. | open: ternary, custom directives, `route()`, `@each`, translations |
+| C1 | **The template language is settled.** Every Blade construct in `COMPATIBILITY.md` is supported, or rejected for a stated reason, in both modes. No entry says "planned" or "initially". | Review of `COMPATIBILITY.md` and `COMPILED.md`, where every row has a test or a reason. | **met** for the compatibility table: every row is supported, differs with a reason, or isn't supported with a reason (translations, decided 2026-12-15). The language freeze is 0.7 step 4. |
 | C2 | **The public API is reviewed and can grow without breaking.** | `cargo semver-checks` in CI, and a generated list of every public item. | **in place** since 0.2 |
 | C3 | **It matches Laravel where it claims to.** | `tests/laravel-conformance` covers every supported row of `COMPATIBILITY.md` and runs on a schedule. Compiled-mode equivalence tests cover every compiled construct. | the Laravel comparison is scheduled; it covers 17 pages, not yet every row |
 | C4 | **It is safe by default and has been looked at from outside.** | Every `docs/SECURITY.md` control is tested; fuzzing runs for a release cycle with no open findings; an independent review covers both modes (0.7). | fuzzing is scheduled; no independent review yet |
@@ -185,6 +185,7 @@ Planned 2026-12-14, after 0.6.0. Each step starts from what exists today, measur
    - **Compiled translation fuzzed:** done (2026-12-15). A `compiled` target, run nightly with the other six. Its first run found a panic, now fixed. The release cycle of clean nightly runs starts here.
 4. **Freeze the template language and publish `1.0.0-rc.1`.**
    - **Today:** C1 has one open row, translations (`@lang`, `@choice`, `__()`), which needs a decision: supported, or rejected for a stated reason.
+   - **Translations decided** (2026-12-15, the owner): not in 1.0. `docs/COMPATIBILITY.md` gives the reason and the workaround: a `__` helper the application registers. The `@lang` error says the same. They may come after 1.0.
    - **The work:** decide translations, freeze the language (after 0.7, only bug fixes; anything new waits for 1.1), publish `1.0.0-rc.1`, and invite migration of at least one real application (C5, **the owner's**).
 
 **Acceptance:**

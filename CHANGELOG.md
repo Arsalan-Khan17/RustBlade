@@ -20,6 +20,7 @@ Found by the 0.7 review (`docs/SECURITY.md` §15), each with a regression test:
 ### Changed
 
 - **A `__gate` in a template's data is ignored.** Pass the gate with `RenderRequest::gate`, `Builder::share`, `rustblade_laravel::share_gate`, or `__gate` in `view!`, as documented.
+- **Translations aren't in 1.0** (`docs/COMPATIBILITY.md`). The `@lang`/`@choice` error now says to register a `__` helper and write `{{ __('key') }}`, instead of pointing at the roadmap.
 - `Builder::assign_directive` panics for the variables RustBlade reserves (`loop`, `attributes`, `slot`, the gate's) and for a variable that isn't a name.
 - **The browser tests cover compiled templates:** 241 pages, 726 checks in Chromium, Firefox and WebKit.
 

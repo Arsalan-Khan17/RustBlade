@@ -569,3 +569,35 @@ fn deeply_nested_templates_render_on_a_small_stack() {
         .join()
         .unwrap();
 }
+
+/// Translations aren't in 1.0 (decided 2026-12-15): `@lang` and `@choice` say what to do
+/// instead, and a `__` helper the application registers works.
+#[test]
+fn translations_point_at_a_helper() {
+    let engine = rustblade::RustBlade::builder()
+        .helper("__", |args: &[rustblade::Value]| match args {
+            [rustblade::Value::Str(key), ..] if &**key == "messages.welcome" => {
+                Ok(rustblade::Value::from("Welcome"))
+            }
+            _ => Err("unknown key".to_owned()),
+        })
+        .build();
+    for template in ["@lang('messages.welcome')", "@choice('apples', 3)"] {
+        let error = engine
+            .render_source(template, &rustblade::context! {})
+            .unwrap_err();
+        assert!(
+            error
+                .help()
+                .is_some_and(|help| help.contains("register a `__` helper")),
+            "{template}: {error}"
+        );
+    }
+    let html = engine
+        .render_source(
+            "<h1>{{ __('messages.welcome') }}</h1>",
+            &rustblade::context! {},
+        )
+        .unwrap();
+    assert_eq!(html, "<h1>Welcome</h1>");
+}

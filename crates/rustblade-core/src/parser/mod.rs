@@ -442,11 +442,15 @@ impl<'s> Parser<'s> {
             )
             .with_help("compute values in Rust and pass them in the template's context")
         } else {
+            // `@lang` and `@choice`: translations aren't in 1.0 (decision of 2026-12-15).
             Diagnostic::syntax(
                 format!("`@{name}` is not supported yet in this version of RustBlade"),
                 token.span,
             )
-            .with_help("see docs/COMPATIBILITY.md for what is supported and planned")
+            .with_help(
+                "translations aren't in RustBlade 1.0: register a `__` helper with \
+                 `Builder::helper` and write `{{ __('messages.welcome') }}`",
+            )
         }
     }
 
