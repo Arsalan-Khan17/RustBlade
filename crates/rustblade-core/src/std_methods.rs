@@ -8,14 +8,12 @@
 //! Where Rust would not compile, the template fails with a located error instead: calling
 //! `round()` on an integer, or `contains` on a list with an argument of another type.
 
-use std::sync::Arc;
-
 use crate::value::Value;
 
 /// The methods each value type has, for error messages.
 pub(crate) fn names(value: &Value) -> &'static [&'static str] {
     match value {
-        Value::Str(_) => &[
+        value if value.as_text().is_some() => &[
             "contains",
             "ends_with",
             "is_empty",
@@ -60,6 +58,7 @@ pub(crate) fn rust_type(value: &Value) -> &'static str {
         Value::Int(_) => "i64",
         Value::Float(_) => "f64",
         Value::Str(_) => "str",
+        Value::Html(html) if html.is_escaped_text() => "str",
         Value::List(_) => "Vec",
         Value::Map(_) => "map",
         Value::Html(_) => "trusted HTML",
@@ -82,7 +81,7 @@ fn arity(name: &str, args: &[Value], expected: usize) -> Result<(), String> {
 
 fn str_arg<'a>(name: &str, args: &'a [Value], index: usize) -> Result<&'a str, String> {
     match args.get(index) {
-        Some(Value::Str(text)) => Ok(text),
+        Some(value) if value.as_text().is_some() => Ok(value.as_text().unwrap_or_default()),
         Some(other) => Err(format!("`{name}` expects a str, not {}", rust_type(other))),
         None => Err(format!("`{name}` needs an argument")),
     }
@@ -111,8 +110,11 @@ fn option(value: Option<&Value>) -> Value {
 
 /// Calls the std method `name` on `receiver`. `None` means the type has no such method.
 pub(crate) fn call(receiver: &Value, name: &str, args: &[Value]) -> Option<Result<Value, String>> {
+    // A quoted component attribute is a string in Blade (`Html::escaped_text`).
+    if let Some(text) = receiver.as_text() {
+        return str_method(text, name, args);
+    }
     match receiver {
-        Value::Str(text) => str_method(text, name, args),
         Value::Int(value) => int_method(*value, name, args),
         Value::Float(value) => float_method(*value, name, args),
         Value::List(items) => list_method(items, name, args),
@@ -125,8 +127,7 @@ fn len(n: usize) -> Value {
     Value::Int(i64::try_from(n).unwrap_or(i64::MAX))
 }
 
-fn str_method(text: &Arc<str>, name: &str, args: &[Value]) -> Option<Result<Value, String>> {
-    let text: &str = text;
+fn str_method(text: &str, name: &str, args: &[Value]) -> Option<Result<Value, String>> {
     let result = (|| -> Result<Value, String> {
         Ok(match name {
             "len" => {
@@ -315,12 +316,12 @@ fn list_method(items: &[Value], name: &str, args: &[Value]) -> Option<Result<Val
                 let separator = str_arg(name, args, 0)?;
                 let mut parts = Vec::with_capacity(items.len());
                 for item in items {
-                    match item {
-                        Value::Str(text) => parts.push(&**text),
-                        other => {
+                    match item.as_text() {
+                        Some(text) => parts.push(text),
+                        None => {
                             return Err(format!(
                                 "`join` needs a list of str, but it holds {}",
-                                rust_type(other)
+                                rust_type(item)
                             ));
                         }
                     }
@@ -370,6 +371,8 @@ fn map_method(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
 
     fn s(text: &str) -> Value {

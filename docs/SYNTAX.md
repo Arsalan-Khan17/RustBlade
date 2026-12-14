@@ -519,8 +519,8 @@ An unknown component is an error at the tag that lists the views tried. A compon
 
 | Form | Meaning |
 |---|---|
-| `name="text {{ expr }}"` | as in Blade, the literal text is markup and only the `{{ }}` parts are escaped, **once**. A value whose literal text has no `&` and whose echoes are plain values is a string, escaped when the bag prints (the same output). Otherwise it is trusted HTML, so `title="Tom &amp; Jerry"` prints as written and a trusted-HTML echo isn't escaped |
-| `:name="expr"` | the expression's value, of any type |
+| `name="text {{ expr }}"` | as in Blade: the literal text as written, with each `{{ }}` part escaped (trusted HTML isn't). The value is a string that is already escaped ([`Html::escaped_text`](https://docs.rs/rustblade-core)): the bag and `{!! !!}` print it as it is, while `{{ title }}` escapes it again, so `title="Tom &amp; Jerry"` shows `Tom &amp;amp; Jerry` in the page source, exactly as on a Laravel page. Comparisons, methods and helpers treat it as the string it holds (0.7) |
+| `:name="expr"` | the expression's value, of any type, as the prop. In the bag a string is escaped once, as Blade's `sanitizeComponentAttribute` does, so `{{ attributes.get('name') }}` escapes it again (0.7) |
 | `::name="text"` | the literal attribute `:name="text"`, passed through for JavaScript frameworks |
 | `name` (bare) | `true` |
 | `@click="…"`, `wire:model="…"`, `x-on:click="…"` | ordinary literal attributes |
@@ -542,7 +542,7 @@ Inside the component:
 
 - `@props([required], { defaults })`: the forms are `@props({ … })`, `@props([…])` and `@props([…], { … })`. Declared props leave `attributes`; a missing prop takes its default (evaluated in the component). A missing required prop is an error at the `@props`, noting where the component was used. It must be at the top level of the view.
 - Because there is no string concatenation **[D-2]**, Blade's `'alert-'.$type` is written with `class({ … })` conditions, as above, or as `class="alert alert-{{ type }}"` on an element.
-- **Printing the bag** (`{{ attributes }}`, as Blade prints it): `name="value"` with each value escaped and trimmed (PHP's `trim`, as Blade does). Trusted HTML only has its `"` escaped. `true` prints `name="name"` (`name=""` for `x-data` and `wire:` attributes). `false` and `null` are left out. A list or map is an error.
+- **Printing the bag** (`{{ attributes }}`, as Blade prints it): `name="value"`, trimmed (PHP's `trim`, as Blade does). Values from quoted and bound attributes are already escaped and print as they are; other strings (merge defaults) are escaped; trusted HTML only has its `"` escaped. `true` prints `name="name"` (`name=""` for `x-data` and `wire:` attributes). `false` and `null` are left out. A list or map is an error.
 - **Merging** (`merge`, `class`, `style`, and calling the bag: `attributes({ … })`) follows Blade's `ComponentAttributeBag::merge`:
   - `class` and `style` append to their defaults, defaults first, with duplicates dropped as whole strings; style values end with `;`;
   - other attributes replace their defaults;

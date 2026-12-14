@@ -160,7 +160,7 @@ fn expand_view_in(args: ViewArgs, root: PathBuf) -> syn::Result<TokenStream2> {
     Ok(quote! {
         {
             #[allow(unused_imports)]
-            use ::rustblade::compiled::{EchoDisplay as _, EchoFallback as _, EchoHtml as _, EchoPhp as _};
+            use ::rustblade::compiled::{EchoDisplay as _, EchoEscaped as _, EchoFallback as _, EchoHtml as _, EchoPhp as _};
             #tracked
             #(#lets)*
             let mut __rb = ::rustblade::compiled::Render::new(#fragment);
@@ -253,7 +253,7 @@ pub(crate) fn expand_derive(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 __out: &mut ::rustblade::compiled::Buffer,
                 __rb: &mut ::rustblade::compiled::Render,
             ) -> ::std::fmt::Result {
-                use ::rustblade::compiled::{EchoDisplay as _, EchoFallback as _, EchoHtml as _, EchoPhp as _};
+                use ::rustblade::compiled::{EchoDisplay as _, EchoEscaped as _, EchoFallback as _, EchoHtml as _, EchoPhp as _};
                 #tracked
                 #body
                 ::std::result::Result::Ok(())
@@ -1942,7 +1942,7 @@ impl Generator {
 
     fn escaped(&self, expander: &Expander, code: &str, at: Loc) -> Result<TokenStream2, String> {
         let expr = self.expr(expander, code, at)?;
-        Ok(quote! { (&&::rustblade::compiled::Echo(&(#expr))).__rustblade_echo(__out)?; })
+        Ok(quote! { (&&&::rustblade::compiled::Echo(&(#expr))).__rustblade_echo(__out)?; })
     }
 
     /// A condition: a Rust `bool` expression, or `let PATTERN = value` (a place is borrowed).
@@ -2616,79 +2616,38 @@ impl Generator {
         }
     }
 
-    /// A quoted attribute's value: `&str` for plain text, a `String` when it interpolates, and
-    /// trusted `Html` when its literal text contains `&` (as at runtime, literal text is markup).
-    /// Returns the value as a prop, and as an attribute-bag entry.
+    /// A quoted attribute's value, as Blade compiles it: the text as written, with each echo
+    /// escaped by `e()`, as [`EscapedText`](rustblade::compiled::EscapedText) (a string in
+    /// Blade: `{{ }}` escapes it again). Returns the value as a prop, and as an attribute-bag
+    /// entry, which prints it as it is.
     fn literal_attr(
         &self,
         expander: &Expander,
         parts: &[AttrPart],
         at: Loc,
     ) -> Result<(TokenStream2, TokenStream2), String> {
-        let markup = parts
-            .iter()
-            .any(|p| matches!(p, AttrPart::Text(t) if t.contains('&')));
-        let entry = |kind: TokenStream2, value: TokenStream2| {
-            quote! { ::std::option::Option::Some(::rustblade::compiled::AttrValue::#kind(#value)) }
-        };
-        match parts {
-            [] => {
-                return Ok((
-                    quote! { "" },
-                    entry(quote! { Text }, quote! { ::std::string::String::new() }),
-                ));
-            }
-            [AttrPart::Text(text)] => {
-                return Ok(if markup {
-                    (
-                        quote! { ::rustblade::Html::trusted(#text) },
-                        entry(
-                            quote! { Markup },
-                            quote! { ::std::string::String::from(#text) },
-                        ),
-                    )
-                } else {
-                    (
-                        quote! { #text },
-                        entry(
-                            quote! { Text },
-                            quote! { ::std::string::String::from(#text) },
-                        ),
-                    )
-                });
-            }
-            _ => {}
-        }
         let mut pushes = TokenStream2::new();
         for part in parts {
             pushes.extend(match part {
                 AttrPart::Text(text) => quote! { __value.push_str(#text); },
                 AttrPart::Echo(code) => {
                     let expr = self.expr(expander, code, at)?;
-                    if markup {
-                        // Literal markup with escaped echoes, as at runtime.
-                        quote! {
-                            {
-                                let mut __b = ::rustblade::compiled::Buffer::new();
-                                (&&::rustblade::compiled::Echo(&(#expr))).__rustblade_echo(&mut __b)?;
-                                __value.push_str(__b.text());
-                            }
+                    // `{{ }}`'s own escaping: `e()` in Blade.
+                    quote! {
+                        {
+                            let mut __b = ::rustblade::compiled::Buffer::new();
+                            (&&&::rustblade::compiled::Echo(&(#expr))).__rustblade_echo(&mut __b)?;
+                            __value.push_str(__b.text());
                         }
-                    } else {
-                        quote! { { use ::std::fmt::Write as _; ::std::write!(__value, "{}", #expr)?; } }
                     }
                 }
             });
         }
         let build = quote! { { let mut __value = ::std::string::String::new(); #pushes __value } };
-        Ok(if markup {
-            (
-                quote! { ::rustblade::Html::trusted(#build) },
-                entry(quote! { Markup }, build),
-            )
-        } else {
-            (build.clone(), entry(quote! { Text }, build))
-        })
+        Ok((
+            quote! { ::rustblade::compiled::EscapedText::new(#build) },
+            quote! { ::std::option::Option::Some(::rustblade::compiled::AttrValue::Markup(#build)) },
+        ))
     }
 
     /// `<x-name …>`: the component's template inlined in its own scope. Attribute values and

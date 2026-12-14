@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use crate::{Html, Map, Value, escape_html_into};
+use crate::{Html, Map, Value, escape_html, escape_html_into};
 
 /// Converts an attribute name to a prop name the way Blade's `Str::camel` does: words separated
 /// by `-`, `_` or spaces are joined, each after the first capitalised, and the first letter is
@@ -354,11 +354,17 @@ impl AttributeBag {
         for (name, given) in &self.0 {
             let value = if name == "class" || name == "style" {
                 let style = name == "style";
-                let default = defaults.get(name.as_str()).map(text).unwrap_or_default();
+                // Joined as escaped text, as the bag prints it: a value from a quoted
+                // attribute is already escaped (`Html::escaped_text`), a plain string isn't.
+                let escaped = |value: &Value| match value {
+                    Value::Html(html) => html.as_str().to_owned(),
+                    other => escape_html(&text(other)),
+                };
+                let default = defaults.get(name.as_str()).map(escaped).unwrap_or_default();
                 let (default, given) = if style {
-                    (finish(&default, ';'), finish(&text(given), ';'))
+                    (finish(&default, ';'), finish(&escaped(given), ';'))
                 } else {
-                    (default.trim().to_owned(), text(given).trim().to_owned())
+                    (default.trim().to_owned(), escaped(given).trim().to_owned())
                 };
                 let mut parts: Vec<String> = Vec::new();
                 for part in [default, given] {
@@ -366,7 +372,7 @@ impl AttributeBag {
                         parts.push(part);
                     }
                 }
-                Value::from(parts.join(" "))
+                Value::Html(Html::escaped_text(parts.join(" ")))
             } else {
                 given.clone()
             };

@@ -573,3 +573,26 @@ fn switch_cases_fall_through() {
     assert_eq!(render(3), "three other");
     assert_eq!(render(9), "other");
 }
+
+/// Quoted component attributes are escaped strings, as in Blade and runtime templates (0.7):
+/// `{{ }}` of the prop escapes them again; the bag prints them once.
+#[test]
+fn quoted_component_attributes_escape_as_in_blade() {
+    let v = "A&B <i>";
+    let source = "<x-echo-prop title=\"Tom &amp; Jerry\" sub=\"{{ v }} x\" data-z=\"{{ v }}\" />";
+    let compiled = rustblade::view!(
+        source = "<x-echo-prop title=\"Tom &amp; Jerry\" sub=\"{{ v }} x\" data-z=\"{{ v }}\" />",
+        root = "tests/compiled/docs",
+        v
+    );
+    let runtime = RustBlade::builder()
+        .root(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/compiled/docs"))
+        .build()
+        .render_source(source, &context! { v })
+        .unwrap();
+    assert_eq!(
+        runtime,
+        "<b>Tom &amp;amp; Jerry</b><i>A&amp;amp;B &amp;lt;i&amp;gt; x</i><u data-z=\"A&amp;B &lt;i&gt;\"></u>\n"
+    );
+    assert_eq!(compiled, runtime);
+}

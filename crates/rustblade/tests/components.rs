@@ -420,7 +420,9 @@ fn rust_backed_components() {
 // --- Security and errors ---------------------------------------------------------------------
 
 #[test]
-fn attribute_values_are_escaped_once() {
+fn attribute_values_are_escaped_in_the_bag_and_again_as_props() {
+    // As in Blade: the bag prints the attribute escaped once; `{{ title }}` escapes the prop,
+    // already escaped, a second time. Nothing is ever printed unescaped.
     let templates = [
         ("page", "<x-box title=\"a {{ evil }}\" :data-x=\"evil\" />"),
         ("components.box", "<div {{ attributes }}></div>{{ title }}"),
@@ -428,7 +430,7 @@ fn attribute_values_are_escaped_once() {
     let evil = "\"><script>alert(1)</script>";
     assert_eq!(
         render(&templates, &context! { evil }),
-        r#"<div title="a &quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;" data-x="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"></div>a &quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"#
+        r#"<div title="a &quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;" data-x="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"></div>a &amp;quot;&amp;gt;&amp;lt;script&amp;gt;alert(1)&amp;lt;/script&amp;gt;"#
     );
 }
 
@@ -562,9 +564,10 @@ fn literal_attribute_text_is_markup_as_in_blade() {
 }
 
 #[test]
-fn attribute_values_used_as_props_are_escaped_once() {
-    // Blade escapes an echo inside a quoted attribute twice when the prop is echoed
-    // (`A&amp;amp;B`); RustBlade escapes it once (docs/COMPATIBILITY.md).
+fn attribute_values_used_as_props_are_escaped_as_blade_escapes_them() {
+    // Blade passes a quoted attribute as a string with each echo escaped, and `{{ }}`
+    // escapes that string again (`A&amp;amp;B`); `{!! !!}` prints it as passed. Checked
+    // against Laravel in tests/laravel-conformance (`prop-escaping`).
     let templates = [
         (
             "page",
@@ -572,12 +575,12 @@ fn attribute_values_used_as_props_are_escaped_once() {
         ),
         (
             "components.echo",
-            "@props({ title: null, sub: null })\n<b>{{ title }}</b><i>{{ sub }}</i>",
+            "@props({ title: null, sub: null })\n<b>{{ title }}</b><i>{{ sub }}</i><u>{!! sub !!}</u>",
         ),
     ];
     assert_eq!(
         render(&templates, &context! { v => "A&B <i>" }),
-        "<b>Tom &amp; Jerry</b><i>A&amp;B &lt;i&gt; x</i>"
+        "<b>Tom &amp;amp; Jerry</b><i>A&amp;amp;B &amp;lt;i&amp;gt; x</i><u>A&amp;B &lt;i&gt; x</u>"
     );
 }
 

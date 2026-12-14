@@ -27,6 +27,27 @@ pub fn rustblade::compiled::Attributes::merge<I, V>(&self, I) -> Self where I: c
 pub fn rustblade::compiled::Attributes::only(&self, &[&str]) -> Self
 impl rustblade::compiled::IsHtml for rustblade::compiled::Attributes
 pub fn rustblade::compiled::Attributes::write_html(&self, &mut alloc::string::String)
+pub struct rustblade::compiled::EscapedText(_)
+impl rustblade::compiled::EscapedText
+pub fn rustblade::compiled::EscapedText::as_str(&self) -> &str
+pub fn rustblade::compiled::EscapedText::new(alloc::string::String) -> Self
+impl core::cmp::PartialEq<&str> for rustblade::compiled::EscapedText
+pub fn rustblade::compiled::EscapedText::eq(&self, &&str) -> bool
+impl core::cmp::PartialEq<alloc::string::String> for rustblade::compiled::EscapedText
+pub fn rustblade::compiled::EscapedText::eq(&self, &alloc::string::String) -> bool
+impl core::cmp::PartialEq<str> for rustblade::compiled::EscapedText
+pub fn rustblade::compiled::EscapedText::eq(&self, &str) -> bool
+impl core::convert::AsRef<str> for rustblade::compiled::EscapedText
+pub fn rustblade::compiled::EscapedText::as_ref(&self) -> &str
+impl core::fmt::Display for rustblade::compiled::EscapedText
+pub fn rustblade::compiled::EscapedText::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::deref::Deref for rustblade::compiled::EscapedText
+pub type rustblade::compiled::EscapedText::Target = str
+pub fn rustblade::compiled::EscapedText::deref(&self) -> &str
+impl rustblade::compiled::IsHtml for rustblade::compiled::EscapedText
+pub fn rustblade::compiled::EscapedText::write_html(&self, &mut alloc::string::String)
+impl rustblade::compiled::ToAttrValue for rustblade::compiled::EscapedText
+pub fn rustblade::compiled::EscapedText::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
 #[non_exhaustive] pub struct rustblade::compiled::Loop<'a>
 pub rustblade::compiled::Loop::count: usize
 pub rustblade::compiled::Loop::depth: usize
@@ -103,6 +124,8 @@ pub trait rustblade::compiled::IsHtml
 pub fn rustblade::compiled::IsHtml::write_html(&self, &mut alloc::string::String)
 impl rustblade::compiled::IsHtml for rustblade::compiled::Attributes
 pub fn rustblade::compiled::Attributes::write_html(&self, &mut alloc::string::String)
+impl rustblade::compiled::IsHtml for rustblade::compiled::EscapedText
+pub fn rustblade::compiled::EscapedText::write_html(&self, &mut alloc::string::String)
 impl rustblade::compiled::IsHtml for rustblade::compiled::Slot
 pub fn rustblade::compiled::Slot::write_html(&self, &mut alloc::string::String)
 impl rustblade::compiled::IsHtml for rustblade_core::html::Html
@@ -193,6 +216,8 @@ impl rustblade::compiled::ToAttrValue for i8
 pub fn i8::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
 impl rustblade::compiled::ToAttrValue for isize
 pub fn isize::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
+impl rustblade::compiled::ToAttrValue for rustblade::compiled::EscapedText
+pub fn rustblade::compiled::EscapedText::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
 impl rustblade::compiled::ToAttrValue for rustblade_core::html::Html
 pub fn rustblade_core::html::Html::to_attr_value(&self) -> core::option::Option<rustblade::compiled::AttrValue>
 impl rustblade::compiled::ToAttrValue for str

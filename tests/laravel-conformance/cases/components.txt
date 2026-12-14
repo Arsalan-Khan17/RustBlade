@@ -59,6 +59,11 @@ Components live under views/components/c/.
 === views/components/c/list-prop.blade.php
 @props(['items' => []])
 <ul>@foreach($items as $item)<li>{{ $item }}</li>@endforeach</ul>
+=== views/components/c/escapes.blade.php
+@props(['title' => null, 'bound' => null])
+<b>{{ $title }}</b><i>{!! $title !!}</i><s>{{ $bound }}</s><q>{{ $attributes->get('data-x') }}</q><u {{ $attributes }}></u>
+=== views/components/c/escape-merge.blade.php
+<div {{ $attributes->merge(['class' => 'base']) }}>{{ $attributes->get('class') }}</div>
 === views/components/c/outer-var.blade.php
 <p>{{ $outer ?? 'not visible' }}</p>
 === self-closing
@@ -206,3 +211,21 @@ Body
 </x-c.plain>
 === uppercase-attribute
 <x-c.plain DATA-X="1" Title="t">x</x-c.plain>
+=== escape-literal-prop
+<x-c.escapes title="Tom &amp; Jerry" />
+=== escape-echo-prop {"v": "A&B <i>"}
+<x-c.escapes title="{{ $v }} and more" />
+=== escape-bound-prop {"v": "A&B <i>"}
+<x-c.escapes :bound="$v" />
+=== escape-bound-attribute {"v": "A&B <i>"}
+<x-c.escapes :data-x="$v" />
+=== escape-echo-attribute {"v": "A&B <i>"}
+<x-c.escapes data-x="{{ $v }}" />
+=== escape-plain-prop
+<x-c.escapes title="plain" />
+=== escape-number-echo {"n": 5, "f": 1.5, "b": true}
+<x-c.escapes title="{{ $n }}-{{ $f }}-{{ $b }}" />
+=== escape-merge-class {"v": "x&y"}
+<x-c.escape-merge class="{{ $v }}" />
+=== escape-prop-compared {"t": "error"}
+<x-c.props type="{{ $t }}" title="{{ $t === 'error' ? 'Oops' : 'Fine' }}" />

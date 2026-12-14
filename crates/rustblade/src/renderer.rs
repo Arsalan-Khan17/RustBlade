@@ -17,7 +17,7 @@ use rustblade_core::evaluator::{Env, Scope, evaluate, evaluate_lenient};
 use rustblade_core::expression::{Expr, ForeachHead, Literal};
 use rustblade_core::json::{to_js, to_json};
 use rustblade_core::number::php_echo;
-use rustblade_core::{Html, Map, Value, escape_html_into};
+use rustblade_core::{Html, Map, Value, escape_html, escape_html_into};
 
 use crate::engine::{Escape, RawOutput, RustBlade};
 use crate::error::{Error, ErrorKind};
@@ -533,7 +533,9 @@ impl Renderer<'_> {
     /// Evaluates `expr`, which must be a string, such as a section's name.
     fn string(&self, expr: &Expr, what: &str) -> Result<String, Error> {
         match self.eval(expr)? {
-            Value::Str(text) => Ok(text.to_string()),
+            value if value.as_text().is_some() => {
+                Ok(value.as_text().unwrap_or_default().to_owned())
+            }
             other => Err(self.error(
                 format!(
                     "{what} must be a string, but `{expr}` is {}",
@@ -907,7 +909,7 @@ impl Renderer<'_> {
             Node::Slot {
                 name, attrs, body, ..
             } => {
-                let attributes = self.attribute_bag(attrs)?;
+                let (attributes, _) = self.attribute_bag(attrs)?;
                 self.out.begin();
                 let flow = self.nodes(body);
                 let pieces = self.out.end();
@@ -1262,59 +1264,49 @@ impl Renderer<'_> {
     /// whose literal text has no `&` and whose echoes are all plain values prints the same
     /// either way, so it stays a string (escaped when the bag prints); any other value becomes
     /// trusted HTML.
+    /// A quoted component or slot attribute, as Blade compiles it: the text as written, with
+    /// each echo escaped by `e()`. The result is [escaped text](Html::escaped_text), a string
+    /// in Blade: `{{ }}` escapes it again, as on a Laravel page.
     fn interpolate(&self, parts: &[Interp]) -> Result<Value, Error> {
-        let mut text = String::new();
         let mut markup = String::new();
-        let mut is_markup = false;
         for part in parts {
             match part {
                 Interp::Text(span) => {
-                    let literal = &self.template.source[span.start..span.end];
-                    is_markup |= literal.contains('&');
-                    text.push_str(literal);
-                    markup.push_str(literal);
+                    markup.push_str(&self.template.source[span.start..span.end]);
                 }
-                Interp::Echo(expr) => {
-                    let (plain, trusted) = match self.eval(expr)? {
-                        Value::Null => continue,
-                        Value::Str(value) => (value.to_string(), false),
-                        Value::Html(html) => (html.as_str().to_owned(), true),
-                        Value::Slot(slot) => (slot.html().as_str().to_owned(), true),
-                        Value::Int(number) => (number.to_string(), false),
-                        Value::Float(number) => (number.to_string(), false),
-                        Value::Bool(flag) => {
-                            ((if flag { "true" } else { "false" }).to_owned(), false)
-                        }
-                        other => {
-                            return Err(self.error(
-                                format!(
-                                    "can't print `{expr}` in an attribute, which is {}",
-                                    article(other.type_name())
-                                ),
-                                expr.span(),
-                            ));
-                        }
-                    };
-                    if trusted {
-                        is_markup = true;
-                        markup.push_str(&plain);
-                    } else {
-                        escape_html_into(&mut markup, &plain);
+                Interp::Echo(expr) => match self.eval(expr)? {
+                    Value::Null => {}
+                    // `e()` leaves `Htmlable` values alone.
+                    Value::Html(html) if !html.is_escaped_text() => markup.push_str(html.as_str()),
+                    Value::Slot(slot) => markup.push_str(slot.html().as_str()),
+                    Value::Bool(flag) => markup.push_str(if flag { "1" } else { "" }),
+                    Value::Int(number) => markup.push_str(&number.to_string()),
+                    Value::Float(number) => markup.push_str(&php_echo(number)),
+                    value if value.as_text().is_some() => {
+                        escape_html_into(&mut markup, value.as_text().unwrap_or_default());
                     }
-                    text.push_str(&plain);
-                }
+                    other => {
+                        return Err(self.error(
+                            format!(
+                                "can't print `{expr}` in an attribute, which is {}",
+                                article(other.type_name())
+                            ),
+                            expr.span(),
+                        ));
+                    }
+                },
             }
         }
-        Ok(if is_markup {
-            Value::Html(Html::trusted(markup))
-        } else {
-            Value::from(text)
-        })
+        Ok(Value::Html(Html::escaped_text(markup)))
     }
 
-    /// Evaluates a tag's attributes, in the caller's scope.
-    fn attribute_bag(&self, attrs: &[Attr]) -> Result<AttributeBag, Error> {
+    /// Evaluates a tag's attributes, in the caller's scope: the attribute bag, and the values
+    /// the component's view gets as variables. As in Blade, a bound string (`:title="$t"`) is
+    /// the raw value in the variable and is escaped once in the bag
+    /// (`sanitizeComponentAttribute`), so `{{ attributes.get('title') }}` escapes it again.
+    fn attribute_bag(&self, attrs: &[Attr]) -> Result<(AttributeBag, Vec<(String, Value)>), Error> {
         let mut bag = AttributeBag::new();
+        let mut raw = Vec::new();
         for attr in attrs {
             match attr {
                 Attr::Literal { name, value, .. } => {
@@ -1322,12 +1314,22 @@ impl Renderer<'_> {
                         None => Value::Bool(true),
                         Some(parts) => self.interpolate(parts)?,
                     };
+                    raw.push((name.clone(), value.clone()));
                     bag.insert(name.clone(), value);
                 }
-                Attr::Bound { name, expr, .. } => bag.insert(name.clone(), self.eval(expr)?),
+                Attr::Bound { name, expr, .. } => {
+                    let value = self.eval(expr)?;
+                    let sanitized = match value.as_text() {
+                        Some(text) => Value::Html(Html::escaped_text(escape_html(text))),
+                        None => value.clone(),
+                    };
+                    raw.push((name.clone(), value));
+                    bag.insert(name.clone(), sanitized);
+                }
                 Attr::Forward { expr, span } => match self.eval(expr)? {
                     Value::Attributes(forwarded) => {
                         for (name, value) in forwarded.iter() {
+                            raw.push((name.to_owned(), value.clone()));
                             bag.insert(name, value.clone());
                         }
                     }
@@ -1343,7 +1345,7 @@ impl Renderer<'_> {
                 },
             }
         }
-        Ok(bag)
+        Ok((bag, raw))
     }
 
     /// Finds an anonymous component's view: `components/name.blade.rs`, then
@@ -1395,14 +1397,14 @@ impl Renderer<'_> {
             ComponentName::Static(name) => name.clone(),
             ComponentName::Dynamic(expr) => self.string(expr, "a component name")?,
         };
-        let bag = self.attribute_bag(attrs)?;
+        let (bag, raw) = self.attribute_bag(attrs)?;
 
         // Like Blade's component stack: the attributes passed to this component are visible to
         // `@aware` in components nested in its content and in its view, from the moment the
-        // component starts.
-        let mut passed = Map::with_capacity(bag.iter().size_hint().0);
-        for (attribute, value) in bag.iter() {
-            passed.insert(Arc::from(camel(attribute)), value.clone());
+        // component starts. They are the raw values, as Blade's component data holds them.
+        let mut passed = Map::with_capacity(raw.len());
+        for (attribute, value) in raw {
+            passed.insert(Arc::from(camel(&attribute)), value);
         }
         let passed = Arc::new(passed);
         self.ancestors.push(Arc::clone(&passed));
@@ -1474,8 +1476,20 @@ impl Renderer<'_> {
             for prop in component.props() {
                 bag.remove_prop(prop);
             }
+            // A class component's constructor gets each quoted attribute as a string, escaped
+            // once, as in Blade: a Rust component gets the same, as `Value::Str`.
+            let strings: Map = data
+                .iter()
+                .map(|(key, value)| {
+                    let value = match value {
+                        Value::Html(html) if html.is_escaped_text() => Value::from(html.as_str()),
+                        value => value.clone(),
+                    };
+                    (Arc::clone(key), value)
+                })
+                .collect();
             let extra = component
-                .data(&data)
+                .data(&strings)
                 .and_then(crate::Context::into_map)
                 .map_err(|message| self.error(format!("`<x-{name}>`: {message}"), span))?;
             data.extend(extra);
@@ -1934,6 +1948,11 @@ impl Renderer<'_> {
             Value::Bool(value) => self.out.push_str(if *value { "1" } else { "" }),
             Value::Int(value) => self.out.push_str(&value.to_string()),
             Value::Float(value) => self.out.push_str(&php_echo(*value)),
+            // A quoted component attribute is an escaped string in Blade: `{{ }}` escapes it
+            // again, as `e()` does; `{!! !!}` prints it as it is.
+            Value::Html(html) if html.is_escaped_text() && !raw => {
+                self.out.push_escaped(html.as_str());
+            }
             Value::Html(html) => self.out.push_str(html.as_str()),
             Value::Slot(slot) => self.out.push_str(slot.html().as_str()),
             Value::Attributes(bag) => {

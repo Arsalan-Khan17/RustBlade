@@ -92,8 +92,10 @@ pub fn compare(a: &Value, b: &Value) -> Result<Option<Ordering>, (&'static str, 
         (Value::Int(a), Value::Float(b)) => Ok((*a as f64).partial_cmp(b)),
         (Value::Float(a), Value::Int(b)) => Ok(a.partial_cmp(&(*b as f64))),
         (Value::Float(a), Value::Float(b)) => Ok(a.partial_cmp(b)),
-        (Value::Str(a), Value::Str(b)) => Ok(Some(a.cmp(b))),
-        _ => Err((a.type_name(), b.type_name())),
+        _ => match (a.as_text(), b.as_text()) {
+            (Some(a), Some(b)) => Ok(Some(a.cmp(b))),
+            _ => Err((a.type_name(), b.type_name())),
+        },
     }
 }
 
@@ -154,9 +156,17 @@ impl Evaluator<'_> {
                 self.index(&value, object, &key, index, lenient, *span)
             }
             Expr::Call { name, args, span } => {
+                // A helper gets a quoted component attribute as the string it is in Blade.
                 let args = args
                     .iter()
-                    .map(|arg| self.eval(arg, lenient))
+                    .map(|arg| {
+                        self.eval(arg, lenient).map(|value| match value {
+                            Value::Html(html) if html.is_escaped_text() => {
+                                Value::from(html.as_str())
+                            }
+                            value => value,
+                        })
+                    })
                     .collect::<Result<Vec<_>, _>>()?;
                 if let Some(Value::Attributes(bag)) = self.env.scope.lookup(name) {
                     if self.env.functions.call(name, &[]).is_none() {
@@ -367,6 +377,15 @@ impl Evaluator<'_> {
         lenient: bool,
         span: Span,
     ) -> Result<Value, Diagnostic> {
+        // A quoted component attribute used as a key is the string it holds.
+        let textual;
+        let key = match key {
+            Value::Html(html) if html.is_escaped_text() => {
+                textual = Value::from(html.as_str());
+                &textual
+            }
+            key => key,
+        };
         match (value, key) {
             (Value::Attributes(bag), Value::Str(name)) => match bag.get(name) {
                 Some(found) => Ok(found.clone()),

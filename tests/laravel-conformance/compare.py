@@ -16,7 +16,6 @@ from html.parser import HTMLParser
 
 # Differences that are decisions, each documented in docs/COMPATIBILITY.md §4.
 KNOWN = {
-    "prop-escaping": "an echo inside a quoted component attribute is escaped once; Blade escapes it twice when the prop is printed",
     # Small cases (cases/*.txt).
     "attributes--class-duplicate": "a class listed with and without a key prints once; Blade prints it twice (the same class list)",
     "attributes--class-escapes": "`@class` escapes the class names; Blade prints them unescaped",

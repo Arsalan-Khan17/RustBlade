@@ -7,7 +7,7 @@ use crate::number::php_json;
 
 /// Writes `value` as JSON, as PHP's `json_encode` does, so `@json` output matches Laravel's
 /// byte for byte: `/` is written `\/`, characters outside ASCII as `\u00e9`-style escapes, and
-/// floats as [`php_json`](crate::number::php_json) writes them.
+/// floats as [`php_json`] writes them.
 ///
 /// With `script_safe`, the characters `<`, `>`, `&`, `'` and, inside strings, `"` are written as
 /// `\u003C`-style escapes, as Blade's `@json` does (PHP's `JSON_HEX_TAG | JSON_HEX_AMP |

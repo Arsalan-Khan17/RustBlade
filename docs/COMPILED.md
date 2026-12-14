@@ -69,7 +69,7 @@ The struct's fields are the template's variables (`users` is `self.users`). It s
 | Template | Rust |
 |---|---|
 | `{{ expr }}` | `expr` printed with `Display`, HTML-escaped, except `bool` and floats, which print as PHP prints them, as at runtime: `1` or nothing, `1.0E+25` (0.7). `rustblade::Html` and attribute bags are trusted and printed as is, as at runtime. |
-| `{!! expr !!}` | only compiles for trusted HTML (`Html`, attribute bags). A `&str` or `String` is a compile error: "`str` isn't trusted HTML" (D-1). |
+| `{!! expr !!}` | only compiles for trusted HTML (`Html`, attribute bags, a quoted component attribute's `EscapedText`) and a string literal written in the template. A `&str` or `String` value is a compile error: "`str` isn't trusted HTML" (D-1). |
 | `{{-- … --}}`, `@verbatim`, `@@`, `@{{ }}` | as at runtime |
 | `@if(cond)` / `@elseif` / `@else` | `if cond { … }`. `cond` is any Rust `bool` expression, or `let PATTERN = value`. |
 | `@unless(cond)` | `if !(cond)` |
@@ -110,9 +110,7 @@ The equivalence tests in `crates/rustblade/tests/compiled.rs` render the same pa
 - **`@props`** names the props in quotes. A default is a Rust expression, evaluated in the component.
 - **Names.** An attribute named in `@props` becomes a variable. Its name is snake_case (`user-id` → `user_id`), and a Rust keyword is written raw (`type` → `r#type`), but templates still write `{{ type }}`.
 - **Prop types:**
-  - `kind="error"` is a `&str`;
-  - `title="Hi {{ name }}"` is a `String`;
-  - a literal containing `&` (such as `&amp;`) is trusted `Html`, as at runtime;
+  - a quoted attribute (`kind="error"`, `title="Hi {{ name }}"`) is a `rustblade::compiled::EscapedText`: the text as written with each echo escaped, as Blade passes it (0.7). It derefs to `str` and compares with strings (`kind == "error"`); `{{ title }}` escapes it again and `{!! title !!}` prints it as it is, as on a Laravel page;
   - `:prop="expr"` has the expression's type;
   - a bare `disabled` is `true`.
 - **Other attributes go into `attributes`** (an `Attributes`), which prints with Blade's rules and has `merge`, `class`, `only`, `except`, `get`, `has` and `is_empty`. These are Rust names; their arguments are Rust arrays of tuples: `merge([("class", "btn")])`.

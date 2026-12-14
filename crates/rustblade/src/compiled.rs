@@ -474,7 +474,7 @@ impl<T: IsHtml + ?Sized> IsHtml for &T {
     }
 }
 
-/// Wraps an echoed value. Generated code calls `(&&Echo(&value)).__rustblade_echo(out)`, so
+/// Wraps an echoed value. Generated code calls `(&&&Echo(&value)).__rustblade_echo(out)`, so
 /// method resolution picks [`EchoHtml`] for trusted HTML and [`EchoDisplay`] otherwise.
 #[doc(hidden)]
 pub struct Echo<'a, T: ?Sized>(pub &'a T);
@@ -487,6 +487,123 @@ pub trait EchoHtml {
 impl<T: IsHtml + ?Sized> EchoHtml for &Echo<'_, T> {
     fn __rustblade_echo(&self, out: &mut Buffer) -> fmt::Result {
         self.0.write_html(&mut out.text);
+        Ok(())
+    }
+}
+
+/// A quoted component attribute in a compiled template, as Blade passes it: the text as
+/// written, with each echo escaped (`title="{{ name }} & co"` holds `e(name)`). It is a string
+/// in Blade, and here it acts like one (it derefs to `str` and compares with strings), but
+/// `{{ }}` escapes it again, so `&` shows as `&amp;` as on a Laravel page, while `{!! !!}` and
+/// attribute bags print it as it is.
+///
+/// ```
+/// use rustblade::compiled::EscapedText;
+///
+/// let title = EscapedText::new("Tom &amp; Jerry".to_owned());
+/// assert_eq!(title, "Tom &amp; Jerry");
+/// assert_eq!(title.len(), 15);
+/// assert_eq!(
+///     rustblade::view!(source = "{{ title }}|{!! title !!}", title),
+///     "Tom &amp;amp; Jerry|Tom &amp; Jerry"
+/// );
+/// ```
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct EscapedText(String);
+
+impl EscapedText {
+    /// Wraps text that is already escaped.
+    ///
+    /// ```
+    /// use rustblade::compiled::EscapedText;
+    ///
+    /// assert_eq!(EscapedText::new("a &lt; b".to_owned()).as_str(), "a &lt; b");
+    /// ```
+    #[must_use]
+    pub fn new(text: String) -> Self {
+        Self(text)
+    }
+
+    /// The escaped text.
+    ///
+    /// ```
+    /// use rustblade::compiled::EscapedText;
+    ///
+    /// assert_eq!(EscapedText::new("x".to_owned()).as_str(), "x");
+    /// ```
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::ops::Deref for EscapedText {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Display for EscapedText {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl PartialEq<str> for EscapedText {
+    fn eq(&self, other: &str) -> bool {
+        self.0 == other
+    }
+}
+
+impl PartialEq<&str> for EscapedText {
+    fn eq(&self, other: &&str) -> bool {
+        self.0 == *other
+    }
+}
+
+impl PartialEq<String> for EscapedText {
+    fn eq(&self, other: &String) -> bool {
+        &self.0 == other
+    }
+}
+
+impl AsRef<str> for EscapedText {
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+
+/// `{!! !!}` prints it as it is.
+impl IsHtml for EscapedText {
+    fn write_html(&self, out: &mut String) {
+        out.push_str(&self.0);
+    }
+}
+
+impl ToAttrValue for EscapedText {
+    fn to_attr_value(&self) -> Option<AttrValue> {
+        Some(AttrValue::Markup(self.0.clone()))
+    }
+}
+
+/// Picked first: `{{ }}` escapes [`EscapedText`] again, as `e()` escapes a string in Blade.
+#[doc(hidden)]
+pub trait EchoEscaped {
+    fn __rustblade_echo(&self, out: &mut Buffer) -> fmt::Result;
+}
+
+impl EchoEscaped for &&Echo<'_, EscapedText> {
+    fn __rustblade_echo(&self, out: &mut Buffer) -> fmt::Result {
+        rustblade_core::escape_html_into(&mut out.text, self.0.as_str());
+        Ok(())
+    }
+}
+
+impl EchoEscaped for &&Echo<'_, &EscapedText> {
+    fn __rustblade_echo(&self, out: &mut Buffer) -> fmt::Result {
+        rustblade_core::escape_html_into(&mut out.text, self.0.as_str());
         Ok(())
     }
 }

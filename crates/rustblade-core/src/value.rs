@@ -407,11 +407,32 @@ impl Value {
             Self::Int(_) => "int",
             Self::Float(_) => "float",
             Self::Str(_) => "string",
+            // A quoted component attribute is a string in Blade.
+            Self::Html(html) if html.is_escaped_text() => "string",
             Self::List(_) => "list",
             Self::Map(_) => "map",
             Self::Html(_) => "html",
             Self::Attributes(_) => "attributes",
             Self::Slot(_) => "slot",
+        }
+    }
+
+    /// The value's text when it is a string: a [`Value::Str`], or
+    /// [escaped text](crate::Html::escaped_text), which is a string in Blade.
+    ///
+    /// ```
+    /// use rustblade_core::{Html, Value};
+    ///
+    /// assert_eq!(Value::from("a").as_text(), Some("a"));
+    /// assert_eq!(Value::Html(Html::escaped_text("a &amp; b")).as_text(), Some("a &amp; b"));
+    /// assert_eq!(Value::Html(Html::trusted("<b>")).as_text(), None);
+    /// ```
+    #[must_use]
+    pub fn as_text(&self) -> Option<&str> {
+        match self {
+            Self::Str(text) => Some(text),
+            Self::Html(html) if html.is_escaped_text() => Some(html.as_str()),
+            _ => None,
         }
     }
 
@@ -450,6 +471,7 @@ impl Value {
             Self::Int(value) => *value != 0,
             Self::Float(value) => *value != 0.0,
             Self::Str(value) => !value.is_empty() && &**value != "0",
+            Self::Html(html) if html.is_escaped_text() => !matches!(html.as_str(), "" | "0"),
             Self::List(items) => !items.is_empty(),
             Self::Map(map) => !map.is_empty(),
             Self::Html(_) | Self::Attributes(_) | Self::Slot(_) => true,
@@ -480,7 +502,7 @@ impl Value {
             (Self::Str(text), Self::Html(html)) | (Self::Html(html), Self::Str(text)) => {
                 **text == *html.as_str()
             }
-            (Self::Html(a), Self::Html(b)) => a == b,
+            (Self::Html(a), Self::Html(b)) => a.as_str() == b.as_str(),
             (Self::Slot(slot), Self::Str(text)) | (Self::Str(text), Self::Slot(slot)) => {
                 slot.html().as_str() == &**text
             }
