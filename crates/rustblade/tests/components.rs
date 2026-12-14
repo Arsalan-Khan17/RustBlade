@@ -126,7 +126,8 @@ fn kebab_case_attributes_become_camel_case_props() {
     ];
     assert_eq!(
         render(&templates, &context! {}),
-        r#"7 true [data-role="x"]"#
+        // `true` prints `1`, as in PHP.
+        r#"7 1 [data-role="x"]"#
     );
 }
 
@@ -145,7 +146,7 @@ fn class_and_attribute_methods() {
     assert_eq!(
         render(&templates, &context! {}),
         // Blade's merge puts the defaults' keys first: `type`, then the rest.
-        "<button type=\"submit\" class=\"btn mt-2\" wire:click=\"save\" disabled=\"disabled\">Save</button>\ntrue submit wire:click=\"save\" type=\"submit\" x"
+        "<button type=\"submit\" class=\"btn mt-2\" wire:click=\"save\" disabled=\"disabled\">Save</button>\n1 submit wire:click=\"save\" type=\"submit\" x"
     );
 }
 
@@ -178,10 +179,10 @@ fn slot_methods_and_missing_slots() {
         ),
         (
             "components.panel",
-            "{{ slot.isEmpty() }} {{ (header ?? slot).hasActualContent() }}",
+            "{{ slot.isEmpty() ? 'empty' : 'full' }} {{ (header ?? slot).hasActualContent() ? 'content' : 'none' }}",
         ),
     ];
-    assert_eq!(render(&templates, &context! {}), "true false|false true");
+    assert_eq!(render(&templates, &context! {}), "empty none|full content");
 }
 
 #[test]
@@ -476,11 +477,27 @@ fn component_errors() {
 
 #[test]
 fn stacks_and_once_work_from_components() {
+    // The page renders before its layout, so the layout's stack sees the widgets' pushes.
     let templates = [
-        ("page", "<head>@stack('css')</head><x-widget /><x-widget />"),
+        (
+            "page",
+            "@extends('layout')@section('body')<x-widget /><x-widget />@endsection",
+        ),
+        ("layout", "<head>@stack('css')</head>@yield('body')"),
         ("components.widget", "w @pushOnce('css')<link>@endPushOnce"),
+        // As in Blade, a stack shows what was pushed before it.
+        (
+            "same-view",
+            "<head>@stack('css')</head><x-widget />@stack('css')",
+        ),
     ];
     assert_eq!(render(&templates, &context! {}), "<head><link></head>w w ");
+    assert_eq!(
+        engine(&templates)
+            .render("same-view", &context! {})
+            .unwrap(),
+        "<head></head>w <link>"
+    );
 }
 
 #[test]

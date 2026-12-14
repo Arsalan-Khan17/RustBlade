@@ -542,3 +542,34 @@ fn last_error_belongs_to_the_last_render() {
     assert_eq!(Fine.render().unwrap(), "ok");
     assert_eq!(rustblade::compiled::last_error(), None);
 }
+
+/// Booleans and floats print as PHP prints them, as in runtime templates (0.7).
+#[test]
+fn booleans_and_floats_print_as_php_prints_them() {
+    let (yes, no, big, half, whole) = (true, false, 1e25_f64, 2.5_f64, 2.0_f64);
+    let html = rustblade::view!(
+        source = "{{ yes }}|{{ no }}|{{ big }}|{{ half }}|{{ whole }}|{{ &yes }}",
+        yes,
+        no,
+        big,
+        half,
+        whole
+    );
+    assert_eq!(html, "1||1.0E+25|2.5|2|1");
+}
+
+/// A case without `@break` falls through into the next, as in PHP and runtime templates (0.7).
+#[test]
+fn switch_cases_fall_through() {
+    let render = |n: i32| {
+        let html = rustblade::view!(
+            source = "@switch(n) @case(1) one @case(2) two @break @case(3) three @default other @endswitch",
+            n
+        );
+        html.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(render(1), "one two");
+    assert_eq!(render(2), "two");
+    assert_eq!(render(3), "three other");
+    assert_eq!(render(9), "other");
+}

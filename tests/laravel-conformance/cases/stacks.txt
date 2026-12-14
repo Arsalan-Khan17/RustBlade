@@ -118,3 +118,26 @@
 @endpush
 @stack('s')
 @stack('s')
+=== push-inline-content
+@push('s', '<i>inline</i>')
+@stack('s')
+=== prepend-inline-content
+@push('s')
+<i>block</i>
+@endpush
+@prepend('s', '<b>first</b>')
+@stack('s')
+=== push-inline-ternary {"on": true}
+@push('s', $on ? '<i>on</i>' : '<i>off</i>')
+@stack('s')
+=== push-inline-number {"n": 7}
+@push('s', $n)
+@stack('s')
+=== push-empty-string-is-block
+@push('s', '')
+<i>block</i>
+@endpush
+@stack('s')
+=== push-inline-from-data {"html": "<i>data</i>"}
+@push('s', $html)
+@stack('s')

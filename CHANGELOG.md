@@ -4,6 +4,22 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed: closer to Blade
+
+These change what existing templates print. Each now matches Laravel 13.46's output, checked by the Laravel comparison (`tests/laravel-conformance`):
+- **`{{ true }}` prints `1`, and `{{ false }}` nothing**, as PHP prints booleans (D-4 revised). Floats print as PHP's `echo` does: 14 significant digits, `1.0E+25`, `0.3` for `0.1 + 0.2`. Runtime and compiled templates.
+- **`"0"` is falsy**, as in PHP (D-5 revised). `NaN`, trusted HTML, slots and attribute bags are truthy (objects in Blade), so an empty slot is truthy: test it with `slot.isEmpty()`.
+- **`@switch` falls through**, as in PHP (D-7 revised): a case without `@break` goes on into the next case's body. A `@switch` must start with a `@case`, as Blade's compiled PHP requires. Runtime and compiled templates.
+- **`@stack` prints what was pushed before it**, as in Blade: a page's pushes reach its layout's stacks, but a push below a `@stack` in the same view, or from a partial rendered after it, doesn't. Until now stacks were filled after the whole render. Runtime and compiled templates.
+- **`@foreach` variables keep their last values after the loop**, as in PHP (runtime templates).
+- **`@json` and `@js` write exactly what Laravel writes**: `\/`, `\u00e9`-style escapes and PHP's floats in `@json`; `@js` gives `'…'` for a string, `JSON.parse('…')` for a list or map, and numbers, booleans and `null` as they are (it used Laravel Rust's `` JSON.parse(`…`) `` form for everything). The `json()` helper writes PHP's `json_encode` output too.
+
+### Added
+
+- **`number_format(…)` and `round(…)`**, as PHP's, with PHP 8.4's rounding (`round(1.005, 2)` is `1.01`), checked against PHP 8.5 on 17,620 values (`tests/php-numbers`). `rustblade migrate` converts every form of both as written, instead of `format('{:.2}', x)` with a warning or a TODO.
+- **`@push('name', content)` and `@prepend('name', content)`**, Blade's inline form.
+- **`{!! '<br>' !!}`**: a string written in the template, or a conditional between such strings, prints as it is, as in Blade. A string from data still needs `Html::trusted` (D-1).
+
 ### Security
 
 Found by the 0.7 review (`docs/SECURITY.md` §15), each with a regression test:
@@ -19,7 +35,7 @@ Found by the 0.7 review (`docs/SECURITY.md` §15), each with a regression test:
 
 ### Fixed
 
-Found by 393 new small cases in the Laravel comparison (`tests/laravel-conformance/cases/`), each checked against Laravel 13.46.0:
+Found by the new small cases in the Laravel comparison (`tests/laravel-conformance/cases/`), each checked against Laravel 13.46.0:
 - **Output outside sections in a template that `@extends` a layout prints before the layout**, as in Blade, in runtime and compiled templates. It was discarded. Blank lines between sections now print too, as they do in Laravel. `rustblade check` still warns about such output.
 - **`@hasSection` and `@sectionMissing` count an empty section as missing**, as Blade's `! empty(trim(…))` does: empty, white space or `0`.
 - **`@` after `.` or a non-ASCII letter starts a directive**, as in Blade: `x.@method('PUT')` prints the hidden field. Only an ASCII letter, digit or `_` before `@` makes it text, as in an e-mail address.
@@ -29,7 +45,7 @@ Found by 393 new small cases in the Laravel comparison (`tests/laravel-conforman
 
 ### Changed
 
-- **The Laravel comparison has 418 cases**: the 25 pages and 393 small cases, one construct each. Each case is identical, equal apart from whitespace, equal as parsed HTML, refused by both engines, or a documented difference; there are none of any other kind. New documented differences: `@class` and `@style` escape what they print (Blade doesn't), and `@default` may come before `@case` (Blade fails). `docs/COMPATIBILITY.md` §4 and §4a.
+- **The Laravel comparison has 463 cases**: the 25 pages and 438 small cases, one construct each. Each case is identical, equal apart from whitespace, equal as parsed HTML, refused by both engines, or one of 7 documented differences (D-1 for strings from data, `@class`/`@style` escaping, props escaped once); `docs/COMPATIBILITY.md` §4 and §4a.
 - **`'` is escaped as `&#039;`, as Laravel does**, instead of `&#39;`. Browsers read both as the same character, but now pages with apostrophes are byte-identical to Laravel's. Checked against Laravel 13.45's `e()` and `Blade::render`. Found by comparing RustBlade with another Blade engine for Rust.
 - **`rustblade-laravel` works with Laravel Rust 0.3**: the requirement is now `>=0.2.0, <0.4`, and the adapter's tests pass against 0.2.0 and 0.3.0. The lock file uses 0.3.0.
 - **The Laravel comparison runs against Laravel 13.46.0.** Composer no longer installs 13.45.0, which has security advisories. It passes the gate as an application does, in shared data, and its `gate` page is now byte-identical.

@@ -957,7 +957,35 @@ impl<'s> Parser<'s> {
                 let when = args.next().expect("checked");
                 (args.next().expect("checked"), None, Some(when))
             }
-            _ => (self.arguments(token, 1, 1)?.remove(0), None, None),
+            _ => {
+                let mut args = self.arguments(token, 1, 2)?.into_iter();
+                let stack = args.next().expect("checked");
+                // `@push('scripts', '<script …>')`: Blade's inline form, with no closing
+                // directive; the content prints as `{!! !!}` prints it. An empty string is the
+                // block form, as in Blade.
+                match args.next() {
+                    Some(Expr::Literal {
+                        value: Literal::Str(text),
+                        ..
+                    }) if text.is_empty() => {}
+                    Some(content) => {
+                        return Ok(Node::Push {
+                            stack,
+                            prepend,
+                            once: None,
+                            when: None,
+                            body: vec![Node::Echo {
+                                expr: content,
+                                raw: true,
+                                span: token.span,
+                            }],
+                            span: token.span,
+                        });
+                    }
+                    None => {}
+                }
+                (stack, None, None)
+            }
         };
         let (body, stop) = self.nested(name, token.span, &[closer])?;
         if stop.is_none() {
@@ -1177,24 +1205,19 @@ impl<'s> Parser<'s> {
         })
     }
 
-    fn is_blank(&self, nodes: &[Node]) -> bool {
-        nodes.iter().all(|node| match node {
-            Node::Text(span) => text(self.source, *span).trim().is_empty(),
-            _ => false,
-        })
-    }
-
-    /// Removes a trailing unconditional `@break` (and the whitespace around it) from a case.
-    fn strip_break(&self, mut body: Vec<Node>) -> Vec<Node> {
+    /// Removes a trailing unconditional `@break` (and the whitespace around it) from a case,
+    /// and says whether there was one.
+    fn strip_break(&self, mut body: Vec<Node>) -> (Vec<Node>, bool) {
         let last = body.iter().rposition(
             |node| !matches!(node, Node::Text(span) if text(self.source, *span).trim().is_empty()),
         );
         if let Some(index) = last {
             if matches!(body[index], Node::Break { when: None, .. }) {
                 body.truncate(index);
+                return (body, true);
             }
         }
-        body
+        (body, false)
     }
 
     /// Skips whitespace and comments after `@switch` to the first `@case`, `@default` or
@@ -1236,63 +1259,66 @@ impl<'s> Parser<'s> {
         })
     }
 
+    /// The cases and the default, each with the bodies it falls through to: as in PHP's
+    /// `switch`, a case without a final `@break` goes on into the next case's body.
     fn switch_cases(
         &mut self,
         token: &Token,
     ) -> Result<(Vec<Case>, Option<Vec<Node>>), Diagnostic> {
         let labels = ["case", "default", "endswitch"];
-        let mut cases = Vec::new();
-        let mut default = None;
-        let mut pending = Vec::new();
+        // Each label in source order: its values (`None` for `@default`), its own body, and
+        // whether that body ends with `@break`.
+        let mut written: Vec<(Option<Expr>, Vec<Node>, bool)> = Vec::new();
 
         let mut label = self.first_label(token)?;
+        if label.0 == "default" {
+            return Err(Diagnostic::syntax(
+                "a `@switch` must start with a `@case`: Blade's compiled PHP fails when `@default` comes first",
+                label.1.span,
+            ));
+        }
         loop {
             let (key, label_token) = label;
             if key == "endswitch" {
                 break;
             }
-            if key == "case" {
-                pending.push(self.expression(&label_token)?);
-            } else if default.is_some() {
+            let value = if key == "case" {
+                Some(self.expression(&label_token)?)
+            } else if written.iter().any(|(value, ..)| value.is_none()) {
                 return Err(Diagnostic::syntax(
                     "a `@switch` can only have one `@default`",
                     label_token.span,
                 ));
-            }
-
+            } else {
+                None
+            };
             let (body, stop) = self.nested("switch", token.span, &labels)?;
             let Some(next) = stop else {
                 return Err(self.unclosed("switch", "endswitch", token.span));
             };
-            let body = self.strip_break(body);
-
-            if key == "case" {
-                // An empty case shares the next body (D-7), unless the switch ends here.
-                if self.is_blank(&body) && next.0 != "endswitch" {
-                    label = next;
-                    continue;
-                }
-                cases.push(Case {
-                    values: std::mem::take(&mut pending),
-                    body,
-                });
-            } else {
-                if !pending.is_empty() {
-                    cases.push(Case {
-                        values: std::mem::take(&mut pending),
-                        body: body.clone(),
-                    });
-                }
-                default = Some(body);
-            }
+            let (body, breaks) = self.strip_break(body);
+            written.push((value, body, breaks));
             label = next;
         }
-        if !pending.is_empty() {
-            cases.push(Case {
-                values: pending,
-                body: Vec::new(),
-            });
+
+        // From the last label back: a body without `@break` is followed by the next one's.
+        let mut cases = Vec::new();
+        let mut default = None;
+        let mut following: Vec<Node> = Vec::new();
+        for (value, mut body, breaks) in written.into_iter().rev() {
+            if !breaks {
+                body.extend(following.iter().cloned());
+            }
+            following.clone_from(&body);
+            match value {
+                Some(value) => cases.push(Case {
+                    values: vec![value],
+                    body,
+                }),
+                None => default = Some(body),
+            }
         }
+        cases.reverse();
         Ok((cases, default))
     }
 
@@ -1462,7 +1488,7 @@ mod tests {
     }
 
     #[test]
-    fn switch_cases_share_empty_bodies_and_drop_trailing_breaks() {
+    fn switch_cases_fall_through_and_drop_trailing_breaks() {
         let source = "@switch(r)\n  @case('a')\n  @case('b')\n    AB\n    @break\n  @case('c')\n    C\n  @default\n    D\n@endswitch";
         let nodes = parse(source).unwrap();
         let [
@@ -1475,16 +1501,23 @@ mod tests {
         else {
             panic!("{nodes:?}")
         };
-        assert_eq!(cases.len(), 2);
-        assert_eq!(cases[0].values.len(), 2);
+        // One case per `@case`; `a` falls through into `b`'s body, which ends at its
+        // `@break`; `c` falls through into the default.
+        assert_eq!(cases.len(), 3);
+        let has = |body: &[Node], word: &str| {
+            body.iter()
+                .any(|node| matches!(node, Node::Text(span) if text(source, *span).contains(word)))
+        };
+        assert!(has(&cases[0].body, "AB") && has(&cases[1].body, "AB"));
+        assert!(!has(&cases[1].body, "C"));
         assert!(
-            !cases[0]
+            !cases[1]
                 .body
                 .iter()
                 .any(|node| matches!(node, Node::Break { .. }))
         );
-        assert_eq!(cases[1].values.len(), 1);
-        assert!(!default.is_empty());
+        assert!(has(&cases[2].body, "C") && has(&cases[2].body, "D"));
+        assert!(has(default, "D"));
     }
 
     #[test]
@@ -1500,8 +1533,10 @@ mod tests {
         else {
             panic!()
         };
+        // The case falls through into the default: its own body (the space before
+        // `@default`, which PHP prints too), then the default's.
         assert_eq!(cases.len(), 1);
-        assert_eq!(&cases[0].body, default);
+        assert!(cases[0].body.ends_with(default));
     }
 
     #[test]
@@ -1513,10 +1548,16 @@ mod tests {
             "only `@case` and `@default` may follow `@switch`"
         );
         assert_eq!(
-            parse("@switch(r) @default a @default b @endswitch")
+            parse("@switch(r) @case(1) @default a @default b @endswitch")
                 .unwrap_err()
                 .message,
             "a `@switch` can only have one `@default`"
+        );
+        assert!(
+            parse("@switch(r) @default a @endswitch")
+                .unwrap_err()
+                .message
+                .contains("must start with a `@case`")
         );
         assert_eq!(
             parse("@switch(r) @case(1) a").unwrap_err().message,

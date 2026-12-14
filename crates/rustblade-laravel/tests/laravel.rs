@@ -468,7 +468,7 @@ async fn asset_config_and_format_helpers() {
         .unwrap();
     assert_eq!(
         html,
-        "https://acme.test/images/logo.svg|https://acme.test/css/app.css|https://cdn.test/x.js|Acme|https://acme.test|production|false|none|1234.50"
+        "https://acme.test/images/logo.svg|https://acme.test/css/app.css|https://cdn.test/x.js|Acme|https://acme.test|production||none|1234.50"
     );
 
     // Anything else, and secrets in particular, isn't readable.

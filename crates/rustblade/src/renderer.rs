@@ -14,8 +14,9 @@ use rustblade_core::ast::{
 use rustblade_core::component::{AttributeBag, Slot, camel};
 use rustblade_core::diagnostics::{Diagnostic, Span, locate};
 use rustblade_core::evaluator::{Env, Scope, evaluate, evaluate_lenient};
-use rustblade_core::expression::{Expr, ForeachHead};
+use rustblade_core::expression::{Expr, ForeachHead, Literal};
 use rustblade_core::json::{to_js, to_json};
+use rustblade_core::number::php_echo;
 use rustblade_core::{Html, Map, Value, escape_html_into};
 
 use crate::engine::{Escape, RawOutput, RustBlade};
@@ -153,6 +154,25 @@ enum Flow {
     Continue,
 }
 
+/// Whether `expr`'s value is a string written in the template itself: a literal, or a
+/// conditional choosing between such strings. `{!! '<b>x</b>' !!}` prints it as it is, as Blade
+/// does: it is as trusted as the template's own text. A string from data still needs
+/// `Html::trusted` (D-1).
+fn written_in_template(expr: &Expr) -> bool {
+    match expr {
+        Expr::Literal {
+            value: Literal::Str(_),
+            ..
+        } => true,
+        Expr::Conditional {
+            then: Some(then),
+            otherwise,
+            ..
+        } => written_in_template(then) && written_in_template(otherwise),
+        _ => false,
+    }
+}
+
 /// The characters PHP's `trim` removes by default.
 const PHP_TRIM: &[char] = &[' ', '\t', '\n', '\r', '\0', '\x0B'];
 
@@ -162,8 +182,6 @@ enum Piece {
     Text(String),
     /// Where a section's `@parent` content goes.
     Parent,
-    /// Where a stack's content goes, once the render is done.
-    Stack(Arc<str>),
 }
 
 /// The output: a stack of buffers, so that sections and pushes can be captured.
@@ -566,13 +584,13 @@ impl Renderer<'_> {
             }
         }
         let mut html = String::with_capacity(self.out.bytes);
-        self.flatten(&pieces, &mut html, 0)?;
+        self.flatten(&pieces, &mut html)?;
         Ok(html)
     }
 
-    /// Writes the output with every `@stack` filled in. Stacks can repeat content, so the
-    /// output limit is checked here too, not only while rendering.
-    fn flatten(&self, pieces: &[Piece], html: &mut String, depth: usize) -> Result<(), Error> {
+    /// Writes the output. Stacks can repeat content, so the output limit is checked here too,
+    /// not only while rendering.
+    fn flatten(&self, pieces: &[Piece], html: &mut String) -> Result<(), Error> {
         for piece in pieces {
             match piece {
                 Piece::Text(text) => {
@@ -589,15 +607,6 @@ impl Renderer<'_> {
                     html.push_str(text);
                 }
                 Piece::Parent => {}
-                // A stack inside pushed content resolves too, a few levels deep at most.
-                Piece::Stack(name) if depth < 8 => {
-                    if let Some(stack) = self.stacks.get(&**name) {
-                        for content in stack.prepends.iter().rev().chain(&stack.pushes) {
-                            self.flatten(content, html, depth + 1)?;
-                        }
-                    }
-                }
-                Piece::Stack(_) => {}
             }
         }
         Ok(())
@@ -720,7 +729,7 @@ impl Renderer<'_> {
 
     /// `@hasSection`'s test. Blade compiles it to `! empty(trim($__env->yieldContent(…)))`,
     /// so a section that is empty or only white space counts as missing, and so does one
-    /// whose text is `0` (PHP's `empty`). A stack in the section counts as content.
+    /// whose text is `0` (PHP's `empty`).
     fn section_has_content(&self, name: &str) -> bool {
         let Some(pieces) = self.sections.get(name) else {
             return false;
@@ -729,7 +738,6 @@ impl Renderer<'_> {
         for piece in pieces {
             match piece {
                 Piece::Text(part) => text.push_str(part),
-                Piece::Stack(_) => return true,
                 Piece::Parent => {}
             }
         }
@@ -871,9 +879,24 @@ impl Renderer<'_> {
                 }
                 return flow;
             }
+            // What has been pushed so far, as in Blade: a push after the `@stack` doesn't
+            // show (a child view's pushes come before its layout's stacks, as it renders
+            // first).
             Node::Stack { name, .. } => {
                 let name = self.string(name, "a stack name")?;
-                self.out.piece(Piece::Stack(Arc::from(name)));
+                if let Some(stack) = self.stacks.get(&name) {
+                    let pieces: Vec<Piece> = stack
+                        .prepends
+                        .iter()
+                        .rev()
+                        .chain(&stack.pushes)
+                        .flatten()
+                        .cloned()
+                        .collect();
+                    for piece in pieces {
+                        self.out.piece(piece);
+                    }
+                }
             }
             Node::Component {
                 name,
@@ -1620,6 +1643,7 @@ impl Renderer<'_> {
         let value_name: Arc<str> = Arc::from(head.value.as_str());
         let key_name: Option<Arc<str>> = head.key.as_deref().map(Arc::from);
         let loop_name: Arc<str> = Arc::from("loop");
+        let mut last = None;
 
         for (index, (key, item)) in items.into_iter().enumerate() {
             self.iterations += 1;
@@ -1645,9 +1669,14 @@ impl Renderer<'_> {
                     .push((Arc::clone(&loop_name), current.clone()));
             }
             if let Some(key_name) = &key_name {
-                self.scopes.bindings.push((Arc::clone(key_name), key));
+                self.scopes
+                    .bindings
+                    .push((Arc::clone(key_name), key.clone()));
             }
-            self.scopes.bindings.push((Arc::clone(&value_name), item));
+            self.scopes
+                .bindings
+                .push((Arc::clone(&value_name), item.clone()));
+            last = Some((key, item));
 
             self.loops.push(current);
             let flow = self.nodes(body);
@@ -1657,6 +1686,13 @@ impl Renderer<'_> {
             }
         }
         self.scopes.bindings.truncate(base);
+        // As in PHP, the loop's variables keep their last values after the loop.
+        if let Some((key, item)) = last {
+            if let Some(key_name) = key_name {
+                self.scopes.bindings.push((key_name, key));
+            }
+            self.scopes.bindings.push((value_name, item));
+        }
         Ok(())
     }
 
@@ -1894,9 +1930,10 @@ impl Renderer<'_> {
         let span = expr.span();
         match value {
             Value::Null => {}
-            Value::Bool(value) => self.out.push_str(if *value { "true" } else { "false" }),
+            // As PHP prints them: `true` is `1`, `false` nothing, floats with 14 digits.
+            Value::Bool(value) => self.out.push_str(if *value { "1" } else { "" }),
             Value::Int(value) => self.out.push_str(&value.to_string()),
-            Value::Float(value) => self.out.push_str(&value.to_string()),
+            Value::Float(value) => self.out.push_str(&php_echo(*value)),
             Value::Html(html) => self.out.push_str(html.as_str()),
             Value::Slot(slot) => self.out.push_str(slot.html().as_str()),
             Value::Attributes(bag) => {
@@ -1907,7 +1944,9 @@ impl Renderer<'_> {
             }
             Value::Str(text) => {
                 if raw {
-                    if self.engine.options.raw_output != RawOutput::AllowStrings {
+                    if self.engine.options.raw_output != RawOutput::AllowStrings
+                        && !written_in_template(expr)
+                    {
                         return Err(Diagnostic::render(
                             format!(
                                 "`{{!! {expr} !!}}` would print an untrusted string without escaping"

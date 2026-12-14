@@ -184,7 +184,6 @@ impl Evaluator<'_> {
                             "upper" => Some("`value.to_uppercase()`"),
                             "lower" => Some("`value.to_lowercase()`"),
                             "length" => Some("`value.len()` (bytes for a str)"),
-                            "number_format" => Some("`format(\"{:.2}\", value)`"),
                             _ => None,
                         };
                         let help = if let Some(method) = replaced {
@@ -653,9 +652,9 @@ mod tests {
     }
 
     #[test]
-    fn truthiness_follows_decision_d5() {
+    fn truthiness_follows_php() {
         assert!(yes("!!user"));
-        assert!(yes("!!zero"), "the string \"0\" is truthy");
+        assert!(!yes("!!zero"), "the string \"0\" is falsy, as in PHP");
         assert!(!yes("!!empty"));
         assert!(!yes("!!user.nickname"));
         assert!(!yes("!!0"));

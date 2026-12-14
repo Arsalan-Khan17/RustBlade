@@ -41,7 +41,7 @@ It converts only constructs with an exact RustBlade equivalent:
 - **(0.4)** `$a ? $b : $c`, `route(…)`, `@each`, `@env`, `@can`/`@auth`, `@component`/`@slot`, section endings, and the custom directives you name with `--directive`.
 
 It handles the rest in one of two ways:
-- **Where Rust behaves differently on some inputs,** it converts and warns. For example, `number_format($x, 2, '.', '')` → `format('{:.2}', x)`, which rounds halves to even.
+- **Where Rust behaves differently on some inputs,** it converts and warns. For example, `trim($s)` → `s.trim()`, which also removes non-breaking spaces. (`number_format` and `round` convert as written: RustBlade's helpers are PHP's.)
 - **Where there's no equivalent,** it keeps the original behind a TODO:
 
 ```blade

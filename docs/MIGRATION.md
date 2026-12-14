@@ -77,13 +77,14 @@ These PHP functions become their Rust std equivalent, which behaves differently 
 
 | PHP | Rust | Where they differ |
 |---|---|---|
-| `number_format($x, 2, '.', '')` | `format('{:.2}', x)` | Rust rounds the exact binary value with halves to even: `2.675` → `2.67` (PHP `2.68`), `2.5` with `{:.0}` → `2` (PHP `3`). Checked against PHP in `tests/laravel-conformance` (`rounding`). |
 | `trim`, `ltrim`, `rtrim` (one argument) | `trim()`, `trim_start()`, `trim_end()` | Rust removes all Unicode white space, including non-breaking spaces, but not NUL. |
-| `round($x)`, `floor`, `ceil` | `x.round()`, … | Rust has these on f64 only: an integer value is an error. |
+| `floor`, `ceil` | `x.floor()`, `x.ceil()` | Rust has these on f64 only: an integer value is an error. |
 | `max($a, $b)`, `min` | `a.max(b)`, … | Rust compares two values of the same type. |
 | `implode($sep, $list)` | `list.join(sep)` | Rust's `join` needs a list of strings. |
 
-`number_format` with thousands separators (the default, `number_format($x, 2)`), `round` to a number of places, `trim` with a character list and `str_replace` with arrays have no Rust std equivalent: they are marked for manual work.
+`trim` with a character list and `str_replace` with arrays have no Rust std equivalent: they are marked for manual work.
+
+**`number_format` and `round` (0.7)** convert as written, in every form (`number_format($x)`, `number_format($x, 2, ',', '.')`, `round($x, 2)`), without a warning: RustBlade's helpers of those names are PHP's, with PHP's rounding, checked against PHP 8.5 (`tests/php-numbers`). Compiled templates still get the Rust form, `format!("{:.2}", x)` and `x.round()`, with the warning.
 
 ### `@each`, `@env`, `@production`, `@stop`, `@append`, `@overwrite` (0.4)
 
@@ -137,10 +138,7 @@ On laravel.io, registering its four (`title`, `canonical`, `shareImage`, `svg`) 
 
 These need a human, because they depend on the data's types at run time:
 
-- booleans print `true`/`false` in RustBlade, `1`/empty in Blade (decision D-4);
-- `"0"` is truthy in RustBlade and falsy in PHP (decision D-5);
-- a missing variable or key is an error in RustBlade unless guarded with `??`, `?.`, `@isset` or `@empty` (decision D-3);
-- `@switch` doesn't fall through (decision D-7);
+- `==` doesn't juggle types: `'1' == 1` is false in RustBlade and true in PHP;
 - a custom directive without parentheses (`@datetime`) isn't flagged: it is indistinguishable from text such as an Alpine attribute;
 - dynamic view names (`@include($name)`) aren't checked for existence.
 

@@ -16,6 +16,7 @@ pub mod expression;
 mod html;
 pub mod json;
 pub mod lexer;
+pub mod number;
 pub mod parser;
 #[cfg(feature = "serde")]
 mod serde_impls;

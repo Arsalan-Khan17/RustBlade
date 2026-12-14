@@ -370,6 +370,11 @@ impl Render {
         self.once.insert(key.to_owned())
     }
 
+    /// `@stack(name)`: what has been pushed so far, as in Blade.
+    pub fn stack_into(&self, out: &mut Buffer, name: &str) {
+        self.write_stack(&mut out.text, name);
+    }
+
     fn write_stack(&self, out: &mut String, name: &str) {
         if let Some((prepends, pushes)) = self.stacks.get(name) {
             for content in prepends.iter().rev() {
@@ -482,6 +487,51 @@ pub trait EchoHtml {
 impl<T: IsHtml + ?Sized> EchoHtml for &Echo<'_, T> {
     fn __rustblade_echo(&self, out: &mut Buffer) -> fmt::Result {
         self.0.write_html(&mut out.text);
+        Ok(())
+    }
+}
+
+/// Values PHP prints its own way, so compiled templates print them as Blade does: `true` as
+/// `1`, `false` as nothing, floats with 14 significant digits (`1.0E+25`).
+#[doc(hidden)]
+pub trait PhpScalar {
+    fn php_text(&self) -> std::borrow::Cow<'static, str>;
+}
+
+impl PhpScalar for bool {
+    fn php_text(&self) -> std::borrow::Cow<'static, str> {
+        if *self { "1" } else { "" }.into()
+    }
+}
+
+impl PhpScalar for f64 {
+    fn php_text(&self) -> std::borrow::Cow<'static, str> {
+        rustblade_core::number::php_echo(*self).into()
+    }
+}
+
+impl PhpScalar for f32 {
+    fn php_text(&self) -> std::borrow::Cow<'static, str> {
+        rustblade_core::number::php_echo(f64::from(*self)).into()
+    }
+}
+
+impl<T: PhpScalar + ?Sized> PhpScalar for &T {
+    fn php_text(&self) -> std::borrow::Cow<'static, str> {
+        (**self).php_text()
+    }
+}
+
+/// Picked, like [`EchoHtml`], before [`EchoDisplay`]: booleans and floats print as PHP prints
+/// them.
+#[doc(hidden)]
+pub trait EchoPhp {
+    fn __rustblade_echo(&self, out: &mut Buffer) -> fmt::Result;
+}
+
+impl<T: PhpScalar + ?Sized> EchoPhp for &Echo<'_, T> {
+    fn __rustblade_echo(&self, out: &mut Buffer) -> fmt::Result {
+        out.text.push_str(&self.0.php_text());
         Ok(())
     }
 }
@@ -702,7 +752,8 @@ impl Display for AttrValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Text(text) | Self::Markup(text) => f.write_str(text),
-            Self::Flag(flag) => write!(f, "{flag}"),
+            // As PHP prints a boolean.
+            Self::Flag(flag) => f.write_str(if *flag { "1" } else { "" }),
         }
     }
 }
@@ -786,8 +837,20 @@ macro_rules! numeric_attr_values {
 }
 
 numeric_attr_values!(
-    i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char
+    i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, char
 );
+
+impl ToAttrValue for f64 {
+    fn to_attr_value(&self) -> Option<AttrValue> {
+        Some(AttrValue::Text(self.php_text().into_owned()))
+    }
+}
+
+impl ToAttrValue for f32 {
+    fn to_attr_value(&self) -> Option<AttrValue> {
+        Some(AttrValue::Text(self.php_text().into_owned()))
+    }
+}
 
 /// A component's `attributes`: the attributes that aren't props, with Blade's merge rules and
 /// Rust method names (`merge`, `class`, `only`, `except`, `get`, `has`).

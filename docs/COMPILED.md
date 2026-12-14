@@ -68,13 +68,13 @@ The struct's fields are the template's variables (`users` is `self.users`). It s
 
 | Template | Rust |
 |---|---|
-| `{{ expr }}` | `expr` printed with `Display`, HTML-escaped. `rustblade::Html` and attribute bags are trusted and printed as is, as at runtime. |
+| `{{ expr }}` | `expr` printed with `Display`, HTML-escaped, except `bool` and floats, which print as PHP prints them, as at runtime: `1` or nothing, `1.0E+25` (0.7). `rustblade::Html` and attribute bags are trusted and printed as is, as at runtime. |
 | `{!! expr !!}` | only compiles for trusted HTML (`Html`, attribute bags). A `&str` or `String` is a compile error: "`str` isn't trusted HTML" (D-1). |
 | `{{-- … --}}`, `@verbatim`, `@@`, `@{{ }}` | as at runtime |
 | `@if(cond)` / `@elseif` / `@else` | `if cond { … }`. `cond` is any Rust `bool` expression, or `let PATTERN = value`. |
 | `@unless(cond)` | `if !(cond)` |
 | `@isset(opt)` | `if opt.is_some()` |
-| `@switch(value)` / `@case(pattern)` / `@default` | `match value { pattern => …, _ => … }`. Cases are **Rust patterns** (`"admin"`, `Role::Admin`, `1..=9`). Adjacent cases share a body, and a case's closing `@break` is dropped. |
+| `@switch(value)` / `@case(pattern)` / `@default` | `match value { pattern => …, _ => … }`. Cases are **Rust patterns** (`"admin"`, `Role::Admin`, `1..=9`). A case without a closing `@break` falls through into the next case's body, as in PHP and at runtime (0.7), so adjacent cases share a body; `@default` comes last. A falling case's arm repeats the next body, so a name bound by the next case's pattern isn't in scope there. |
 | `@foreach(items as item)` | `for item in &items`; see "Loops" below |
 | `@foreach(map as key => value)` | `for (key, value) in &map` |
 | `@forelse … @empty … @endforelse` | a loop with an empty branch |
@@ -82,7 +82,7 @@ The struct's fields are the template's variables (`users` is `self.users`). It s
 | `loop.index` … `loop.parent` | a [`Loop`](https://docs.rs/rustblade/latest/rustblade/compiled/struct.Loop.html) with Blade's fields; `loop.parent` is an `Option` |
 | `@include('view', { name: expr })` | the view's code inlined, with `let name = expr;`. It sees the caller's variables, as in Blade. |
 | `@extends`, `@section`, `@yield`, `@parent`, `@show`, `@hasSection`, `@sectionMissing` | resolved at build time; sections render first, in the child's scope, as in Blade |
-| `@push`, `@prepend`, `@pushOnce`, `@prependOnce`, `@pushIf(cond, 'stack')`, `@stack`, `@once` | as at runtime. Stacks are filled in after the whole page renders. Their positions are recorded, not written as markers, so data can't forge them. |
+| `@push`, `@prepend`, `@pushOnce`, `@prependOnce`, `@pushIf(cond, 'stack')`, `@stack`, `@once` | as at runtime: `@stack` prints what was pushed before it, as in Blade (0.7), and `@push('name', content)` is the inline form. |
 | `@class([("p-4", true), ("active", is_active)])`, `@style([("color: red", has_error)])` | `class="…"`/`style="…"` from the truthy entries; any `IntoIterator` of `(text, bool)` |
 | `@json(value)`, `@js(value)` | the runtime's output for any `serde::Serialize` value |
 | `@fragment('name') … @endfragment` | `view!(…, fragment = "name")` or `Template::render_fragment` returns only that block |

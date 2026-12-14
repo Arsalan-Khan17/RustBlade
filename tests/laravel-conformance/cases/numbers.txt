@@ -1,0 +1,28 @@
+Number formatting: number_format and round, which RustBlade provides as PHP's.
+
+=== number-format-default {"v": 1234567.891}
+<p>{{ number_format($v) }}</p>
+=== number-format-decimals {"v": 1234.5}
+<p>{{ number_format($v, 2) }}</p>
+=== number-format-separators {"v": 1234567.891}
+<p>{{ number_format($v, 2, ',', '.') }}</p>
+=== number-format-no-thousands {"v": 1234.5}
+<p>{{ number_format($v, 2, '.', '') }}</p>
+=== number-format-ties {"a": 1.005, "b": 2.675, "c": 2.5, "d": 0.285, "e": -2.5}
+<p>{{ number_format($a, 2) }} {{ number_format($b, 2) }} {{ number_format($c) }} {{ number_format($d, 2) }} {{ number_format($e) }}</p>
+=== number-format-negative-zero {"v": -0.004}
+<p>{{ number_format($v, 2) }}</p>
+=== number-format-integer {"v": 1234567}
+<p>{{ number_format($v, 2) }} {{ number_format($v) }}</p>
+=== number-format-large-integer {"v": 9007199254740993}
+<p>{{ number_format($v) }}</p>
+=== number-format-negative-decimals {"v": 1234.5}
+<p>{{ number_format($v, -2) }}</p>
+=== round-default {"a": 2.5, "b": -2.5, "c": 2.4}
+<p>{{ round($a) }} {{ round($b) }} {{ round($c) }}</p>
+=== round-places {"a": 1.955, "b": 5.045, "c": 5.055}
+<p>{{ round($a, 2) }} {{ round($b, 2) }} {{ round($c, 2) }}</p>
+=== round-integer {"v": 7}
+<p>{{ round($v) }}</p>
+=== round-negative-places {"v": 1250}
+<p>{{ round($v, -2) }}</p>

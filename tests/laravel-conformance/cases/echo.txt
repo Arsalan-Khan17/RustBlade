@@ -106,3 +106,27 @@ Echoes: escaping, scalars, access paths, null handling, comments. See split.py f
 <p>{{
   $name
 }}</p>
+=== raw-literal-ternary {"on": false}
+<p>{!! $on ? '<b>on</b>' : '<i>off</i>' !!}</p>
+=== raw-from-data {"v": "<b>data</b>"}
+<p>{!! $v !!}</p>
+=== bool-true {"v": true}
+<p>[{{ $v }}]</p>
+=== bool-false {"v": false}
+<p>[{{ $v }}]</p>
+=== float-whole {"f": 2.0}
+<p>{{ $f }}</p>
+=== float-large {"f": 1e25}
+<p>{{ $f }}</p>
+=== float-tiny {"f": 0.00001}
+<p>{{ $f }}</p>
+=== float-precision {"f": 0.30000000000000004}
+<p>{{ $f }}</p>
+=== float-fourteen-digits {"f": 123456789012345.0}
+<p>{{ $f }}</p>
+=== bool-in-attribute {"v": true}
+<p data-v="{{ $v }}"></p>
+=== missing-index {"items": ["a"]}
+<p>{{ $items[5] }}</p>
+=== missing-key {"__arrays": true, "map": {"a": 1}}
+<p>{{ $map['b'] }}</p>

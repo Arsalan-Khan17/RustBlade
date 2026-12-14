@@ -62,8 +62,8 @@ fn text(value: &Value) -> String {
         Value::Html(html) => html.as_str().to_owned(),
         Value::Slot(slot) => slot.html().as_str().to_owned(),
         Value::Int(value) => value.to_string(),
-        Value::Float(value) => value.to_string(),
-        Value::Bool(true) => "true".to_owned(),
+        Value::Float(value) => crate::number::php_echo(*value),
+        Value::Bool(true) => "1".to_owned(),
         Value::List(_) | Value::Map(_) | Value::Attributes(_) => String::new(),
     }
 }

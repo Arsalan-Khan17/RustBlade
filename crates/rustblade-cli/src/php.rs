@@ -453,6 +453,17 @@ fn rust_equivalent(name: &str, args: &[String], target: Target) -> Option<Result
             _ => Err(format!("`{name}()` with {} arguments has no Rust equivalent", args.len())),
         },
         "abs" => one("abs"),
+        // RustBlade's `round` and `number_format` helpers are PHP's (runtime templates).
+        "round" | "number_format" if !compiled => {
+            let max = if lower == "round" { 2 } else { 4 };
+            if args.is_empty() || args.len() > max {
+                return Some(Err(format!(
+                    "`{name}()` takes 1 to {max} arguments, not {}",
+                    args.len()
+                )));
+            }
+            Ok(format!("{lower}({})", args.join(", ")))
+        }
         "round" | "floor" | "ceil" => {
             if lower == "round" && args.len() == 2 {
                 return Some(Err("`round()` to a number of places has no Rust std method; print it with `format(\"{:.2}\", x)`, or round in Rust".to_owned()));
@@ -1498,14 +1509,17 @@ mod tests {
             ),
             ("implode(', ', $tags)", "tags.join(', ')", true),
             ("abs($delta)", "delta.abs()", false),
-            ("round($price)", "price.round()", true),
+            ("round($price)", "round(price)", false),
+            ("round($price, 2)", "round(price, 2)", false),
             ("max($a, $b)", "a.max(b)", true),
             ("count($a ?? [])", "(a ?? []).len()", false),
             (
                 "number_format($total, 2, '.', '')",
-                "format('{:.2}', total)",
-                true,
+                "number_format(total, 2, '.', '')",
+                false,
             ),
+            ("number_format($total)", "number_format(total)", false),
+            ("number_format($total, 2)", "number_format(total, 2)", false),
             ("json_encode($data)", "json(data)", false),
             ("asset('logo.svg')", "asset('logo.svg')", false),
         ] {
@@ -1530,9 +1544,6 @@ mod tests {
                 "`now()` has no Rust std equivalent or RustBlade helper",
             ),
             ("__('Welcome')", "`__()` has no Rust std equivalent"),
-            ("number_format($total, 2)", "thousands separators"),
-            ("number_format($total)", "thousands separators"),
-            ("round($x, 2)", "number of places"),
             ("trim($s, '/')", "character list"),
             ("str_replace($a, $b, $s)", "computed search"),
             ("ucfirst($s)", "no Rust std equivalent"),

@@ -343,6 +343,10 @@ fn an_empty_section_counts_as_missing() {
         ("text", "@extends('app')@section('side', ' x ')"),
         (
             "stacked",
+            "@extends('app')@push('s')<i>x</i>@endpush\n@section('side')@stack('s')@endsection",
+        ),
+        (
+            "unstacked",
             "@extends('app')@section('side')@stack('s')@endsection",
         ),
     ];
@@ -351,7 +355,9 @@ fn an_empty_section_counts_as_missing() {
         ("blank", "|missing "),
         ("zero", "|missing "),
         ("text", "has |"),
-        ("stacked", "has |"),
+        // The line break after `@endpush` is output outside the sections.
+        ("stacked", "\nhas |"),
+        ("unstacked", "|missing "),
     ] {
         assert_eq!(render(&templates, page, &context! {}), expected, "{page}");
     }
@@ -397,7 +403,7 @@ fn layout_errors() {
 // --- Stacks ---------------------------------------------------------------------------------
 
 #[test]
-fn stacks_collect_pushes_and_prepends_from_the_whole_render() {
+fn stacks_show_what_was_pushed_before_them() {
     let templates = [
         (
             "app",
@@ -407,16 +413,18 @@ fn stacks_collect_pushes_and_prepends_from_the_whole_render() {
             "page",
             "@extends('app')\n@push('scripts')\n[page]\n@endpush\n@section('body')\nB\n@prepend('scripts')\n[first]\n@endprepend\n@endsection\n",
         ),
-        // The widget renders after @stack in the layout, and its push still appears.
+        // The widget renders after @stack in the layout, so its pushes don't appear there, as
+        // in Blade (checked against Laravel in tests/laravel-conformance, `stacks--*`).
         (
             "widget",
             "W\n@push('scripts')\n[widget]\n@endpush\n@prepend('scripts')\n[very first]\n@endprepend\n",
         ),
     ];
-    // Prepends: newest first, as in Blade. Pushes: in order.
+    // Prepends: newest first, as in Blade. Pushes: in order. The page renders before its
+    // layout, so its pushes are there.
     assert_eq!(
         render(&templates, "page", &context! {}),
-        "<head>[very first]\n[first]\n[page]\n[widget]\n</head><body>B\nW\n</body>"
+        "<head>[first]\n[page]\n</head><body>B\nW\n</body>"
     );
 }
 
@@ -543,9 +551,10 @@ fn stop_append_and_overwrite_end_sections_as_in_laravel() {
     assert_eq!(html, "[a\n][b1\nb2\n][c2\n]\n[layout e\n]");
 }
 
-/// Found in the 0.7 review: stacks are filled in after rendering, and that output wasn't
+/// Found in the 0.7 review: stacks were filled in after rendering, and that output wasn't
 /// counted against `max_output_bytes`, so `@stack` in a loop, or pushed content holding
-/// `@stack`, could produce many times the limit.
+/// `@stack`, could produce many times the limit. Each `@stack` now writes its content as it
+/// renders, counted like any output.
 #[test]
 fn stacks_count_against_the_output_limit() {
     let engine = rustblade::RustBlade::builder()
@@ -560,7 +569,8 @@ fn stacks_count_against_the_output_limit() {
     assert!(error.message().contains("byte limit"), "{error}");
 
     let s = "x".repeat(1_000);
-    let nested = "@push('a')\n{{ s }} @stack('a')\n@endpush\n".repeat(4) + "@stack('a')";
+    // Each push holds the stack so far, so the content doubles with each one.
+    let nested = "@push('a')\n{{ s }} @stack('a')\n@endpush\n".repeat(8) + "@stack('a')";
     let error = engine
         .render_source(&nested, &rustblade::context! { s })
         .unwrap_err();

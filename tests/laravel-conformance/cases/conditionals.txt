@@ -198,3 +198,30 @@
         <p>{{ $item }}</p>
 @endswitch
 @endforeach
+=== switch-falls-through {"n": 1}
+@switch($n)
+    @case(1)
+        <p>one</p>
+    @case(2)
+        <p>two</p>
+        @break
+    @case(3)
+        <p>three</p>
+@endswitch
+=== switch-falls-into-default {"n": 3}
+@switch($n)
+    @case(3)
+        <p>three</p>
+    @default
+        <p>other</p>
+@endswitch
+=== switch-conditional-break {"n": 1, "stop": true}
+@switch($n)
+    @case(1)
+        <p>one</p>
+        @if($stop)
+            @break
+        @endif
+    @case(2)
+        <p>two</p>
+@endswitch

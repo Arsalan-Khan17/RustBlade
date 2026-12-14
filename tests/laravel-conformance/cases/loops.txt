@@ -173,3 +173,21 @@
 <p>{{ $item }}</p>
 @endforeach
 <p>end</p>
+=== variable-after-loop {"items": ["a", "b", "c"]}
+@foreach($items as $item)
+<i>{{ $item }}</i>
+@endforeach
+<p>last: {{ $item }}</p>
+=== key-after-loop {"__arrays": true, "map": {"x": 1, "y": 2}}
+@foreach($map as $k => $v)
+@endforeach
+<p>{{ $k }}={{ $v }}</p>
+=== variable-after-break {"items": [1, 2, 3]}
+@foreach($items as $n)
+@break($n === 2)
+@endforeach
+<p>{{ $n }}</p>
+=== variable-overwritten {"item": "outer", "items": ["a", "b"]}
+@foreach($items as $item)
+@endforeach
+<p>{{ $item }}</p>

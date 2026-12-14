@@ -428,17 +428,19 @@ impl Value {
         matches!(self, Self::Null)
     }
 
-    /// Truthiness (decision D-5): `false`, `null`, `0`, `0.0`, `NaN`, `""`, `[]`, `{}`, empty
-    /// HTML, an empty attribute bag and an empty slot are falsy. Everything else is truthy, **including the string `"0"`**.
+    /// Truthiness, as PHP's: `false`, `null`, `0`, `0.0`, `""`, `"0"`, `[]` and `{}` are falsy;
+    /// everything else is truthy, including `NaN`, and trusted HTML, an attribute bag and a
+    /// slot, which are objects in Blade (`HtmlString`, `ComponentAttributeBag`,
+    /// `ComponentSlot`). A map is a PHP array, so an empty one is falsy.
     ///
     /// ```
     /// use rustblade_core::Value;
     ///
     /// assert!(!Value::Int(0).is_truthy());
     /// assert!(!Value::from("").is_truthy());
+    /// assert!(!Value::from("0").is_truthy());
     /// assert!(!Value::from(Vec::new()).is_truthy());
-    /// // Unlike PHP, the string "0" is truthy.
-    /// assert!(Value::from("0").is_truthy());
+    /// assert!(Value::from("0.0").is_truthy());
     /// ```
     #[must_use]
     pub fn is_truthy(&self) -> bool {
@@ -446,13 +448,11 @@ impl Value {
             Self::Null => false,
             Self::Bool(value) => *value,
             Self::Int(value) => *value != 0,
-            Self::Float(value) => *value != 0.0 && !value.is_nan(),
-            Self::Str(value) => !value.is_empty(),
+            Self::Float(value) => *value != 0.0,
+            Self::Str(value) => !value.is_empty() && &**value != "0",
             Self::List(items) => !items.is_empty(),
             Self::Map(map) => !map.is_empty(),
-            Self::Html(html) => !html.is_empty(),
-            Self::Attributes(bag) => !bag.is_empty(),
-            Self::Slot(slot) => !slot.is_empty(),
+            Self::Html(_) | Self::Attributes(_) | Self::Slot(_) => true,
         }
     }
 

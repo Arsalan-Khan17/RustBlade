@@ -92,8 +92,96 @@ impl Default for Helpers {
             Ok(Value::from(to_json(&args[0], false)))
         });
         helpers.insert("format", crate::format::helper);
+        helpers.insert("number_format", number_format);
+        helpers.insert("round", round);
         helpers
     }
+}
+
+/// A number argument, as PHP's `int|float` parameters take it.
+fn number(name: &str, value: &Value) -> Result<f64, String> {
+    match value {
+        #[allow(clippy::cast_precision_loss)]
+        Value::Int(value) => Ok(*value as f64),
+        Value::Float(value) => Ok(*value),
+        other => Err(format!(
+            "`{name}` expects a number, not {}",
+            other.type_name()
+        )),
+    }
+}
+
+fn places(name: &str, value: Option<&Value>) -> Result<i32, String> {
+    match value {
+        None => Ok(0),
+        Some(Value::Int(places)) => {
+            Ok(i32::try_from(*places).unwrap_or(if *places < 0 { i32::MIN } else { i32::MAX }))
+        }
+        Some(other) => Err(format!(
+            "`{name}`'s number of decimals must be an integer, not {}",
+            other.type_name()
+        )),
+    }
+}
+
+/// PHP's `number_format(number, decimals = 0, decimal_separator = '.', thousands_separator =
+/// ',')`, with PHP's rounding (halves away from zero).
+fn number_format(args: &[Value]) -> Result<Value, String> {
+    if args.is_empty() || args.len() > 4 {
+        return Err(format!(
+            "`number_format` takes 1 to 4 arguments, not {}",
+            args.len()
+        ));
+    }
+    let separator = |index: usize, default: &'static str| match args.get(index) {
+        None | Some(Value::Null) => Ok(default.to_owned()),
+        Some(Value::Str(text)) => Ok(text.to_string()),
+        Some(other) => Err(format!(
+            "`number_format`'s separators are strings, not {}",
+            other.type_name()
+        )),
+    };
+    let decimals = places("number_format", args.get(1))?;
+    let (point, thousands) = (separator(2, ".")?, separator(3, ",")?);
+    // An integer keeps all its digits, as PHP formats one without converting it to a float.
+    if let (Value::Int(value), true) = (&args[0], decimals >= 0) {
+        let mut text = String::new();
+        let digits = value.unsigned_abs().to_string();
+        if *value < 0 {
+            text.push('-');
+        }
+        for (index, digit) in digits.chars().enumerate() {
+            if index > 0 && (digits.len() - index) % 3 == 0 {
+                text.push_str(&thousands);
+            }
+            text.push(digit);
+        }
+        if decimals > 0 {
+            text.push_str(&point);
+            text.extend(std::iter::repeat_n('0', decimals.unsigned_abs() as usize));
+        }
+        return Ok(Value::from(text));
+    }
+    let value = number("number_format", &args[0])?;
+    Ok(Value::from(rustblade_core::number::number_format(
+        value, decimals, &point, &thousands,
+    )))
+}
+
+/// PHP's `round(number, precision = 0)`: halves away from zero, as PHP 8.4 and later round.
+/// Like PHP's, the result is a float.
+fn round(args: &[Value]) -> Result<Value, String> {
+    if args.is_empty() || args.len() > 2 {
+        return Err(format!(
+            "`round` takes 1 or 2 arguments, not {}",
+            args.len()
+        ));
+    }
+    let value = number("round", &args[0])?;
+    let places = places("round", args.get(1))?;
+    Ok(Value::Float(rustblade_core::number::php_round(
+        value, places,
+    )))
 }
 
 impl Helpers {

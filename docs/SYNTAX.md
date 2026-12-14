@@ -53,9 +53,9 @@ How each value type prints:
 | Value | Output |
 |---|---|
 | null | nothing (empty string) |
-| bool | `true` / `false` **[D-4]** |
+| bool | `1` / nothing, as PHP prints them **[D-4, revised 0.7]** |
 | integer | decimal, e.g. `42`, `-7` |
-| float | Rust `Display` (shortest round-trip), e.g. `1.5`, `1`, `0.1`. NaN and infinities print `NaN`, `inf`, `-inf`. |
+| float | as PHP's `echo`: 14 significant digits, e.g. `1.5`, `1`, `0.3` for `0.1 + 0.2`, `1.0E+25`, `1.0E-5`; `NAN`, `INF`, `-INF` (0.7) |
 | string | escaped text |
 | trusted HTML | as is |
 | list / map | **error**: "cannot print a list; use `@json(...)`" |
@@ -76,7 +76,10 @@ These values are trusted HTML:
 - markup passed with Laravel Rust's `View::with_html`;
 - slots (`slot`, named slots);
 - attribute bags;
-- the output of `@json`, `@js` and helpers registered as returning HTML (`csrf_field()`, `vite(..)`).
+- the output of `@json`, `@js` and helpers registered as returning HTML (`csrf_field()`, `vite(..)`);
+- strings written in the template itself: a string literal, or a conditional choosing between string literals (`{!! on ? '<b>on</b>' : '' !!}`), which are as trusted as the template's own text (0.7, as Blade prints them).
+
+Numbers and booleans print as `{{ }}` prints them. Blade's inline `@push('name', content)` prints its content by the same rule.
 
 Escape hatch: `Engine::builder().raw_output(RawOutput::AllowStrings)` restores Blade's behaviour for migrated code. It is per engine, documented as dangerous, and reported by `rustblade check`.
 
@@ -179,7 +182,7 @@ Errors name the template, line and column, and the full path that failed, e.g. `
 - `==` / `!=` compare values of the same type structurally. `int` and `float` compare numerically (`1 == 1.0`). Trusted HTML compares equal to a string with the same text. Values of different types are **unequal**. There is no coercion: `'1' == 1` is false.
 - `<` `<=` `>` `>=` are defined for number–number and string–string (lexicographic by Unicode scalar value). Anything else is a **render error**, never a silent `false`.
 - `!`, `&&` and `||` take truthiness and return `bool`.
-- **Truthiness [D-5]:** falsy values are `false`, `null`, `0`, `0.0`, `NaN`, `""`, `[]`, `{}`, empty trusted HTML and empty slots. Everything else is truthy, **including `"0"`**, which deliberately differs from PHP.
+- **Truthiness [D-5, revised 0.7]:** PHP's. Falsy values are `false`, `null`, `0`, `0.0`, `""`, `"0"`, `[]` and `{}`. Everything else is truthy, including `NaN`, `"0.0"`, and trusted HTML, attribute bags and slots, which are objects in Blade.
 
 ### 3.8 Helper functions and built-in methods
 
@@ -206,13 +209,14 @@ Errors name the template, line and column, and the full path that failed, e.g. `
   - Overflow is an error, not a panic or wrap (`i64::MIN.abs()`).
   - Methods take no closures, so there is no `map`/`filter`; compute those in Rust.
   - An unknown method is an error that lists the type's methods.
-- Core helpers that ship with the engine: `json(v)` (returns a string) and `format(spec, args…)`.
+- Core helpers that ship with the engine: `json(v)` (returns a string), `format(spec, args…)`, and PHP's `number_format(number, decimals?, decimal_separator?, thousands_separator?)` and `round(number, places?)` (0.7).
+  - **`number_format` and `round` are PHP's**, with PHP 8.4's rounding (halves away from zero, decided in floating point, so `round(1.005, 2)` is `1.01`), checked against PHP 8.5 on 17,620 values (`tests/php-numbers`). An integer keeps all its digits in `number_format`, as in PHP; `round` returns a float, as in PHP.
   - **`format` is Rust's `format!` at render time [D-10]**, for example `format('{:.2}', price)` or `format('{:>8} {}', qty, unit)`.
   - It supports positional `{}` and `{0}`, fill and alignment, `+`, `#`, `0`, width, precision, and the types `x X o b e E`.
   - The value is formatted by std with the same flags, so the output is what `format!` prints: `tests/format.rs` checks every form against the macro.
   - Not supported: named or inline arguments, `width$` and `.*`, and `{:?}`. Width and precision are limited to 1,000.
   - Like `format!`, an unused argument is an error. Null is an error too: Rust has no null, so give a default with `??`.
-- RustBlade 0.1's helpers `upper`, `lower`, `length` and `number_format` became `to_uppercase()`, `to_lowercase()`, `len()` and `format` in 0.2. Calling an old name is an error that names its replacement.
+- RustBlade 0.1's helpers `upper`, `lower` and `length` became `to_uppercase()`, `to_lowercase()` and `len()` in 0.2. Calling an old name is an error that names its replacement. (`number_format` was removed in 0.2 and is back in 0.7, as PHP's.)
 - Framework helpers (`url`, `asset`, `config`, `old`, `csrf_token`, `vite`, …) are registered by the adapter (§5.10).
 
 ---
@@ -221,7 +225,7 @@ Errors name the template, line and column, and the full path that failed, e.g. `
 
 - **Standalone:** `engine.render("users.index", &data)` where `data: impl Serialize` serialises to a map, or `context! { user, title => "Users" }`.
 - **Laravel Rust:** the adapter builds the context from `Template::data_layers()`: shared < request < view < markup (markup becomes trusted HTML).
-- **Scopes:** a stack. `@foreach` introduces `loop` and its loop variables, and these do **not** leak after `@endforeach`. Includes see the caller's scope plus their extra data (§5.6). Components see only their own data plus globals (§7.6).
+- **Scopes:** a stack. `@foreach` introduces `loop` and its loop variables. As in PHP, the loop variables keep their last values after `@endforeach` (0.7; compiled templates, where `@foreach` is a Rust `for` loop, don't). Includes see the caller's scope plus their extra data (§5.6). Components see only their own data plus globals (§7.6).
 - **Reserved names:** `loop` (inside loops), `slot` and `attributes` (inside components). Method names on built-in values are Blade's camelCase names (§3.8). Data with these names is shadowed in those scopes.
 
 ---
@@ -260,7 +264,7 @@ Errors name the template, line and column, and the full path that failed, e.g. `
 @endswitch
 ```
 
-**[D-7] Proposed: no fall-through.** Adjacent `@case`s with no body between them share the next body (the common use of fall-through). `@break` inside a `@case` is accepted and optional. A case body that is not followed by `@break` does **not** fall into the next case. `rustblade check` warns on `.blade.php` input whose behaviour would differ.
+**[D-7, revised 0.7] Fall-through, as in PHP.** A case without a final `@break` goes on into the next case's body, and the last case into `@default`'s; adjacent `@case`s therefore share a body. A `@break` inside a case (in an `@if`, say) leaves the switch. The first label must be a `@case`: Blade's compiled PHP fails when `@default` comes first, so RustBlade refuses it.
 
 ### 5.2 Loops (M2)
 
@@ -317,7 +321,7 @@ Errors name the template, line and column, and the full path that failed, e.g. `
 
 ### 5.5 JSON (M2)
 
-`@json(value)` outputs JSON with `<`, `>`, `&` and `'`, and `"` inside strings, written as `\u003C`-style escapes (Blade's `JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT`). It is safe inside `<script>` and inside **single-quoted** attributes. It is **not** safe inside a double-quoted attribute, because the JSON's own quotes would end the attribute; use `@js` there. `@js(value)` emits Laravel Rust's `` JSON.parse(`…`) `` form (the same escaping as `laravel::view::js`), which is safe in `<script>` and in attributes with either quote style. Both are verified in Chromium, Firefox and WebKit by `tests/browser` (SECURITY.md §10).
+`@json(value)` outputs what Blade's `@json` outputs, byte for byte (0.7): PHP's `json_encode` with `<`, `>`, `&` and `'`, and `"` inside strings, written as `\u003C`-style escapes (`JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT`), `/` as `\/`, characters outside ASCII as `\u00e9`-style escapes, and floats as PHP writes them. It is safe inside `<script>` and inside **single-quoted** attributes. It is **not** safe inside a double-quoted attribute, because the JSON's own quotes would end the attribute; use `@js` there. `@js(value)` outputs what Laravel's `Js::from` outputs (0.7; until then Laravel Rust's `` JSON.parse(`…`) `` form): a string as `'…'`, a list or map as `JSON.parse('…')` (`[]` and `{}` when empty), numbers, booleans and `null` as they are, with every quote and markup character escaped, so it is safe in `<script>` and in attributes with either quote style. Both are verified in Chromium, Firefox and WebKit by `tests/browser` (SECURITY.md §10).
 
 ### 5.6 Includes (M3)
 
@@ -402,7 +406,9 @@ Layout:
 @stack('scripts')
 ```
 
-`@stack` output is assembled **after** the whole render, so a `@push` from a view rendered after the `@stack` (for example a partial in the body) still appears. This deliberately improves on Blade's ordering.
+`@stack` prints what has been pushed **before** it, as in Blade (0.7; until then RustBlade filled stacks after the whole render). A page renders before its layout, so a layout's stacks hold the page's pushes, including those from its partials and components; a push from a view rendered after the `@stack` doesn't reach it.
+
+`@push('name', content)` and `@prepend('name', content)`, Blade's inline form, push `content` without a closing directive; it prints as `{!! !!}` prints it (0.7).
 
 - Order: prepends, newest first (as in Blade), then pushes in order.
 - `@once` and `@pushOnce('stack')` are keyed by their source location, per render; `@pushOnce('stack', key)` and `@prependOnce('stack', key)` by the key.
@@ -619,13 +625,13 @@ Every parse and render error carries the template name, file path (or embedded p
 
 | ID | Decision | Outcome |
 |---|---|---|
-| D-1 | Can `{!! !!}` print plain strings? | **No**: trusted HTML only, with a per-engine opt-out (`RawOutput::AllowStrings`) |
+| D-1 | Can `{!! !!}` print plain strings? | **No**: trusted HTML only, with a per-engine opt-out (`RawOutput::AllowStrings`); **0.7**: strings written in the template itself (`{!! '<br>' !!}`) print as they are |
 | D-2 | Arithmetic / concatenation in v0.1 | **Left out**; may be added later as a backwards-compatible extension |
 | D-3 | Missing variable / key | **Error**, located; `??`, `?.` and `@isset` provide leniency |
-| D-4 | Printing booleans | `true` / `false` |
-| D-5 | Is `"0"` falsy? | **Truthy** |
+| D-4 | Printing booleans | `true` / `false`; **revised 0.7**: `1` / nothing, as PHP |
+| D-5 | Is `"0"` falsy? | **Truthy**; **revised 0.7**: falsy, as PHP |
 | D-6 | Method calls | **As in Blade**: Blade's attribute-bag and slot methods with Blade's camelCase names; no methods on application data (the spec forbids it) |
-| D-7 | `@switch` fall-through | **None**; adjacent empty cases share a body |
+| D-7 | `@switch` fall-through | **None**; **revised 0.7**: falls through, as PHP |
 | D-8 | Whitespace | Remove lines that hold only structural directives |
 | D-9 | Prop naming | **As in Blade**: kebab-case attributes → camelCase props (`user-id` → `userId`) |
 | D-11 (R-8) | Arbitrary Rust in templates (2026-12-04) | **Opt-in compiled templates** (`#[derive(Template)]`, feature `derive`): `{{ }}` and directive arguments are Rust, checked by the compiler. D-6 (no methods on application data) now applies to runtime templates only. See `docs/COMPILED.md` |

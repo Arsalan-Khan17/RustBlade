@@ -74,7 +74,8 @@ fn prints_each_kind_of_value() {
         &context,
     )
     .unwrap();
-    assert_eq!(html, "[][true][false][-42][1.5][2][plain]");
+    // As PHP prints them: `true` is `1`, `false` nothing.
+    assert_eq!(html, "[][1][][-42][1.5][2][plain]");
 }
 
 #[test]
@@ -142,7 +143,7 @@ fn raw_output_prints_scalars_which_cannot_carry_markup() {
         &context! { a => 1, b => true, c => Option::<String>::None },
     )
     .unwrap();
-    assert_eq!(html, "1true");
+    assert_eq!(html, "11");
 }
 
 #[test]

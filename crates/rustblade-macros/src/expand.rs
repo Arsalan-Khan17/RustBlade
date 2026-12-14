@@ -160,7 +160,7 @@ fn expand_view_in(args: ViewArgs, root: PathBuf) -> syn::Result<TokenStream2> {
     Ok(quote! {
         {
             #[allow(unused_imports)]
-            use ::rustblade::compiled::{EchoDisplay as _, EchoFallback as _, EchoHtml as _};
+            use ::rustblade::compiled::{EchoDisplay as _, EchoFallback as _, EchoHtml as _, EchoPhp as _};
             #tracked
             #(#lets)*
             let mut __rb = ::rustblade::compiled::Render::new(#fragment);
@@ -253,7 +253,7 @@ pub(crate) fn expand_derive(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 __out: &mut ::rustblade::compiled::Buffer,
                 __rb: &mut ::rustblade::compiled::Render,
             ) -> ::std::fmt::Result {
-                use ::rustblade::compiled::{EchoDisplay as _, EchoFallback as _, EchoHtml as _};
+                use ::rustblade::compiled::{EchoDisplay as _, EchoFallback as _, EchoHtml as _, EchoPhp as _};
                 #tracked
                 #body
                 ::std::result::Result::Ok(())
@@ -1022,7 +1022,6 @@ impl Parser<'_> {
                 let subject = self.need_args(&token, name)?;
                 let mut cases: Vec<(Vec<String>, Vec<Node>)> = Vec::new();
                 let mut default = None;
-                let mut patterns: Vec<String> = Vec::new();
                 let (lead, (mut found, mut found_token)) =
                     self.until(&token, name, &["case", "default", "endswitch"])?;
                 if lead
@@ -1034,33 +1033,43 @@ impl Parser<'_> {
                         "only `@case` and `@default` may follow `@switch`",
                     ));
                 }
+                if found == "default" {
+                    return Err(self.error_at(
+                        found_token.span,
+                        "a `@switch` must start with a `@case`: Blade's compiled PHP fails when `@default` comes first",
+                    ));
+                }
+                // Each case in source order, with whether its body ends with `@break`.
+                let mut written: Vec<(String, Vec<Node>, bool)> = Vec::new();
                 loop {
                     match found.as_str() {
                         "case" => {
-                            patterns.push(self.need_args(&found_token, "case")?);
+                            let pattern = self.need_args(&found_token, "case")?;
                             let (body, next) =
                                 self.until(&token, name, &["case", "default", "endswitch"])?;
-                            let body = strip_case_break(body);
-                            // Adjacent `@case`s with nothing between them share the next body.
-                            if !body
-                                .iter()
-                                .all(|n| matches!(n, Node::Text(t) if t.trim().is_empty()))
-                            {
-                                cases.push((std::mem::take(&mut patterns), body));
-                            }
+                            let (body, breaks) = strip_case_break(body);
+                            written.push((pattern, body, breaks));
                             (found, found_token) = next;
                         }
                         "default" => {
                             let (body, next) = self.until(&token, name, &["endswitch"])?;
-                            default = Some(strip_case_break(body));
+                            default = Some(strip_case_break(body).0);
                             (found, found_token) = next;
                         }
                         _ => break,
                     }
                 }
-                if !patterns.is_empty() {
-                    cases.push((patterns, Vec::new()));
+                // As in PHP, a case without a final `@break` goes on into the next case's
+                // body, and the last one into `@default`'s.
+                let mut following = default.clone().unwrap_or_default();
+                for (pattern, mut body, breaks) in written.into_iter().rev() {
+                    if !breaks {
+                        body.extend(following.iter().cloned());
+                    }
+                    following.clone_from(&body);
+                    cases.push((vec![pattern], body));
                 }
+                cases.reverse();
                 Node::Switch {
                     subject,
                     cases,
@@ -1196,7 +1205,20 @@ impl Parser<'_> {
                     "pushOnce" => "endPushOnce",
                     _ => "endPrependOnce",
                 };
-                let body = self.until(&token, name, &[end])?.0;
+                // `@push('scripts', '<script …>')`: Blade's inline form, with no closing
+                // directive; the content prints as `{!! !!}` prints it. An empty string is
+                // the block form, as in Blade.
+                let inline = matches!(name, "push" | "prepend")
+                    && !matches!(key.as_str(), "" | "\"\"" | "''");
+                let body = if inline {
+                    vec![Node::Echo {
+                        expr: key.clone(),
+                        raw: true,
+                        at,
+                    }]
+                } else {
+                    self.until(&token, name, &[end])?.0
+                };
                 let once = name.ends_with("Once").then_some(key);
                 Node::Push {
                     kind: if name.starts_with("prepend") {
@@ -1501,14 +1523,17 @@ impl Parser<'_> {
 
 /// Removes a trailing `@break` from a `@case` body: a match arm ends by itself, and a `break`
 /// there would leave an enclosing loop.
-fn strip_case_break(mut body: Vec<Node>) -> Vec<Node> {
-    while matches!(body.last(), Some(Node::Text(t)) if t.trim().is_empty()) {
-        body.pop();
+/// Removes a case's final `@break`, and says whether there was one.
+fn strip_case_break(mut body: Vec<Node>) -> (Vec<Node>, bool) {
+    let mut end = body.len();
+    while matches!(body[..end].last(), Some(Node::Text(t)) if t.trim().is_empty()) {
+        end -= 1;
     }
-    if matches!(body.last(), Some(Node::Break(None, _))) {
-        body.pop();
+    if matches!(body[..end].last(), Some(Node::Break(None, _))) {
+        body.truncate(end - 1);
+        return (body, true);
     }
-    body
+    (body, false)
 }
 
 /// `'partials.nav', rest`: the quoted name (either quote style) and the text after its comma.
@@ -1996,6 +2021,12 @@ impl Generator {
                 raw: true,
                 at,
             } => {
+                // `{!! "<b>x</b>" !!}`: a string written in the template prints as it is, as
+                // in Blade and runtime templates; it is as trusted as the template's text.
+                if let Ok(text) = syn::parse_str::<LitStr>(expr.trim()) {
+                    let text = text.value();
+                    return Ok(quote! { __out.push_str(#text); });
+                }
                 let expr = self.expr(expander, expr, *at)?;
                 quote! { ::rustblade::compiled::raw(__out, &(#expr)); }
             }
@@ -2346,7 +2377,8 @@ impl Generator {
                 }
                 code
             }
-            Node::Stack(name) => quote! { __out.stack(#name); },
+            // What has been pushed so far, as in Blade.
+            Node::Stack(name) => quote! { __rb.stack_into(__out, #name); },
             Node::Once(body, at) => {
                 let id = format!("@once@{}:{}", at.file, at.offset);
                 let body = self.nodes(expander, body, file)?;

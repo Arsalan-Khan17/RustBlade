@@ -61,35 +61,56 @@ fn unless_isset_and_empty() {
     assert_eq!(check("@empty(missing) empty @endempty"), "empty");
     assert_eq!(
         check("@empty(zero) empty @else full @endempty"),
-        "full",
-        "\"0\" is truthy (D-5)"
+        "empty",
+        "\"0\" is falsy, as in PHP"
     );
 }
 
 #[test]
-fn switch_without_fall_through() {
+fn switch_falls_through_as_php_does() {
+    // A case without `@break` goes on into the next case's body, as in PHP's `switch`.
     let source = "@switch(role) @case('admin') Admin @case('editor') @case('author') Writer @break @default Reader @endswitch";
+    let squash = |html: String| html.split_whitespace().collect::<Vec<_>>().join(" ");
     assert_eq!(
-        render(source, &context! { role => "admin" }).trim(),
-        "Admin"
+        squash(render(source, &context! { role => "admin" })),
+        "Admin Writer"
     );
     assert_eq!(
-        render(source, &context! { role => "author" }).trim(),
+        squash(render(source, &context! { role => "author" })),
         "Writer"
     );
     assert_eq!(
-        render(source, &context! { role => "editor" }).trim(),
+        squash(render(source, &context! { role => "editor" })),
         "Writer"
     );
     assert_eq!(
-        render(source, &context! { role => "guest" }).trim(),
+        squash(render(source, &context! { role => "guest" })),
         "Reader"
     );
+    // The last case falls into `@default`.
+    let into_default = "@switch(n) @case(1) one @default other @endswitch";
+    assert_eq!(
+        squash(render(into_default, &context! { n => 1 })),
+        "one other"
+    );
     // Cases compare with `==`: no coercion between strings and numbers.
-    let numbers = "@switch(n) @case(1) one @case('1') string @endswitch";
+    let numbers = "@switch(n) @case(1) one @break @case('1') string @endswitch";
     assert_eq!(render(numbers, &context! { n => 1 }).trim(), "one");
     assert_eq!(render(numbers, &context! { n => "1" }).trim(), "string");
     assert_eq!(render(numbers, &context! { n => 2 }).trim(), "");
+}
+
+#[test]
+fn a_switch_starts_with_a_case() {
+    // Blade's compiled PHP fails when `@default` comes first.
+    let error = fail(
+        "@switch(n) @default x @case(1) one @endswitch",
+        &context! { n => 1 },
+    );
+    assert!(
+        error.message().contains("must start with a `@case`"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -162,7 +183,8 @@ fn loop_metadata_matches_blade() {
     let source = "@foreach(items as item)[{{ loop.index }} {{ loop.iteration }} {{ loop.remaining }} {{ loop.count }} {{ loop.first }} {{ loop.last }} {{ loop.even }} {{ loop.odd }} {{ loop.depth }}]@endforeach";
     assert_eq!(
         render(source, &context! { items => vec!["a", "b", "c"] }),
-        "[0 1 2 3 true false false true 1][1 2 1 3 false false true false 1][2 3 0 3 false true false true 1]"
+        // Booleans print as PHP prints them: `1`, or nothing.
+        "[0 1 2 3 1   1 1][1 2 1 3   1  1][2 3 0 3  1  1 1]"
     );
 }
 
@@ -184,15 +206,33 @@ fn nested_loops_see_their_parent() {
 }
 
 #[test]
-fn loop_variables_do_not_leak_and_shadow_the_context() {
+fn loop_variables_keep_their_last_value_as_in_php() {
     let source = "{{ item }}|@foreach(items as item){{ item }}@endforeach|{{ item }}";
     assert_eq!(
-        render(source, &context! { item => "outer", items => vec!["in"] }),
-        "outer|in|outer"
+        render(
+            source,
+            &context! { item => "outer", items => vec!["a", "b"] }
+        ),
+        "outer|ab|b"
+    );
+    assert_eq!(
+        render(
+            "@foreach(map as k => v)@endforeach{{ k }}={{ v }}",
+            &context! { map => context! { x => 1, y => 2 } }
+        ),
+        "y=2"
+    );
+    // After `@break`, the item it broke on; after no iteration, the variable is unchanged.
+    assert_eq!(
+        render(
+            "@foreach(items as n)@break(n == 2)@endforeach{{ n }}",
+            &context! { items => vec![1, 2, 3] }
+        ),
+        "2"
     );
     let error = fail(
         "@foreach(items as item)@endforeach{{ item }}",
-        &context! { items => vec![1] },
+        &context! { items => Vec::<i32>::new() },
     );
     assert_eq!(error.message(), "undefined variable `item`");
 }
@@ -303,16 +343,17 @@ fn json_js_and_method() {
     let (lt, gt) = (format!("{}u003C", '\\'), format!("{}u003E", '\\'));
     assert_eq!(
         render("@json(data)", &ctx),
-        format!(r#"{{"name":"{lt}/script{gt}","n":1}}"#)
+        // `/` is `\/`, as PHP's json_encode writes it.
+        format!(r#"{{"name":"{lt}\/script{gt}","n":1}}"#)
     );
-    assert_eq!(render("@js(data.n)", &ctx), "JSON.parse(`1`)");
+    assert_eq!(render("@js(data.n)", &ctx), "1");
     assert_eq!(
         render("@method(verb)", &ctx),
         r#"<input type="hidden" name="_method" value="PUT">"#
     );
     assert_eq!(
         render("{{ json(data) }}", &ctx),
-        r#"{&quot;name&quot;:&quot;&lt;/script&gt;&quot;,&quot;n&quot;:1}"#
+        r#"{&quot;name&quot;:&quot;&lt;\/script&gt;&quot;,&quot;n&quot;:1}"#
     );
 }
 

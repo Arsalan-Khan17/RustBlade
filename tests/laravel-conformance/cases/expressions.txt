@@ -94,3 +94,7 @@ Operators, comparisons and the conditional operator, inside echoes and condition
 @if($a === $b)same @endif
 === compare-lists {"a": [1, 2], "b": [1, 2]}
 @if($a == $b)same @else differ @endif
+=== truthy-string-zero-float {"v": "0.0"}
+@if($v)truthy @else falsy @endif
+=== elvis-string-zero {"v": "0"}
+<p>{{ $v ?: 'empty' }}</p>

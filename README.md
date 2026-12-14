@@ -82,10 +82,10 @@ Data: `title => "Tom & Jerry <3"`, `body => Html::trusted("<em>Trusted</em> mark
 <h1>Tom &amp; Jerry &lt;3</h1>
 <div><em>Trusted</em> markup</div>
 
-<p>3 items, active: true, nothing: ""</p>
+<p>3 items, active: 1, nothing: ""</p>
 ```
 
-`{{ }}` escapes. `{!! !!}` prints only values marked as trusted in Rust with `rustblade::Html::trusted`; a plain string there is a render error, not unescaped output.
+`{{ }}` escapes, and prints values as PHP does: `true` as `1`, `false` and `None` as nothing. `{!! !!}` prints values marked as trusted in Rust with `rustblade::Html::trusted`, and strings written in the template itself (`{!! '<br>' !!}`); a string from data there is a render error, not unescaped output.
 
 <!-- example: expressions -->
 ### Expressions
@@ -103,7 +103,7 @@ Data: `user => { name: "Ada", address: null, posts: ["One", "Two", "Three"], ban
 <p>Guest</p>
 <p>No city</p>
 <p>ADA wrote 3 posts; the latest is Three.</p>
-<p>true 4.57 5</p>
+<p>1 4.57 5</p>
 ```
 
 Values have Rust's standard methods, with Rust's names and behaviour: `to_uppercase()`, `len()`, `trim()`, `contains(..)`, `round()`, `join(..)` and more (`docs/SYNTAX.md` §3.8). `format(spec, …)` is Rust's `format!` at render time. A missing key is an error unless `??` or `?.` handles it. There is no arithmetic or string concatenation in runtime templates; compute such values in Rust, or use [compiled templates](#compiled-templates-any-rust-in-).
@@ -236,12 +236,12 @@ Data: `user => { name: "Ada </script>", admin: false }`, `settings => { theme: "
 
 ```html
 <script>
-    const user = {"name":"Ada \u003C/script\u003E","admin":false};
+    const user = {"name":"Ada \u003C\/script\u003E","admin":false};
 </script>
-<div x-data="{ settings: JSON.parse(`{\u0022theme\u0022:\u0022dark\u0022}`) }"></div>
+<div x-data="{ settings: JSON.parse('{\u0022theme\u0022:\u0022dark\u0022}') }"></div>
 ```
 
-`@json` is safe inside `<script>`; `@js` is also safe inside attributes with either quote style.
+`@json` is safe inside `<script>`; `@js` is also safe inside attributes with either quote style. Both write exactly what Laravel writes.
 
 <!-- example: escaping -->
 ### Escaping Blade syntax
@@ -362,25 +362,36 @@ Layouts can extend layouts. `@hasSection('name')` is the opposite of `@sectionMi
 <!-- example: stacks -->
 ### Stacks
 
+`resources/views/charts.blade.rs`
+
 ```blade
-<head>
-@stack('scripts')
-</head>
+@extends('layouts.page')
 @push('scripts')
 <script src="/app.js"></script>
 @endpush
 @prepend('scripts')
 <script src="/vendor.js"></script>
 @endprepend
+@section('content')
 @foreach(charts as chart)
 @pushOnce('scripts')
 <script src="/chart.js"></script>
 @endPushOnce
 <canvas id="chart-{{ chart }}"></canvas>
 @endforeach
+@endsection
 ```
 
-Data: `charts => [1, 2, 3]`.
+`resources/views/layouts/page.blade.rs`
+
+```blade
+<head>
+@stack('scripts')
+</head>
+@yield('content')
+```
+
+Data: `charts => [1, 2, 3]`. Rendering `charts`:
 
 ```html
 <head>
@@ -395,7 +406,7 @@ Data: `charts => [1, 2, 3]`.
 
 ```
 
-Stacks are assembled after the whole page renders, so a `@push` below the `@stack`, or in a partial or component, still arrives. `@once … @endonce` works the same way for plain output.
+As in Blade, `@stack` prints what has been pushed before it. A page renders before its layout, so the layout's stacks hold the page's pushes, including those from its partials and components. A push below a `@stack` in the same view doesn't reach it. `@once … @endonce` prints its content the first time only.
 
 <!-- example: fragments -->
 ### Fragments

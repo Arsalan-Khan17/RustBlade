@@ -2,6 +2,9 @@
 source: crates/rustblade-cli/tests/cli.rs
 expression: html
 ---
+
+
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -49,7 +52,7 @@ expression: html
     </form>
 
     </main>
-        <script>window.users = [{"id":1,"name":"Ada","role":"admin","teams":["a"],"verified":true},{"id":2,"name":"\u003Cb\u003EBob\u003C/b\u003E","role":"member","teams":["a","b"],"verified":false}];</script>
+        <script>window.users = [{"id":1,"name":"Ada","role":"admin","teams":["a"],"verified":true},{"id":2,"name":"\u003Cb\u003EBob\u003C\/b\u003E","role":"member","teams":["a","b"],"verified":false}];</script>
 
 </body>
 </html>

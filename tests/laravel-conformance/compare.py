@@ -16,28 +16,14 @@ from html.parser import HTMLParser
 
 # Differences that are decisions, each documented in docs/COMPATIBILITY.md §4.
 KNOWN = {
-    "echo": "`{{ true }}` prints `true`, not `1` (D-4)",
-    "json": "`@json` doesn't escape `/`; `@js` uses Laravel Rust's JSON.parse(`...`) form for strings",
     "prop-escaping": "an echo inside a quoted component attribute is escaped once; Blade escapes it twice when the prop is printed",
-    "rounding": "Rust's format! rounds the exact binary value, halves to even (D-10); `rustblade migrate` warns at each number_format it converts",
     # Small cases (cases/*.txt).
     "attributes--class-duplicate": "a class listed with and without a key prints once; Blade prints it twice (the same class list)",
     "attributes--class-escapes": "`@class` escapes the class names; Blade prints them unescaped",
     "attributes--style-escapes": "`@style` escapes the styles; Blade prints them unescaped",
-    "conditionals--switch-default-first": "Blade's compiled PHP needs a `@case` first and fails; RustBlade accepts `@default` anywhere",
-    "echo--raw-literal": "`{!! !!}` prints only trusted HTML and scalars, not strings (D-1)",
-    "expressions--truthy-string-zero": "\"0\" is truthy (D-5)",
-    "json--json-encode-function": "`json()` returns a string, which `{!! !!}` doesn't print (D-1)",
-    "json--json-slash": "`@json` doesn't escape `/`",
-    "json--json-string-html": "`@json` doesn't escape `/`",
-    "json--json-string-unicode": "`@json` writes non-ASCII characters as they are; PHP writes \\u escapes (the same JavaScript value)",
-    "json--js-bool": "`@js` always uses the JSON.parse(`...`) form; Laravel prints scalars as they are (the same JavaScript value)",
-    "json--js-int": "`@js` always uses the JSON.parse(`...`) form",
-    "json--js-null": "`@js` always uses the JSON.parse(`...`) form",
-    "json--js-list": "`@js` uses JSON.parse with a template literal; Laravel uses a '...' string",
-    "json--js-object": "`@js` uses JSON.parse with a template literal; Laravel uses a '...' string",
-    "json--js-string": "`@js` uses the JSON.parse(`...`) form for strings",
-    "stacks--stack-before-push": "a stack shows pushes from the whole render, including later ones (§4 item 5)",
+    "echo--raw-from-data": "`{!! !!}` prints a string from data only when it is trusted HTML (D-1)",
+    "json--json-encode-function": "`json()` returns a string from data, which `{!! !!}` doesn't print (D-1)",
+    "stacks--push-inline-from-data": "inline `@push` content follows `{!! !!}`'s rule for strings from data (D-1)",
 }
 
 LEVELS = ["identical", "whitespace", "parsed", "both-error", "different"]

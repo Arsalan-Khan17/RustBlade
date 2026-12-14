@@ -51,3 +51,13 @@
 <script>var v = {!! json_encode($v) !!};</script>
 === json-in-attribute-escaped {"v": {"a": "x\"y"}}
 <div data-v="{{ json_encode($v) }}"></div>
+=== json-floats {"v": [1.0, 1e25, 0.1, 1e-5, 2.5]}
+<script>var v = @json($v);</script>
+=== js-list-markup {"v": ["<b>", "it's", "a/b"]}
+<div x-data="{ v: @js($v) }"></div>
+=== js-float {"v": 2.5}
+<div x-data="{ v: @js($v) }"></div>
+=== js-empty-list {"v": []}
+<div x-data="{ v: @js($v) }"></div>
+=== js-unicode {"v": "Ünï"}
+<div x-data="{ v: @js($v) }"></div>

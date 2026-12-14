@@ -177,8 +177,8 @@ fn with_arguments(lower: &str) -> Option<(&'static str, usize, usize)> {
         "includewhen" => ("includeWhen", 2, 3),
         "includeunless" => ("includeUnless", 2, 3),
         "includefirst" => ("includeFirst", 1, 2),
-        "push" => ("push", 1, 1),
-        "prepend" => ("prepend", 1, 1),
+        "push" => ("push", 1, 2),
+        "prepend" => ("prepend", 1, 2),
         "pushonce" => ("pushOnce", 1, 2),
         "prependonce" => ("prependOnce", 1, 2),
         "pushif" => ("pushIf", 2, 2),
@@ -566,12 +566,19 @@ impl Migrator<'_> {
                 Some(args),
             ) => {
                 let canonical = with_arguments(lower).expect("listed").0;
-                split_arguments(args).and_then(|parts| {
-                    parts
+                split_arguments(args).and_then(|parts| match parts.as_slice() {
+                    // `@push('scripts', '<script …>')`, Blade's inline form: the content is
+                    // an expression.
+                    [stack, content] if matches!(lower, "push" | "prepend") => view_name(stack)
+                        .and_then(|stack| {
+                            translate_for(content, Target::Compiled)
+                                .map(|content| format!("@{canonical}({stack}, {content})"))
+                        }),
+                    _ => parts
                         .iter()
                         .map(|part| view_name(part))
                         .collect::<Result<Vec<_>, _>>()
-                        .map(|names| format!("@{canonical}({})", names.join(", ")))
+                        .map(|names| format!("@{canonical}({})", names.join(", "))),
                 })
             }
             ("csrf", None) => {
