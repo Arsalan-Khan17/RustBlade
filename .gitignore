@@ -12,3 +12,4 @@
 
 # Laravel conformance run (tests/laravel-conformance/run.sh)
 /tests/laravel-conformance/build/
+/tests/laravel-conformance/runner/target/
