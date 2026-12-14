@@ -1,0 +1,200 @@
+@if, @unless, @isset, @empty and @switch.
+
+=== if-true {"a": true}
+@if($a)
+<p>yes</p>
+@endif
+=== if-false {"a": false}
+@if($a)
+<p>yes</p>
+@endif
+<p>end</p>
+=== if-else {"a": false}
+@if($a)
+<p>yes</p>
+@else
+<p>no</p>
+@endif
+=== elseif-chain {"n": 2}
+@if($n === 1)
+<p>one</p>
+@elseif($n === 2)
+<p>two</p>
+@elseif($n === 3)
+<p>three</p>
+@else
+<p>many</p>
+@endif
+=== elseif-falls-to-else {"n": 9}
+@if($n === 1)
+<p>one</p>
+@elseif($n === 2)
+<p>two</p>
+@else
+<p>many</p>
+@endif
+=== nested-if {"a": true, "b": false}
+@if($a)
+<p>a</p>
+@if($b)
+<p>b</p>
+@else
+<p>not b</p>
+@endif
+@endif
+=== inline-if {"a": true}
+<p>@if($a)on @else off @endif</p>
+=== inline-if-glued {"a": true}
+<p>[@if($a)on@endif]</p>
+=== if-space-before-paren {"a": true}
+@if ($a)
+<p>spaced</p>
+@endif
+=== if-indented {"a": true}
+<div>
+    @if($a)
+        <p>indented</p>
+    @endif
+</div>
+=== if-uppercase-endif {"a": true}
+@if($a)
+<p>x</p>
+@endIf
+=== unless-false {"a": false}
+@unless($a)
+<p>shown</p>
+@endunless
+=== unless-true {"a": true}
+@unless($a)
+<p>hidden</p>
+@endunless
+<p>end</p>
+=== unless-else {"a": true}
+@unless($a)
+<p>no</p>
+@else
+<p>else</p>
+@endunless
+=== isset-set {"a": "x"}
+@isset($a)
+<p>set</p>
+@endisset
+=== isset-null {"a": null}
+@isset($a)
+<p>set</p>
+@endisset
+<p>end</p>
+=== isset-missing
+@isset($a)
+<p>set</p>
+@endisset
+<p>end</p>
+=== isset-property {"user": {"nick": "ada"}}
+@isset($user->nick)
+<p>{{ $user->nick }}</p>
+@endisset
+=== isset-missing-property {"user": {}}
+@isset($user->nick)
+<p>nick</p>
+@endisset
+<p>end</p>
+=== isset-empty-string {"a": ""}
+@isset($a)
+<p>set</p>
+@endisset
+=== empty-empty-list {"a": []}
+@empty($a)
+<p>empty</p>
+@endempty
+=== empty-full-list {"a": [1]}
+@empty($a)
+<p>empty</p>
+@endempty
+<p>end</p>
+=== empty-missing
+@empty($a)
+<p>empty</p>
+@endempty
+=== empty-zero {"a": 0}
+@empty($a)
+<p>empty</p>
+@endempty
+=== empty-string {"a": ""}
+@empty($a)
+<p>empty</p>
+@endempty
+=== empty-false {"a": false}
+@empty($a)
+<p>empty</p>
+@endempty
+=== switch-first {"role": "admin"}
+@switch($role)
+    @case('admin')
+        <p>A</p>
+        @break
+    @case('editor')
+        <p>E</p>
+        @break
+    @default
+        <p>D</p>
+@endswitch
+=== switch-default {"role": "guest"}
+@switch($role)
+    @case('admin')
+        <p>A</p>
+        @break
+    @default
+        <p>D</p>
+@endswitch
+=== switch-shared-body {"role": "author"}
+@switch($role)
+    @case('editor')
+    @case('author')
+        <p>writer</p>
+        @break
+    @default
+        <p>reader</p>
+@endswitch
+=== switch-no-match-no-default {"role": "x"}
+@switch($role)
+    @case('a')
+        <p>A</p>
+        @break
+@endswitch
+<p>end</p>
+=== switch-integers {"n": 2}
+@switch($n)
+    @case(1)
+        <p>one</p>
+        @break
+    @case(2)
+        <p>two</p>
+        @break
+@endswitch
+=== switch-last-case-no-break {"n": 2}
+@switch($n)
+    @case(1)
+        <p>one</p>
+        @break
+    @case(2)
+        <p>two</p>
+@endswitch
+=== switch-default-first {"n": 2}
+@switch($n)
+    @default
+        <p>other</p>
+        @break
+    @case(2)
+        <p>two</p>
+        @break
+@endswitch
+=== switch-in-loop {"items": ["a", "b", "c"]}
+@foreach($items as $item)
+@switch($item)
+    @case('b')
+        <p>B!</p>
+        @break
+    @default
+        <p>{{ $item }}</p>
+@endswitch
+@endforeach

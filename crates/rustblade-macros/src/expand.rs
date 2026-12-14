@@ -562,7 +562,7 @@ impl Expander {
 
     fn valid_name(name: &str) -> bool {
         !name.is_empty()
-            && name.split('.').all(|part| {
+            && name.split(['.', '/']).all(|part| {
                 !part.is_empty()
                     && part
                         .chars()
@@ -707,12 +707,12 @@ impl Expander {
         let mut out = TokenStream2::new();
         let mut rendered = BTreeSet::new();
         // Each extending template runs in source order, as in Blade: a section renders where
-        // it is first defined, and everything else runs with its output discarded, so a
-        // `@push` outside the sections still fills its stack.
+        // it is first defined, and everything else runs and prints before the layout, as
+        // Blade's compiled `@extends` does (checked in tests/laravel-conformance).
         for (extending_file, extending_nodes) in &extending {
             for node in extending_nodes {
                 match node {
-                    Node::Extends { .. } | Node::Text(_) => {}
+                    Node::Extends { .. } => {}
                     Node::Section { name, .. } => {
                         let index = definitions
                             .iter()
@@ -722,17 +722,7 @@ impl Expander {
                             out.extend(self.section_buffer(generator, &definitions, index)?);
                         }
                     }
-                    other => {
-                        let code = generator.node(self, other, *extending_file)?;
-                        out.extend(quote! {
-                            {
-                                let mut __discard = ::rustblade::compiled::Buffer::new();
-                                #[allow(unused_variables)]
-                                let __out = &mut __discard;
-                                #code
-                            }
-                        });
-                    }
+                    other => out.extend(generator.node(self, other, *extending_file)?),
                 }
             }
         }

@@ -1,0 +1,92 @@
+@include and its variants, @each. Partials live under views/inc/.
+
+=== views/inc/hello.blade.php
+<p>Hello {{ $name ?? 'nobody' }}</p>
+=== views/inc/row.blade.php
+<li>{{ $item }}</li>
+=== views/inc/sees.blade.php
+<p>{{ $outer ?? 'no outer' }} {{ $inner ?? 'no inner' }}</p>
+=== views/inc/nested.blade.php
+<div>@include('inc.hello')</div>
+=== views/inc/sets.blade.php
+@foreach($items as $item)
+<i>{{ $item }}</i>
+@endforeach
+=== views/inc/empty.blade.php
+<p>nothing here</p>
+=== views/inc/loop.blade.php
+<p>{{ $loop->iteration ?? 'no loop' }}</p>
+=== views/inc/each-item.blade.php
+<li>{{ $key }}: {{ $entry }}</li>
+=== include-plain {"name": "Ada"}
+@include('inc.hello')
+=== include-inherits {"outer": "O"}
+@include('inc.sees')
+=== include-data
+@include('inc.hello', ['name' => 'Bob'])
+=== include-data-overrides {"name": "Ada"}
+@include('inc.hello', ['name' => 'Bob'])
+<p>{{ $name }}</p>
+=== include-data-variable {"who": "Cy"}
+@include('inc.hello', ['name' => $who])
+=== include-both {"outer": "O"}
+@include('inc.sees', ['inner' => 'I'])
+=== include-nested {"name": "Ada"}
+@include('inc.nested')
+=== include-in-loop {"items": ["a", "b"]}
+<ul>
+@foreach($items as $item)
+@include('inc.row')
+@endforeach
+</ul>
+=== include-sees-loop {"items": ["a", "b"]}
+@foreach($items as $item)
+@include('inc.loop')
+@endforeach
+=== include-inline {"name": "Ada"}
+<div>@include('inc.hello')</div>
+=== include-double-quotes {"name": "Ada"}
+@include("inc.hello")
+=== include-slash-name {"name": "Ada"}
+@include('inc/hello')
+=== include-missing
+@include('inc.does-not-exist')
+=== include-if-exists {"name": "Ada"}
+@includeIf('inc.hello')
+=== include-if-missing
+@includeIf('inc.does-not-exist')
+<p>after</p>
+=== include-if-data
+@includeIf('inc.hello', ['name' => 'Dee'])
+=== include-when-true {"show": true}
+@includeWhen($show, 'inc.hello', ['name' => 'W'])
+=== include-when-false {"show": false}
+@includeWhen($show, 'inc.hello', ['name' => 'W'])
+<p>after</p>
+=== include-unless-false {"hide": false}
+@includeUnless($hide, 'inc.hello', ['name' => 'U'])
+=== include-unless-true {"hide": true}
+@includeUnless($hide, 'inc.hello', ['name' => 'U'])
+<p>after</p>
+=== include-when-no-data {"show": true, "name": "Ada"}
+@includeWhen($show, 'inc.hello')
+=== include-first
+@includeFirst(['inc.does-not-exist', 'inc.empty'])
+=== include-first-first
+@includeFirst(['inc.empty', 'inc.hello'])
+=== include-first-data
+@includeFirst(['inc.nope', 'inc.hello'], ['name' => 'First'])
+=== include-first-none
+@includeFirst(['inc.nope', 'inc.nope2'])
+=== include-list-data {"items": ["x", "y"]}
+@include('inc.sets')
+=== include-dynamic-name {"view": "inc.empty"}
+@include($view)
+=== each-list {"items": ["a", "b"]}
+<ul>@each('inc.each-item', $items, 'entry')</ul>
+=== each-map {"__arrays": true, "items": {"x": 1, "y": 2}}
+<ul>@each('inc.each-item', $items, 'entry')</ul>
+=== each-empty-view {"items": []}
+<ul>@each('inc.each-item', $items, 'entry', 'inc.empty')</ul>
+=== each-empty-no-view {"items": []}
+<ul>@each('inc.each-item', $items, 'entry')</ul>

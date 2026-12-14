@@ -1,0 +1,96 @@
+Operators, comparisons and the conditional operator, inside echoes and conditions.
+
+=== equal-strict {"a": "x"}
+@if($a === 'x')yes @else no @endif
+=== equal-loose {"a": "x"}
+@if($a == 'x')yes @else no @endif
+=== not-equal {"a": "x"}
+@if($a !== 'y')yes @else no @endif
+=== not-equal-angle {"a": "x"}
+@if($a <> 'y')yes @else no @endif
+=== int-vs-float {"a": 1, "b": 1.0}
+@if($a == $b)eq @else ne @endif
+=== less {"a": 2, "b": 3}
+@if($a < $b)lt @endif @if($a <= $b)le @endif @if($a > $b)gt @endif @if($a >= $b)ge @endif
+=== less-equal-same {"a": 3}
+@if($a <= 3)le @endif @if($a >= 3)ge @endif
+=== string-compare {"a": "apple", "b": "banana"}
+@if($a < $b)before @else after @endif
+=== negative-literal {"a": -1}
+@if($a < 0)negative @endif
+=== and-or {"a": true, "b": false}
+@if($a && $b)both @endif @if($a || $b)either @endif
+=== and-or-words {"a": true, "b": false}
+@if($a and !$b)a-not-b @endif @if($b or $a)one @endif
+=== not {"a": false}
+@if(!$a)not-a @endif
+=== double-not {"a": "x"}
+@if(!!$a)truthy @endif
+=== parentheses {"a": true, "b": false, "c": true}
+@if(($a || $b) && $c)yes @endif @if($a || ($b && $c))also @endif
+=== precedence {"a": false, "b": true, "c": true}
+@if($a && $b || $c)or-wins @endif
+=== truthy-empty-string {"v": ""}
+@if($v)truthy @else falsy @endif
+=== truthy-zero {"v": 0}
+@if($v)truthy @else falsy @endif
+=== truthy-zero-float {"v": 0.0}
+@if($v)truthy @else falsy @endif
+=== truthy-empty-list {"v": []}
+@if($v)truthy @else falsy @endif
+=== truthy-list {"v": [0]}
+@if($v)truthy @else falsy @endif
+=== truthy-null {"v": null}
+@if($v)truthy @else falsy @endif
+=== truthy-string {"v": "a"}
+@if($v)truthy @else falsy @endif
+=== truthy-negative {"v": -1}
+@if($v)truthy @else falsy @endif
+=== truthy-string-zero {"v": "0"}
+@if($v)truthy @else falsy @endif
+=== ternary {"n": 3}
+<p>{{ $n > 1 ? 'many' : 'one' }}</p>
+=== ternary-false {"n": 1}
+<p>{{ $n > 1 ? 'many' : 'one' }}</p>
+=== ternary-nested-parens {"a": false, "b": true}
+<p>{{ $a ? 'A' : ($b ? 'B' : 'C') }}</p>
+=== ternary-nested-then {"a": true, "b": false}
+<p>{{ $a ? ($b ? 'AB' : 'A') : 'none' }}</p>
+=== elvis {"name": ""}
+<p>{{ $name ?: 'Anonymous' }}</p>
+=== elvis-set {"name": "Ada"}
+<p>{{ $name ?: 'Anonymous' }}</p>
+=== elvis-zero {"n": 0}
+<p>{{ $n ?: 'none' }}</p>
+=== coalesce-then-ternary {"v": null}
+<p>{{ $v ?? false ? 'set' : 'unset' }}</p>
+=== ternary-escapes {"a": true}
+<p>{{ $a ? '<yes>' : '<no>' }}</p>
+=== ternary-in-attribute {"on": true}
+<p class="{{ $on ? 'on' : 'off' }}">x</p>
+=== isset-expression {"a": 1}
+<p>{{ isset($a) ? 'set' : 'unset' }} {{ isset($b) ? 'set' : 'unset' }}</p>
+=== isset-null {"a": null}
+<p>{{ isset($a) ? 'set' : 'unset' }}</p>
+=== isset-two {"a": 1, "b": 2}
+<p>{{ isset($a, $b) ? 'both' : 'not both' }}</p>
+=== isset-property {"user": {"name": "Ada"}}
+<p>{{ isset($user->name) ? 'named' : 'anonymous' }} {{ isset($user->age) ? 'aged' : 'ageless' }}</p>
+=== empty-expression {"a": [], "b": [1]}
+<p>{{ empty($a) ? 'empty' : 'full' }} {{ empty($b) ? 'empty' : 'full' }}</p>
+=== empty-missing
+<p>{{ empty($nope) ? 'empty' : 'full' }}</p>
+=== empty-zero {"a": 0}
+<p>{{ empty($a) ? 'empty' : 'full' }}</p>
+=== list-literal-count
+<p>{{ count(['a', 'b', 'c']) }}</p>
+=== bool-literals-case
+@if(TRUE)T @endif @if(False)F @else f @endif
+=== null-literal-case {"v": null}
+@if($v === NULL)null @endif
+=== compare-null {"v": null, "w": 0}
+@if($v === null)v-null @endif @if($w === null)w-null @else w-not-null @endif
+=== compare-strings-equal {"a": "abc", "b": "abc"}
+@if($a === $b)same @endif
+=== compare-lists {"a": [1, 2], "b": [1, 2]}
+@if($a == $b)same @else differ @endif

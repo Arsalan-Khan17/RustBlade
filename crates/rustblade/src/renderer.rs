@@ -153,6 +153,9 @@ enum Flow {
     Continue,
 }
 
+/// The characters PHP's `trim` removes by default.
+const PHP_TRIM: &[char] = &[' ', '\t', '\n', '\r', '\0', '\x0B'];
+
 /// A piece of output.
 #[derive(Clone, Debug)]
 enum Piece {
@@ -622,12 +625,10 @@ impl Renderer<'_> {
             return Ok(());
         };
 
-        // A child renders first: its sections and pushes are recorded, everything else is
-        // discarded, as in Blade.
-        self.out.begin();
-        let rendered = self.nodes(&template.nodes);
-        self.out.end();
-        rendered?;
+        // A child renders first: its sections and pushes are recorded, and any other output is
+        // printed before the layout, as in Blade, which compiles `@extends` to a render of the
+        // layout at the end of the child (checked in tests/laravel-conformance).
+        self.nodes(&template.nodes)?;
 
         let name = self.view_name(layout)?;
         let name_text = name.to_string();
@@ -708,13 +709,31 @@ impl Renderer<'_> {
             Test::Falsy(expr) => !self.eval(expr)?.is_truthy(),
             Test::Isset(expr) => !self.eval_lenient(expr)?.is_null(),
             Test::Empty(expr) => !self.eval_lenient(expr)?.is_truthy(),
-            Test::HasSection(expr) => self
-                .sections
-                .contains_key(&self.string(expr, "a section name")?),
-            Test::SectionMissing(expr) => !self
-                .sections
-                .contains_key(&self.string(expr, "a section name")?),
+            Test::HasSection(expr) => {
+                self.section_has_content(&self.string(expr, "a section name")?)
+            }
+            Test::SectionMissing(expr) => {
+                !self.section_has_content(&self.string(expr, "a section name")?)
+            }
         })
+    }
+
+    /// `@hasSection`'s test. Blade compiles it to `! empty(trim($__env->yieldContent(…)))`,
+    /// so a section that is empty or only white space counts as missing, and so does one
+    /// whose text is `0` (PHP's `empty`). A stack in the section counts as content.
+    fn section_has_content(&self, name: &str) -> bool {
+        let Some(pieces) = self.sections.get(name) else {
+            return false;
+        };
+        let mut text = String::new();
+        for piece in pieces {
+            match piece {
+                Piece::Text(part) => text.push_str(part),
+                Piece::Stack(_) => return true,
+                Piece::Parent => {}
+            }
+        }
+        !matches!(text.trim_matches(PHP_TRIM), "" | "0")
     }
 
     #[allow(clippy::too_many_lines)]

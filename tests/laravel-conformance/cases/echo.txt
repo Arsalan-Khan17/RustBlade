@@ -1,0 +1,108 @@
+Echoes: escaping, scalars, access paths, null handling, comments. See split.py for the format.
+
+=== plain {"name": "Ada"}
+<p>{{ $name }}</p>
+=== html-chars {"v": "<b>bold</b> & \"q\" 'a'"}
+<p>{{ $v }}</p>
+=== already-escaped {"v": "&amp; &lt;"}
+<p>{{ $v }}</p>
+=== unicode {"v": "Ünïcødé — 日本語 🦀"}
+<p>{{ $v }}</p>
+=== integer {"n": 42}
+<p>{{ $n }}</p>
+=== negative {"n": -17}
+<p>{{ $n }}</p>
+=== zero {"n": 0}
+<p>{{ $n }}</p>
+=== big-integer {"n": 9007199254740993}
+<p>{{ $n }}</p>
+=== float {"f": 1.5}
+<p>{{ $f }}</p>
+=== float-small {"f": 0.25}
+<p>{{ $f }}</p>
+=== float-negative {"f": -3.75}
+<p>{{ $f }}</p>
+=== null {"v": null}
+<p>[{{ $v }}]</p>
+=== empty-string {"v": ""}
+<p>[{{ $v }}]</p>
+=== whitespace-string {"v": "  a  b  "}
+<p>[{{ $v }}]</p>
+=== newline-string {"v": "line1\nline2"}
+<p>{{ $v }}</p>
+=== literal-string
+<p>{{ 'single' }} {{ "double" }}</p>
+=== literal-escaped
+<p>{{ '<i>' }}</p>
+=== literal-number
+<p>{{ 7 }} {{ -2 }} {{ 3.5 }}</p>
+=== literal-null
+<p>[{{ null }}]</p>
+=== no-spaces {"name": "Ada"}
+<p>{{$name}}</p>
+=== many-spaces {"name": "Ada"}
+<p>{{     $name     }}</p>
+=== adjacent {"a": "A", "b": "B"}
+<p>{{ $a }}{{ $b }}</p>
+=== property {"user": {"name": "Ada"}}
+<p>{{ $user->name }}</p>
+=== nested-property {"user": {"profile": {"city": "Lahore"}}}
+<p>{{ $user->profile->city }}</p>
+=== index {"items": ["a", "b", "c"]}
+<p>{{ $items[0] }}{{ $items[2] }}</p>
+=== key {"map": {"k": "v"}}
+<p>{{ $map->k }}</p>
+=== mixed-path {"user": {"tags": ["x", "y"]}}
+<p>{{ $user->tags[1] }}</p>
+=== nullsafe-null {"user": null}
+<p>[{{ $user?->name }}]</p>
+=== nullsafe-set {"user": {"name": "Ada"}}
+<p>{{ $user?->name }}</p>
+=== coalesce-missing
+<p>{{ $missing ?? 'default' }}</p>
+=== coalesce-null {"v": null}
+<p>{{ $v ?? 'default' }}</p>
+=== coalesce-set {"v": "set"}
+<p>{{ $v ?? 'default' }}</p>
+=== coalesce-empty-string {"v": ""}
+<p>[{{ $v ?? 'default' }}]</p>
+=== coalesce-zero {"v": 0}
+<p>{{ $v ?? 'default' }}</p>
+=== coalesce-chain {"b": "second"}
+<p>{{ $a ?? $b ?? 'third' }}</p>
+=== coalesce-property {"user": {}}
+<p>{{ $user->nickname ?? 'Guest' }}</p>
+=== coalesce-deep-missing {"user": {}}
+<p>{{ $user->profile->city ?? 'nowhere' }}</p>
+=== coalesce-index-missing {"items": ["a"]}
+<p>{{ $items[5] ?? 'none' }}</p>
+=== missing-variable
+<p>{{ $nope }}</p>
+=== missing-property {"user": {}}
+<p>{{ $user->nope }}</p>
+=== comment
+<p>a{{-- hidden --}}b</p>
+=== comment-multiline
+<p>a{{--
+  hidden {{ $x }}
+  @if(true)
+--}}b</p>
+=== comment-line
+{{-- a whole line --}}
+<p>after</p>
+=== comment-with-echo-inside
+<p>{{-- {{ $missing }} --}}ok</p>
+=== raw-number {"n": 5}
+<p>{!! $n !!}</p>
+=== raw-literal
+<p>{!! '<b>x</b>' !!}</p>
+=== echo-in-attribute {"v": "a\"b<c>"}
+<a title="{{ $v }}">x</a>
+=== echo-in-script {"v": "</script>"}
+<script>var x = "{{ $v }}";</script>
+=== echo-in-textarea {"v": "<p>body</p>"}
+<textarea>{{ $v }}</textarea>
+=== multiline-echo {"name": "Ada"}
+<p>{{
+  $name
+}}</p>

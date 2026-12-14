@@ -840,7 +840,9 @@ impl Parser {
                     } else {
                         let dot = if arrow == "?->" { "?." } else { "." };
                         expr = format!("{expr}{dot}{name}");
-                        receiver = None;
+                        // A slot's `attributes` (`$header->attributes`) is an attribute bag,
+                        // with the same methods as `$attributes`.
+                        receiver = (name == "attributes").then(|| "attributes".to_owned());
                     }
                 }
                 Some("[") => {
@@ -1056,16 +1058,19 @@ impl Parser {
                 "an array mixing keyed and unkeyed entries has no RustBlade equivalent".into(),
             );
         }
-        let mut parts = Vec::new();
+        // (key, value, always on). A map holds each key once, so a repeated key is merged as
+        // PHP reads it: a later keyed entry replaces an earlier one, and in `@class`/`@style`
+        // an entry without a key is always on, whatever a keyed entry of the same name says.
+        let mut parts: Vec<(String, String, bool)> = Vec::new();
         for (key, value) in entries {
-            match key {
+            let (key, value, always) = match key {
                 Some(key) => {
                     if !(key.starts_with('\'') && key.ends_with('\'')) {
                         return Err(
                             "array keys must be literal strings to become a RustBlade map".into(),
                         );
                     }
-                    parts.push(format!("{key}: {value}"));
+                    (key, value, false)
                 }
                 None => {
                     if !(value.starts_with('\'') && value.ends_with('\'')) {
@@ -1073,10 +1078,19 @@ impl Parser {
                             "`@class`/`@style` entries without keys must be literal strings".into(),
                         );
                     }
-                    parts.push(format!("{value}: true"));
+                    (value, "true".to_owned(), true)
                 }
+            };
+            match parts.iter_mut().find(|(seen, _, _)| *seen == key) {
+                Some(part) if part.2 => {}
+                Some(part) => *part = (key, value, always),
+                None => parts.push((key, value, always)),
             }
         }
+        let parts: Vec<String> = parts
+            .into_iter()
+            .map(|(key, value, _)| format!("{key}: {value}"))
+            .collect();
         Ok(format!("{{ {} }}", parts.join(", ")))
     }
 }
@@ -1422,6 +1436,14 @@ mod tests {
                 "$attributes->only(['a'])->merge(['x' => 1])->get('x')",
                 "attributes.only(['a']).merge({ 'x': 1 }).get('x')",
             ),
+            (
+                "$header->attributes->class(['h', 'big' => $on])",
+                "header.attributes.class({ 'h': true, 'big': on })",
+            ),
+            (
+                "$footer->attributes->get('id')",
+                "footer.attributes.get('id')",
+            ),
         ] {
             assert_eq!(translate(php).as_deref(), Ok(rust), "{php}");
         }
@@ -1433,6 +1455,18 @@ mod tests {
             translate_css("['p-4', 'font-bold' => $active, 'text-gray' => !$active]").as_deref(),
             Ok("{ 'p-4': true, 'font-bold': active, 'text-gray': !active }")
         );
+    }
+
+    #[test]
+    fn css_arrays_merge_repeated_names_as_php_reads_them() {
+        // An entry without a key is always on; a later keyed entry replaces an earlier one.
+        for (php, rust) in [
+            ("['a', 'a' => $on]", "{ 'a': true }"),
+            ("['a' => $on, 'a']", "{ 'a': true }"),
+            ("['a' => $x, 'b', 'a' => $y]", "{ 'a': y, 'b': true }"),
+        ] {
+            assert_eq!(translate_css(php).as_deref(), Ok(rust), "{php}");
+        }
     }
 
     #[test]

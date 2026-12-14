@@ -124,7 +124,7 @@ pub enum Value {
 - Interprets the AST against a **scope stack**: globals → template data → include data → loop frames. The render state holds the section map, stacks, once-keys, the frame chain and resource counters.
 - **Output buffer with deferred stack slots:** `@stack` writes a placeholder segment, filled after the outermost render completes (SYNTAX §5.8).
 - **Layout algorithm:**
-  1. Render the child. Sections are recorded and other output discarded.
+  1. Render the child. Sections are recorded; other output is printed, before the layout's, as in Blade.
   2. Resolve `@extends`, then render the parent with the recorded sections; `@parent` is resolved at that point.
   3. Repeat up the chain. Cycle detection uses the set of templates in the chain.
 - **Fragments:** render normally with a "capture only fragment X" flag. Output is discarded except for fragment X, which is returned. Layouts and sections are still evaluated, so the fragment sees the same data as a full render.

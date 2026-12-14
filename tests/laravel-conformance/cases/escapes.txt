@@ -1,0 +1,63 @@
+What the lexer treats as text: @@, @{{ }}, @verbatim, e-mail addresses, CSS at-rules,
+Alpine attributes, unknown directives, and @ glued to words.
+
+=== at-at
+<p>@@if and @@foreach</p>
+=== at-echo {"name": "Ada"}
+<p>@{{ $name }} {{ $name }}</p>
+=== at-raw
+<p>@{!! $x !!}</p>
+=== verbatim
+@verbatim
+<div>{{ $name }} @if($x) {!! $y !!}</div>
+@endverbatim
+=== verbatim-inline
+<p>@verbatim{{ a }}@endverbatim</p>
+=== email
+<p>Write to ada@example.com or bob.smith@mail.example.org</p>
+=== email-link
+<a href="mailto:info@example.com">info@example.com</a>
+=== at-after-digit
+<p>5@if and 3@endif</p>
+=== at-after-dot
+<p>x.@method('PUT')</p>
+=== at-after-underscore
+<p>x_@method('PUT')</p>
+=== at-after-non-ascii
+<p>é@method('PUT')</p>
+=== at-after-quote
+<p>"@method('PUT')"</p>
+=== at-after-dash
+<p>x-@method('PUT')</p>
+=== css-media
+<style>@media (max-width: 600px) { body { margin: 0; } }</style>
+=== css-import
+<style>@import url("a.css");</style>
+=== css-font-face
+<style>@font-face { font-family: X; src: url(x.woff); }</style>
+=== css-keyframes
+<style>@keyframes spin { from { transform: rotate(0); } }</style>
+=== css-supports
+<style>@supports (display: grid) { div { display: grid; } }</style>
+=== alpine-click
+<button @click="open = !open">Toggle</button>
+=== alpine-modifiers
+<form @submit.prevent="save" @keydown.enter="go"></form>
+=== unknown-directive
+<p>@foo and @bar('x')</p>
+=== at-alone
+<p>a @ b</p>
+=== at-end
+<p>trailing @</p>
+=== twitter-handle
+<p>Follow @rustlang today</p>
+=== double-braces-text
+<p>{ single } and }} and {{-- c --}}</p>
+=== at-at-echo {"name": "Ada"}
+<p>@@{{ $name }}</p>
+=== html-comment {"name": "Ada"}
+<!-- {{ $name }} -->
+=== script-template {"name": "Ada"}
+<script>const t = `${x}`; const n = "{{ $name }}";</script>
+=== at-in-attribute
+<div data-at="@foo" title="a@b"></div>

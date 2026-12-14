@@ -32,7 +32,7 @@ Start with runtime templates. Use compiled templates where full Rust in template
 
 ## 3. A first runtime template
 
-An engine knows where templates live and how to render them. A view name such as `users.index` is the file `users/index.blade.rs`, as in Laravel:
+An engine knows where templates live and how to render them. A view name such as `users.index` is the file `users/index.blade.rs`, as in Laravel, where `users/index` names it too:
 
 ```rust,no_run
 use rustblade::{RustBlade, context};

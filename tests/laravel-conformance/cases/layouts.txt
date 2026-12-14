@@ -1,0 +1,229 @@
+@extends, @section, @yield, @show, @parent, @hasSection, @sectionMissing, @stop, @append,
+@overwrite. Layouts live under views/lay/.
+
+=== views/lay/base.blade.php
+<title>@yield('title', 'Default')</title>
+<main>@yield('content')</main>
+=== views/lay/sidebar.blade.php
+<aside>
+@section('sidebar')
+<a href="/">Home</a>
+@show
+</aside>
+<main>@yield('content')</main>
+=== views/lay/checks.blade.php
+@hasSection('aside')
+<aside>@yield('aside')</aside>
+@else
+<p>no aside</p>
+@endif
+@sectionMissing('footer')
+<footer>default footer</footer>
+@endif
+<main>@yield('content')</main>
+=== views/lay/middle.blade.php
+@extends('lay.base')
+@section('content')
+<div class="middle">@yield('inner')</div>
+@endsection
+=== views/lay/data.blade.php
+<p>{{ $greeting ?? 'no greeting' }} {{ $name ?? 'no name' }}</p>
+@yield('content')
+=== views/lay/yield-default-markup.blade.php
+<nav>@yield('nav', '<a>&</a>')</nav>
+=== views/lay/twice.blade.php
+<h1>@yield('t')</h1><h2>@yield('t')</h2>
+=== views/lay/section-default.blade.php
+@section('box')
+<p>layout box</p>
+@show
+=== extends-basic {"name": "Ada"}
+@extends('lay.base')
+@section('title', 'Home')
+@section('content')
+<p>Hi {{ $name }}</p>
+@endsection
+=== yield-default
+@extends('lay.base')
+@section('content')
+<p>body</p>
+@endsection
+=== section-inline-escaped {"t": "A & B"}
+@extends('lay.base')
+@section('title', $t)
+@section('content')<p>x</p>@endsection
+=== section-inline-literal-escaped
+@extends('lay.base')
+@section('title', '<b>Bold</b>')
+@section('content')
+<p>x</p>
+@endsection
+=== section-stop
+@extends('lay.base')
+@section('content')
+<p>stopped</p>
+@stop
+=== show-default
+@extends('lay.sidebar')
+@section('content')
+<p>body</p>
+@endsection
+=== show-replaced
+@extends('lay.sidebar')
+@section('sidebar')
+<a href="/x">Only</a>
+@endsection
+@section('content')
+<p>body</p>
+@endsection
+=== parent
+@extends('lay.sidebar')
+@section('sidebar')
+@parent
+<a href="/extra">Extra</a>
+@endsection
+@section('content')
+<p>body</p>
+@endsection
+=== parent-after
+@extends('lay.sidebar')
+@section('sidebar')
+<a href="/first">First</a>
+@parent
+@endsection
+@section('content')
+<p>body</p>
+@endsection
+=== has-section
+@extends('lay.checks')
+@section('aside')
+<p>side</p>
+@endsection
+@section('content')
+<p>body</p>
+@endsection
+=== section-missing
+@extends('lay.checks')
+@section('footer')
+<p>own footer</p>
+@endsection
+@section('content')
+<p>body</p>
+@endsection
+=== has-section-empty
+@extends('lay.checks')
+@section('aside')
+@endsection
+@section('content')
+<p>body</p>
+@endsection
+=== has-section-whitespace
+@extends('lay.checks')
+@section('aside')
+
+@endsection
+@section('content')
+<p>body</p>
+@endsection
+=== has-section-zero
+@extends('lay.checks')
+@section('aside', '0')
+@section('content')
+<p>body</p>
+@endsection
+=== has-section-inline
+@extends('lay.checks')
+@section('aside', 'side')
+@section('footer', '')
+@section('content')
+<p>body</p>
+@endsection
+=== output-between-sections {"n": 1}
+@extends('lay.base')
+<p>before {{ $n }}</p>
+@section('content')
+<p>kept</p>
+@endsection
+<p>after</p>
+=== three-levels
+@extends('lay.middle')
+@section('title', 'Deep')
+@section('inner')
+<p>innermost</p>
+@endsection
+=== extends-data {"name": "Ada"}
+@extends('lay.data', ['greeting' => 'Hello'])
+@section('content')
+<p>body</p>
+@endsection
+=== extends-inherits-variables {"greeting": "Hi", "name": "Bob"}
+@extends('lay.data')
+@section('content')
+<p>body</p>
+@endsection
+=== output-outside-sections
+@extends('lay.base')
+<p>this is discarded</p>
+@section('content')
+<p>kept</p>
+@endsection
+=== section-defined-twice
+@extends('lay.base')
+@section('content')
+<p>first</p>
+@endsection
+@section('content')
+<p>second</p>
+@endsection
+=== section-append
+@extends('lay.base')
+@section('content')
+<p>first</p>
+@append
+@section('content')
+<p>second</p>
+@endsection
+=== section-overwrite
+@extends('lay.base')
+@section('content')
+<p>first</p>
+@endsection
+@section('content')
+<p>second</p>
+@overwrite
+=== yield-default-markup
+@extends('lay.yield-default-markup')
+=== yield-twice
+@extends('lay.twice')
+@section('t', 'Same')
+=== section-escaped-twice-not {"v": "<i>"}
+@extends('lay.base')
+@section('content')
+<p>{{ $v }}</p>
+@endsection
+=== section-without-layout
+@section('box')
+<p>own box</p>
+@show
+=== yield-without-layout
+<p>@yield('nothing', 'fallback')</p>
+=== section-default-replaced
+@extends('lay.section-default')
+@section('box')
+<p>page box</p>
+@endsection
+=== section-in-if {"on": true}
+@extends('lay.base')
+@if($on)
+@section('title', 'On')
+@endif
+@section('content')
+<p>body</p>
+@endsection
+=== section-uses-loop {"items": ["a", "b"]}
+@extends('lay.base')
+@section('content')
+@foreach($items as $item)
+<p>{{ $item }}</p>
+@endforeach
+@endsection

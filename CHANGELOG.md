@@ -17,8 +17,19 @@ Found by the 0.7 review (`docs/SECURITY.md` §15), each with a regression test:
 
 - **Compiled templates:** a template name that isn't a Rust identifier is a located compile error, instead of a panic in the macro. One example is an `@slot`, prop or `@each` variable named `t\0tle`. Found by the new `compiled` fuzz target, which also found that a pattern in `@foreach(items as …)`, `@if(let …)` or `@case(…)` that isn't a Rust pattern was emitted as it was: it is now a located error too.
 
+### Fixed
+
+Found by 393 new small cases in the Laravel comparison (`tests/laravel-conformance/cases/`), each checked against Laravel 13.46.0:
+- **Output outside sections in a template that `@extends` a layout prints before the layout**, as in Blade, in runtime and compiled templates. It was discarded. Blank lines between sections now print too, as they do in Laravel. `rustblade check` still warns about such output.
+- **`@hasSection` and `@sectionMissing` count an empty section as missing**, as Blade's `! empty(trim(…))` does: empty, white space or `0`.
+- **`@` after `.` or a non-ASCII letter starts a directive**, as in Blade: `x.@method('PUT')` prints the hidden field. Only an ASCII letter, digit or `_` before `@` makes it text, as in an e-mail address.
+- **`<x-dynamic-component component="alert">`**, with the name written in the tag, works as in Blade; it needed `:component`.
+- **View names may use `/`**: `@include('partials/row')` is `partials.row`, as Laravel's view finder reads it.
+- **`rustblade migrate`:** in `@class(['a', 'a' => $on])` the unkeyed `a` stays always on (a later `'a' => $on` replaced it, so `a` disappeared when `$on` was false); and `$header->attributes->class(…)` on a named slot converts.
+
 ### Changed
 
+- **The Laravel comparison has 418 cases**: the 25 pages and 393 small cases, one construct each. Each case is identical, equal apart from whitespace, equal as parsed HTML, refused by both engines, or a documented difference; there are none of any other kind. New documented differences: `@class` and `@style` escape what they print (Blade doesn't), and `@default` may come before `@case` (Blade fails). `docs/COMPATIBILITY.md` §4 and §4a.
 - **`'` is escaped as `&#039;`, as Laravel does**, instead of `&#39;`. Browsers read both as the same character, but now pages with apostrophes are byte-identical to Laravel's. Checked against Laravel 13.45's `e()` and `Blade::render`. Found by comparing RustBlade with another Blade engine for Rust.
 - **`rustblade-laravel` works with Laravel Rust 0.3**: the requirement is now `>=0.2.0, <0.4`, and the adapter's tests pass against 0.2.0 and 0.3.0. The lock file uses 0.3.0.
 - **The Laravel comparison runs against Laravel 13.46.0.** Composer no longer installs 13.45.0, which has security advisories. It passes the gate as an application does, in shared data, and its `gate` page is now byte-identical.

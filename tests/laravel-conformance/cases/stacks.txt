@@ -1,0 +1,120 @@
+@push, @prepend, @stack, @pushOnce, @prependOnce, @pushIf, @once.
+
+=== views/st/layout.blade.php
+<head>@stack('head')</head>
+<main>@yield('content')</main>
+<footer>@stack('scripts')</footer>
+=== views/st/pushes.blade.php
+@push('scripts')
+<script src="/partial.js"></script>
+@endpush
+<p>partial</p>
+=== push-then-stack
+@push('s')
+<i>1</i>
+@endpush
+@push('s')
+<i>2</i>
+@endpush
+<div>@stack('s')</div>
+=== stack-before-push
+<div>@stack('s')</div>
+@push('s')
+<i>late</i>
+@endpush
+=== prepend
+@push('s')
+<i>pushed</i>
+@endpush
+@prepend('s')
+<i>prepended</i>
+@endprepend
+<div>@stack('s')</div>
+=== prepend-twice
+@prepend('s')
+<i>a</i>
+@endprepend
+@prepend('s')
+<i>b</i>
+@endprepend
+<div>@stack('s')</div>
+=== empty-stack
+<div>[@stack('nothing')]</div>
+=== push-with-echo {"src": "/a&b.js"}
+@push('s')
+<script src="{{ $src }}"></script>
+@endpush
+@stack('s')
+=== push-in-loop {"items": [1, 2, 3]}
+@foreach($items as $i)
+@push('s')
+<i>{{ $i }}</i>
+@endpush
+@endforeach
+@stack('s')
+=== push-once-in-loop {"items": [1, 2, 3]}
+@foreach($items as $i)
+@pushOnce('s')
+<script src="/once.js"></script>
+@endPushOnce
+@endforeach
+@stack('s')
+=== prepend-once {"items": [1, 2]}
+@push('s')
+<i>pushed</i>
+@endpush
+@foreach($items as $i)
+@prependOnce('s')
+<i>first once</i>
+@endPrependOnce
+@endforeach
+@stack('s')
+=== push-if-true {"on": true}
+@pushIf($on, 's')
+<i>conditional</i>
+@endPushIf
+@stack('s')
+=== push-if-false {"on": false}
+@pushIf($on, 's')
+<i>conditional</i>
+@endPushIf
+<div>@stack('s')</div>
+=== once {"items": [1, 2, 3]}
+@foreach($items as $i)
+@once
+<p>only once</p>
+@endonce
+<p>{{ $i }}</p>
+@endforeach
+=== layout-stacks
+@extends('st.layout')
+@push('head')
+<link rel="stylesheet" href="/a.css">
+@endpush
+@section('content')
+<p>page</p>
+@push('scripts')
+<script src="/page.js"></script>
+@endpush
+@endsection
+=== include-pushes
+@extends('st.layout')
+@section('content')
+@include('st.pushes')
+@endsection
+=== stack-inline
+<p>@push('s')<i>x</i>@endpush[@stack('s')]</p>
+=== push-two-stacks
+@push('a')
+<i>A</i>
+@endpush
+@push('b')
+<i>B</i>
+@endpush
+@stack('b')@stack('a')
+=== stack-twice
+@push('s')
+<i>x</i>
+@endpush
+@stack('s')
+@stack('s')

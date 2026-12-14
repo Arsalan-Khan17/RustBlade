@@ -23,8 +23,19 @@ Illuminate\Support\Facades\Blade::if('disk', fn ($name, $fallback = null) => $na
 @mkdir($out, 0777, true);
 foreach (glob("$data_dir/*.json") as $file) {
     $name = basename($file, '.json');
-    // Objects stay objects, so `$user->name` works as it does on a model.
+    // Objects stay objects, so `$user->name` works as it does on a model. A case whose data
+    // has `"__arrays": true` gets PHP arrays instead, for maps a view counts or loops over as
+    // an application's arrays.
     $data = (array) json_decode(file_get_contents($file));
+    if (!empty($data['__arrays'])) {
+        $data = json_decode(file_get_contents($file), true);
+    }
+    unset($data['__arrays']);
+    // Each case starts from a clean view factory: a case that fails inside a loop would
+    // otherwise leave its `$loop` behind for the next (flushState doesn't reset loops).
+    $view = app('view');
+    $view->flushState();
+    (fn () => $this->loopsStack = [])->call($view);
     try {
         $html = view("cases.$name", $data)->render();
     } catch (Throwable $e) {

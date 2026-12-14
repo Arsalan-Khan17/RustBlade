@@ -1,0 +1,53 @@
+@json and @js. Laravel escapes `/` in @json and writes @js strings as '…'; RustBlade doesn't
+(docs/COMPATIBILITY.md §4, item 8), so cases with `/` or with a string under @js differ on purpose.
+
+=== json-int {"v": 5}
+<script>var v = @json($v);</script>
+=== json-negative-float {"v": -2.5}
+<script>var v = @json($v);</script>
+=== json-null {"v": null}
+<script>var v = @json($v);</script>
+=== json-bool {"v": true, "w": false}
+<script>var v = @json($v), w = @json($w);</script>
+=== json-string-plain {"v": "hello"}
+<script>var v = @json($v);</script>
+=== json-string-html {"v": "<b>&'\"</b>"}
+<script>var v = @json($v);</script>
+=== json-string-unicode {"v": "Ünï 日本"}
+<script>var v = @json($v);</script>
+=== json-list {"v": [1, "two", null, true]}
+<script>var v = @json($v);</script>
+=== json-empty-list {"v": []}
+<script>var v = @json($v);</script>
+=== json-object {"v": {"a": 1, "b": [2, 3]}}
+<script>var v = @json($v);</script>
+=== json-empty-object {"v": {}}
+<script>var v = @json($v);</script>
+=== json-nested-order {"v": {"z": 1, "a": {"y": 2, "b": 3}}}
+<script>var v = @json($v);</script>
+=== json-literal
+<script>var v = @json(['a' => 1, 'b' => 'two']);</script>
+=== json-literal-list
+<script>var v = @json([1, 2, 3]);</script>
+=== json-property {"user": {"name": "Ada", "id": 7}}
+<script>var u = @json($user->name), id = @json($user->id);</script>
+=== json-control-chars {"v": "tab\there\nnew"}
+<script>var v = @json($v);</script>
+=== json-slash {"v": "a/b"}
+<script>var v = @json($v);</script>
+=== js-int {"v": 5}
+<div x-data="{ v: @js($v) }"></div>
+=== js-bool {"v": false}
+<div x-data="{ v: @js($v) }"></div>
+=== js-null {"v": null}
+<div x-data="{ v: @js($v) }"></div>
+=== js-list {"v": [1, 2]}
+<div x-data="{ v: @js($v) }"></div>
+=== js-object {"v": {"open": true, "n": 2}}
+<div x-data="@js($v)"></div>
+=== js-string {"v": "it's <b>"}
+<div x-data="{ v: @js($v) }"></div>
+=== json-encode-function {"v": {"a": 1}}
+<script>var v = {!! json_encode($v) !!};</script>
+=== json-in-attribute-escaped {"v": {"a": "x\"y"}}
+<div data-v="{{ json_encode($v) }}"></div>

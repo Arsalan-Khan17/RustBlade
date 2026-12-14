@@ -217,12 +217,14 @@ fn a_child_fills_its_layouts_sections() {
         ("layouts.app", LAYOUT),
         (
             "page",
-            "@extends('layouts.app')\n@section('title', 'Dashboard')\n@section('content')\n<h1>{{ heading }}</h1>\n@endsection\nignored text outside sections\n",
+            "@extends('layouts.app')\n@section('title', 'Dashboard')\n@section('content')\n<h1>{{ heading }}</h1>\n@endsection\ntext outside sections\n",
         ),
     ];
+    // Text outside the sections prints before the layout, as in Blade (checked against
+    // Laravel in tests/laravel-conformance, `layouts--output-outside-sections`).
     assert_eq!(
         render(&templates, "page", &context! { heading => "<Hi>" }),
-        "<title>Dashboard</title>\n<nav>\n<a>Home</a>\n</nav>\n<main><h1>&lt;Hi&gt;</h1>\n</main>\n"
+        "text outside sections\n<title>Dashboard</title>\n<nav>\n<a>Home</a>\n</nav>\n<main><h1>&lt;Hi&gt;</h1>\n</main>\n"
     );
 }
 
@@ -285,13 +287,15 @@ fn sections_render_in_the_childs_scope_and_may_be_conditional() {
         ),
     ];
     // Like Blade, the first definition of a section wins; later ones only fill its @parent.
+    // The spaces between the directives are output outside the sections, printed before the
+    // layout, as in Blade.
     assert_eq!(
         render(
             &templates,
             "page",
             &context! { items => vec![1, 2], show => false }
         ),
-        "1|no b"
+        "   1|no b"
     );
     assert_eq!(
         render(
@@ -299,7 +303,7 @@ fn sections_render_in_the_childs_scope_and_may_be_conditional() {
             "page",
             &context! { items => vec![1], show => true }
         ),
-        "1|B"
+        "   1|B"
     );
 }
 
@@ -321,6 +325,36 @@ fn has_section_and_section_missing() {
         render(&templates, "without", &context! {}),
         " no side |no foot "
     );
+}
+
+#[test]
+fn an_empty_section_counts_as_missing() {
+    // Blade compiles `@hasSection` to `! empty(trim($__env->yieldContent(…)))`: a section
+    // that is empty, white space or `0` is missing (checked against Laravel in
+    // tests/laravel-conformance, `layouts--has-section-*`).
+    let templates = [
+        (
+            "app",
+            "@hasSection('side')has @endif|@sectionMissing('side')missing @endif",
+        ),
+        ("empty", "@extends('app')@section('side')@endsection"),
+        ("blank", "@extends('app')@section('side')\n \t\n@endsection"),
+        ("zero", "@extends('app')@section('side', '0')"),
+        ("text", "@extends('app')@section('side', ' x ')"),
+        (
+            "stacked",
+            "@extends('app')@section('side')@stack('s')@endsection",
+        ),
+    ];
+    for (page, expected) in [
+        ("empty", "|missing "),
+        ("blank", "|missing "),
+        ("zero", "|missing "),
+        ("text", "has |"),
+        ("stacked", "has |"),
+    ] {
+        assert_eq!(render(&templates, page, &context! {}), expected, "{page}");
+    }
 }
 
 #[test]

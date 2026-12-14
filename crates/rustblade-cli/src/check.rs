@@ -182,7 +182,7 @@ pub fn check_source_with(source: &str, custom: &CustomDirectives) -> Vec<Finding
                 source,
                 offset,
                 "warning",
-                "output outside a section in a template that uses `@extends` is discarded"
+                "output outside a section in a template that uses `@extends` is printed before the layout, as in Blade"
                     .to_owned(),
                 Some("move it into a `@section`, or remove it".to_owned()),
             ));
@@ -246,7 +246,7 @@ mod tests {
     }
 
     #[test]
-    fn warns_on_unquoted_echoes_and_discarded_output() {
+    fn warns_on_unquoted_echoes_and_output_outside_sections() {
         let findings =
             check_source("@datetime(at) <style>@media (x) {}</style> @@escaped(x) a@b(c)");
         assert_eq!(findings.len(), 1, "{findings:?}");

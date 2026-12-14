@@ -42,10 +42,16 @@ fn blade_php_and_html_files_are_never_loaded() {
     );
     assert!(!error.message().contains(".php") && !error.message().contains(".html"));
 
+    // `/` and `.` both separate directories, as in Laravel's view finder, so this names
+    // `users/show/blade/php.blade.rs`, which doesn't exist.
     let error = engine
         .render("users/show.blade.php", &context! {})
         .unwrap_err();
-    assert_eq!(error.kind(), ErrorKind::InvalidName);
+    assert_eq!(error.kind(), ErrorKind::NotFound);
+    assert!(
+        error.message().contains("users/show/blade/php.blade.rs"),
+        "{error}"
+    );
 }
 
 #[test]

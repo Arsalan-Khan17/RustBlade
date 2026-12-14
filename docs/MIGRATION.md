@@ -131,7 +131,7 @@ On laravel.io, registering its four (`title`, `canonical`, `shareImage`, `svg`) 
 - **Probable class components**: an `<x-name>` without `components/name.blade.php`, `components/name/index.blade.php` or `components/name/name.blade.php`. In Laravel this is usually a class in `App\View\Components`.
 - **Package views** (`pkg::name`): register their directory with `Builder::namespace`.
 
-`check` warns about an echo used as an unquoted attribute value (`href={{ url }}`), about an unknown `@name(…)` that RustBlade will print as text (often a leftover custom directive), and about output outside sections in a template that uses `@extends`, which is discarded.
+`check` warns about an echo used as an unquoted attribute value (`href={{ url }}`), about an unknown `@name(…)` that RustBlade will print as text (often a leftover custom directive), and about output outside sections in a template that uses `@extends`, which prints before the layout, as in Blade.
 
 ## What the tool does not detect
 

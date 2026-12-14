@@ -381,7 +381,8 @@ Layout:
 - `@extends('layouts.app', { shadow: true })` passes data to the layout, as Blade's second argument does. The map is evaluated after the child renders, in its scope, and its keys sit over the child's variables in the layout. Violations are parse errors (this fixes the hoisting problem seen in rustlavel-view).
 - Child sections are rendered in the child's scope, eagerly, in source order. Sections inside `@if` therefore work at render time. The layout receives the same data as the child.
 - **The first definition of a section wins**, as in Blade: the most derived template's content is kept, and a later definition (a parent layout's, or a repeat in a loop) only fills its `@parent`.
-- Content outside sections in an extending template is discarded, as in Blade. `rustblade check` warns when that content is not whitespace.
+- Content outside sections in an extending template prints before the layout, as in Blade, which compiles `@extends` to a render of the layout at the end of the child (0.7; until then RustBlade discarded it). `rustblade check` warns when that content is not whitespace. Blank lines between sections print too, as in Blade.
+- `@hasSection('x')` and `@sectionMissing('x')` test the section's content, as Blade's `! empty(trim(…))` does: a section that is empty, white space or `0` is missing (0.7).
 - `@section('x', expr)`: the inline form is escaped like `{{ }}`.
 - `@parent` inserts the parent layout's content for the same section. `@show` ends a section in a layout and yields it immediately. `@parent` produces output, so on its own line it keeps its line break, like `@yield`.
 - `@parent` and `@stack` are structured markers in the output, not placeholder strings as in Blade, so template data can't forge them.
@@ -500,7 +501,7 @@ Laravel applications register directives with `Blade::directive`, whose callback
 | `<x-alert>` | `components.alert`, then `components.alert.index`, then `components.alert.alert` |
 | `<x-forms.input>` | `components.forms.input` (then `….index`, `….input`) |
 | `<x-billing::invoice>` | `billing::components.invoice` (then `….index`, `….invoice`) |
-| `<x-dynamic-component :component="name">` | the same rules, with `name` computed at render time |
+| `<x-dynamic-component :component="name">` | the same rules, with `name` computed at render time; `component="name"` (no colon) names it in the tag, as in Blade (0.7) |
 
 An unknown component is an error at the tag that lists the views tried. A component's view can't `@extends` a layout. Only the `x-` prefix is recognised (Blade's `<x:alert>` form is not). As in Blade, `<x-` followed by a letter is always read as a component tag, even inside `<script>`.
 

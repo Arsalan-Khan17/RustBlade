@@ -2,6 +2,7 @@
 @push('head')
 <link rel="a">
 @endpush
+<p>outside {{ title }}</p>
 @section('content')
 @push('head')
 <link rel="b">

@@ -1020,16 +1020,29 @@ impl<'s> Parser<'s> {
     fn component(&mut self, tag: tags::Tag) -> Result<Node, Diagnostic> {
         let mut attrs = tag.attrs.clone();
         let name = if tag.name == "dynamic-component" {
-            let position = attrs
-                .iter()
-                .position(|attr| matches!(attr, Attr::Bound { name, .. } if name == "component"));
-            let Some(Attr::Bound { expr, .. }) = position.map(|index| attrs.remove(index)) else {
-                return Err(Diagnostic::syntax(
-                    "`<x-dynamic-component>` needs `:component=\"…\"`, the component's name",
+            let position = attrs.iter().position(|attr| match attr {
+                Attr::Bound { name, .. } | Attr::Literal { name, .. } => name == "component",
+                Attr::Forward { .. } => false,
+            });
+            let missing = || {
+                Diagnostic::syntax(
+                    "`<x-dynamic-component>` needs `:component=\"…\"` or `component=\"name\"`, the component's name",
                     tag.span,
-                ));
+                )
             };
-            ComponentName::Dynamic(expr)
+            match position.map(|index| attrs.remove(index)) {
+                Some(Attr::Bound { expr, .. }) => ComponentName::Dynamic(expr),
+                // `component="alert"`: a name written in the tag, as Blade allows.
+                Some(Attr::Literal {
+                    value: Some(parts), ..
+                }) => match parts.as_slice() {
+                    [Interp::Text(span)] => {
+                        ComponentName::Static(text(self.source, *span).to_owned())
+                    }
+                    _ => return Err(missing()),
+                },
+                _ => return Err(missing()),
+            }
         } else {
             ComponentName::Static(tag.name.clone())
         };
@@ -1818,7 +1831,7 @@ mod tests {
             ),
             (
                 "<x-dynamic-component />",
-                "`<x-dynamic-component>` needs `:component=\"…\"`, the component's name",
+                "`<x-dynamic-component>` needs `:component=\"…\"` or `component=\"name\"`, the component's name",
             ),
             (
                 "<x-card :user />",

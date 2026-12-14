@@ -1,0 +1,208 @@
+Anonymous components: props, the attribute bag, slots, @aware, dynamic components.
+Components live under views/components/c/.
+
+=== views/components/c/plain.blade.php
+<div {{ $attributes }}>{{ $slot }}</div>
+=== views/components/c/props.blade.php
+@props(['type' => 'info', 'title' => null])
+<div class="t-{{ $type }}" {{ $attributes }}>{{ $title ?? 'untitled' }}|{{ $slot }}</div>
+=== views/components/c/required.blade.php
+@props(['label'])
+<span>{{ $label }}</span>
+=== views/components/c/merge.blade.php
+<div {{ $attributes->merge(['class' => 'base', 'role' => 'note']) }}>{{ $slot }}</div>
+=== views/components/c/class.blade.php
+@props(['on' => false])
+<div {{ $attributes->class(['box', 'box-on' => $on]) }}></div>
+=== views/components/c/class-merge.blade.php
+<div {{ $attributes->class(['p-2'])->merge(['id' => 'x']) }}></div>
+=== views/components/c/style.blade.php
+<div {{ $attributes->merge(['style' => 'color: red']) }}></div>
+=== views/components/c/bag.blade.php
+<p>{{ $attributes->get('a') }}|{{ $attributes->get('zz', 'dflt') }}|{{ $attributes->has('a') ? 'has' : 'no' }}|{{ $attributes->missing('a') ? 'missing' : 'present' }}|{{ $attributes->hasAny(['q', 'b']) ? 'any' : 'none' }}</p>
+<div {{ $attributes->only(['a']) }}></div>
+<div {{ $attributes->except(['a']) }}></div>
+<div {{ $attributes->whereStartsWith('data-') }}></div>
+<div {{ $attributes->whereDoesntStartWith('data-') }}></div>
+=== views/components/c/first.blade.php
+<div {{ $attributes->whereStartsWith('wire:model')->first() ? 'has-model' : 'no-model' }}></div>
+=== views/components/c/named.blade.php
+<section>
+<h2 {{ $header->attributes->class(['h']) }}>{{ $header }}</h2>
+<div>{{ $slot }}</div>
+@isset($footer)
+<footer>{{ $footer }}</footer>
+@endisset
+</section>
+=== views/components/c/slot-checks.blade.php
+<p>{{ $slot->isEmpty() ? 'empty' : 'full' }} {{ $slot->isNotEmpty() ? 'not-empty' : 'is-empty' }} {{ $slot->hasActualContent() ? 'content' : 'no-content' }}</p>
+=== views/components/c/parent.blade.php
+@props(['color' => 'gray'])
+<ul class="p-{{ $color }}">{{ $slot }}</ul>
+=== views/components/c/child.blade.php
+@aware(['color' => 'blue'])
+<li class="c-{{ $color }}">{{ $slot }}</li>
+=== views/components/c/camel.blade.php
+@props(['userId' => 0, 'isActive' => false])
+<p>{{ $userId }} {{ $isActive ? 'active' : 'inactive' }}</p>
+=== views/components/c/nested.blade.php
+<x-c.plain class="inner">{{ $slot }}</x-c.plain>
+=== views/components/c/index/index.blade.php
+<p>index component</p>
+=== views/components/c/samename/samename.blade.php
+<p>same-name component</p>
+=== views/components/c/default-slot.blade.php
+<div>{{ $slot ?? '' }}</div>
+=== views/components/c/echo-prop.blade.php
+@props(['value' => null])
+<p>{{ $value }}</p>
+=== views/components/c/list-prop.blade.php
+@props(['items' => []])
+<ul>@foreach($items as $item)<li>{{ $item }}</li>@endforeach</ul>
+=== views/components/c/outer-var.blade.php
+<p>{{ $outer ?? 'not visible' }}</p>
+=== self-closing
+<x-c.plain />
+=== with-slot {"name": "Ada"}
+<x-c.plain>Hello {{ $name }}</x-c.plain>
+=== attributes-pass
+<x-c.plain id="main" class="wide" data-n="1">x</x-c.plain>
+=== attributes-boolean
+<x-c.plain disabled hidden>x</x-c.plain>
+=== attributes-escaped {"v": "a\"b<c>&"}
+<x-c.plain :title="$v">x</x-c.plain>
+=== attributes-echo-quoted {"n": 3}
+<x-c.plain class="col-{{ $n }}">x</x-c.plain>
+=== props-default
+<x-c.props />
+=== props-given
+<x-c.props type="error" title="Oops">body</x-c.props>
+=== props-bound {"t": "warn", "title": "Careful <now>"}
+<x-c.props :type="$t" :title="$title">body</x-c.props>
+=== props-not-in-attributes
+<x-c.props type="x" id="keep">s</x-c.props>
+=== props-required {"l": "Label"}
+<x-c.required :label="$l" />
+=== props-required-missing
+<x-c.required />
+=== props-kebab-to-camel
+<x-c.camel user-id="5" :is-active="true" />
+=== props-camel-direct
+<x-c.camel :userId="9" />
+=== props-short-binding {"userId": 12}
+<x-c.camel :$userId />
+=== props-bound-number
+<x-c.echo-prop :value="42" />
+=== props-bound-string-literal
+<x-c.echo-prop :value="'lit'" />
+=== props-bound-null
+<x-c.echo-prop :value="null" />
+=== props-bound-list
+<x-c.list-prop :items="['a', 'b']" />
+=== props-bound-variable-list {"xs": [1, 2]}
+<x-c.list-prop :items="$xs" />
+=== merge-default
+<x-c.merge />
+=== merge-class-appends
+<x-c.merge class="extra" />
+=== merge-other-replaces
+<x-c.merge role="alert" />
+=== merge-new
+<x-c.merge id="m" />
+=== class-method-on {"on": true}
+<x-c.class :on="$on" class="mine" />
+=== class-method-off
+<x-c.class class="mine" />
+=== class-then-merge
+<x-c.class-merge class="q" />
+=== style-merge
+<x-c.style style="margin: 0" />
+=== bag-methods
+<x-c.bag a="1" b="2" data-x="3" data-y="4" />
+=== bag-missing
+<x-c.bag b="2" />
+=== bag-first
+<x-c.first wire:model.live="name" />
+=== bag-first-none
+<x-c.first />
+=== named-slot
+<x-c.named>
+<x-slot:header class="big">Title</x-slot>
+Body
+<x-slot name="footer">Foot</x-slot>
+</x-c.named>
+=== named-slot-no-footer
+<x-c.named>
+<x-slot:header>Only</x-slot>
+Body
+</x-c.named>
+=== named-slot-escapes {"t": "<T>"}
+<x-c.named>
+<x-slot:header>{{ $t }}</x-slot>
+{{ $t }}
+</x-c.named>
+=== slot-empty
+<x-c.slot-checks></x-c.slot-checks>
+=== slot-whitespace
+<x-c.slot-checks>   </x-c.slot-checks>
+=== slot-comment
+<x-c.slot-checks><!-- note --></x-c.slot-checks>
+=== slot-text
+<x-c.slot-checks>text</x-c.slot-checks>
+=== slot-self-closing
+<x-c.slot-checks />
+=== slot-trimmed
+<x-c.plain>
+    padded
+</x-c.plain>
+=== aware
+<x-c.parent color="red"><x-c.child>item</x-c.child></x-c.parent>
+=== aware-default
+<x-c.parent><x-c.child>item</x-c.child></x-c.parent>
+=== aware-child-alone
+<x-c.child>alone</x-c.child>
+=== aware-overridden
+<x-c.parent color="red"><x-c.child color="green">item</x-c.child></x-c.parent>
+=== nested-component
+<x-c.nested>deep</x-c.nested>
+=== component-in-loop {"items": ["a", "b"]}
+@foreach($items as $item)
+<x-c.plain class="i">{{ $item }} {{ $loop->index }}</x-c.plain>
+@endforeach
+=== index-component
+<x-c.index />
+=== same-name-component
+<x-c.samename />
+=== dynamic {"which": "c.plain"}
+<x-dynamic-component :component="$which" class="dyn">dynamic</x-dynamic-component>
+=== dynamic-literal
+<x-dynamic-component component="c.props" type="x" />
+=== missing-component
+<x-c.does-not-exist />
+=== outer-variable-not-visible {"outer": "O"}
+<x-c.outer-var />
+=== outer-variable-passed {"outer": "O"}
+<x-c.outer-var :outer="$outer" />
+=== alpine-attributes
+<x-c.plain x-data="{ open: false }" @click="open = true" x-on:keydown="k" ::class="{ a: b }">x</x-c.plain>
+=== component-colon-name
+<x-c::plain />
+=== attribute-with-echo-and-text {"a": "1", "b": "2"}
+<x-c.plain data-x="{{ $a }}-{{ $b }}">x</x-c.plain>
+=== attribute-false-bound
+<x-c.plain :hidden="false" :data-on="true">x</x-c.plain>
+=== attribute-null-bound
+<x-c.plain :title="null">x</x-c.plain>
+=== component-multiline-tag
+<x-c.props
+    type="multi"
+    title="Lines"
+/>
+=== slot-uses-parent-variables {"name": "Ada", "items": ["x"]}
+<x-c.plain>
+@foreach($items as $item)
+{{ $name }}:{{ $item }}
+@endforeach
+</x-c.plain>
+=== uppercase-attribute
+<x-c.plain DATA-X="1" Title="t">x</x-c.plain>

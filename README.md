@@ -18,7 +18,7 @@ RustBlade is a Rust-native, Blade-inspired template engine. Templates use the `.
 
 ## Status
 
-**0.5.0, released 2026-12-06** on crates.io ([release notes](docs/RELEASE-NOTES.md)). This is an early 0.x release, and the API may still change before 1.0 ([roadmap](docs/ROADMAP.md)).
+**0.6.0, released 2026-12-09** on crates.io ([release notes](docs/RELEASE-NOTES.md)). This is an early 0.x release, and the API may still change before 1.0 ([roadmap](docs/ROADMAP.md)).
 
 ```toml
 [dependencies]
@@ -338,6 +338,9 @@ An included view sees the caller's variables, including loop variables, plus the
 Data: `name => "Ada"`. Rendering `dashboard`:
 
 ```html
+
+
+
 <title>Dashboard</title>
 <nav>
         <a href="/">Home</a>
@@ -352,7 +355,9 @@ Data: `name => "Ada"`. Rendering `dashboard`:
 
 ```
 
-Layouts can extend layouts. `@hasSection('name')` is the opposite of `@sectionMissing`. `@stop` ends a section as `@endsection` does, and `@append` and `@overwrite` add to or replace a section, as in Laravel (0.4).
+The three blank lines at the top are the blank lines between `dashboard`'s sections: as in Blade, a child's output outside its sections prints before the layout.
+
+Layouts can extend layouts. `@hasSection('name')` is the opposite of `@sectionMissing`; both count a section that is empty or only white space as missing, as Blade does. `@stop` ends a section as `@endsection` does, and `@append` and `@overwrite` add to or replace a section, as in Laravel (0.4).
 
 <!-- example: stacks -->
 ### Stacks

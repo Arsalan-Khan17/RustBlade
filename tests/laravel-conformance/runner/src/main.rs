@@ -36,8 +36,15 @@ fn main() {
         // `RenderRequest::gate` puts it: a `__gate` in the template's own data is ignored,
         // because data can come from users (0.7).
         let mut shared = rustblade::Map::new();
+        // `__arrays` tells render.php to give Laravel PHP arrays; RustBlade's maps are the same.
+        if let Some(data) = value.as_object_mut() {
+            data.remove("__arrays");
+        }
         if let Some(gate) = value.as_object_mut().and_then(|data| data.remove("__gate")) {
-            shared.insert(rustblade::GATE_VARIABLE, rustblade::to_value(&gate).unwrap());
+            shared.insert(
+                rustblade::GATE_VARIABLE,
+                rustblade::to_value(&gate).unwrap(),
+            );
         }
         let data = match rustblade::to_value(&value).unwrap() {
             rustblade::Value::Map(map) => (*map).clone(),

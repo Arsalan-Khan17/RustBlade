@@ -1,0 +1,73 @@
+@class, @style, @checked, @selected, @disabled, @readonly, @required, @method.
+
+=== class-mixed {"active": true, "error": false}
+<div @class(['p-4', 'active' => $active, 'error' => $error])></div>
+=== class-all-false {"a": false}
+<div @class(['x' => $a])></div>
+=== class-only-static
+<div @class(['a', 'b'])></div>
+=== class-escapes {"on": true}
+<div @class(['a"b' => $on, '<c>'])></div>
+=== class-expression {"n": 3}
+<div @class(['many' => $n > 1, 'one' => $n === 1])></div>
+=== class-duplicate {"on": true}
+<div @class(['a', 'a' => $on])></div>
+=== class-duplicate-off {"on": false}
+<div @class(['a', 'a' => $on, 'b'])></div>
+=== class-repeated-key {"x": true, "y": false}
+<div @class(['a' => $x, 'b', 'a' => $y])></div>
+=== class-null-condition {"v": null}
+<div @class(['x' => $v, 'y'])></div>
+=== class-trailing-comma {"on": true}
+<div @class(['a' => $on,])></div>
+=== class-multiline {"on": true}
+<div @class([
+    'p-4',
+    'font-bold' => $on,
+])></div>
+=== style-mixed {"error": true}
+<p @style(['color: red' => $error, 'font-weight: bold'])></p>
+=== style-semicolons {"on": true}
+<p @style(['color: red;' => $on, 'margin: 0'])></p>
+=== style-escapes {"on": true}
+<p @style(['content: "<x>"' => $on])></p>
+=== style-none {"on": false}
+<p @style(['color: red' => $on])></p>
+=== checked-true {"v": true}
+<input type="checkbox" @checked($v)>
+=== checked-false {"v": false}
+<input type="checkbox" @checked($v)>
+=== checked-expression {"role": "admin"}
+<input type="radio" @checked($role === 'admin')><input type="radio" @checked($role === 'user')>
+=== checked-truthy-string {"v": "yes"}
+<input type="checkbox" @checked($v)>
+=== selected {"role": "editor"}
+<select><option @selected($role === 'admin')>admin</option><option @selected($role === 'editor')>editor</option></select>
+=== selected-in-loop {"options": ["a", "b", "c"], "current": "b"}
+<select>
+@foreach($options as $o)
+<option value="{{ $o }}" @selected($o === $current)>{{ $o }}</option>
+@endforeach
+</select>
+=== disabled {"v": true}
+<button @disabled($v)>Save</button>
+=== disabled-false {"v": false}
+<button @disabled($v)>Save</button>
+=== readonly {"v": true}
+<input @readonly($v)>
+=== required {"v": true}
+<input @required($v)>
+=== combined {"a": true, "b": false}
+<input @readonly($a) @required($b) @disabled($a)>
+=== method-put
+<form method="POST">@method('PUT')</form>
+=== method-delete
+<form method="POST">@method('DELETE')</form>
+=== method-lowercase
+<form method="POST">@method('patch')</form>
+=== attr-echo {"id": 5, "name": "a b"}
+<div id="item-{{ $id }}" data-name="{{ $name }}"></div>
+=== attr-single-quotes {"v": "it's"}
+<div title='{{ $v }}'></div>
+=== attr-ampersand-url {"q": "a&b=c"}
+<a href="/search?q={{ $q }}&page=2">x</a>

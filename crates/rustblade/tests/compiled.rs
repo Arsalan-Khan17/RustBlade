@@ -296,7 +296,8 @@ fn class_and_style_take_rust_tuples() {
 }
 
 /// Regression test: a child's `@push` outside its sections was dropped (0.3.0). Blade runs the
-/// whole child template, in source order, before its layout.
+/// whole child template, in source order, before its layout, and prints its output outside
+/// the sections before the layout's (0.7; checked against Laravel in tests/laravel-conformance).
 #[test]
 fn pushes_outside_sections_reach_the_layouts_stacks() {
     let title = "Pushed";
@@ -307,6 +308,10 @@ fn pushes_outside_sections_reach_the_layouts_stacks() {
     assert_eq!(compiled, expected);
     assert!(
         compiled.contains("<link rel=\"c\">\n<link rel=\"a\">\n<link rel=\"b\">"),
+        "{compiled:?}"
+    );
+    assert!(
+        compiled.starts_with("<p>outside Pushed</p>\n"),
         "{compiled:?}"
     );
 }

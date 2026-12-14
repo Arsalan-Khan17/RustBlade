@@ -193,13 +193,11 @@ impl Lexer<'_> {
             }
         }
 
-        // An `@` right after a letter, digit, `_` or `.` is part of a word, as in an email
-        // address. A non-ASCII byte counts as a letter.
-        if pos > 0 {
-            let before = self.bytes[pos - 1];
-            if is_name_byte(before) || before == b'.' || before >= 0x80 {
-                return Ok(pos + 1);
-            }
+        // An `@` right after an ASCII letter, digit or `_` is part of a word, as in an email
+        // address: Blade's `\B@` rule. After anything else, `.` and non-ASCII letters
+        // included, it starts a directive, as in Laravel (checked in tests/laravel-conformance).
+        if pos > 0 && is_name_byte(self.bytes[pos - 1]) {
+            return Ok(pos + 1);
         }
 
         // `@@name` prints `@name`.
@@ -704,10 +702,18 @@ mod tests {
     #[test]
     fn at_signs_inside_words_are_text() {
         assert_eq!(
-            shape("mail me@if.com or a.@if(x)"),
-            "mail me@if.com or a.@if(x)"
+            shape("mail me@if.com or a_@if(x)"),
+            "mail me@if.com or a_@if(x)"
         );
-        assert_eq!(shape("é@if(x)"), "é@if(x)");
+        assert_eq!(shape("5@if(x)"), "5@if(x)");
+    }
+
+    #[test]
+    fn at_signs_after_other_characters_start_directives() {
+        // Blade's `\B@`: only an ASCII word character before `@` makes it text.
+        assert_eq!(shape("a.@method('PUT')"), "a.<method>");
+        assert_eq!(shape("é@method('PUT')"), "é<method>");
+        assert_eq!(shape("a-@method('PUT')"), "a-<method>");
     }
 
     #[test]

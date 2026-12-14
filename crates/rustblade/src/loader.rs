@@ -32,7 +32,8 @@ pub const DEFAULT_MAX_TEMPLATE_BYTES: u64 = 8 * 1024 * 1024;
 /// Names follow Laravel Rust's `ViewFinder` rules, so a name resolves to the same file in
 /// standalone and framework use:
 ///
-/// * dots separate directories: `users.index` is `users/index.blade.rs`;
+/// * dots separate directories: `users.index` is `users/index.blade.rs`; so does `/`, as in
+///   Laravel, whose view finder turns dots into slashes: `users/index` is the same view;
 /// * a name may instead be a path with the extension: `users/index.blade.rs`;
 /// * `namespace::name` names a view in a registered namespace;
 /// * no part may be empty, start with `.`, or contain `/`, `\`, `:` or a control character,
@@ -44,6 +45,7 @@ pub const DEFAULT_MAX_TEMPLATE_BYTES: u64 = 8 * 1024 * 1024;
 /// let name = ViewName::parse("users.index")?;
 /// assert_eq!(name.relative_path(), "users/index.blade.rs");
 /// assert_eq!(ViewName::parse("users/index.blade.rs")?.to_string(), "users.index");
+/// assert_eq!(ViewName::parse("users/index")?.to_string(), "users.index");
 /// assert!(ViewName::parse("../secrets").is_err());
 /// # Ok::<(), rustblade::InvalidName>(())
 /// ```
@@ -108,7 +110,7 @@ impl ViewName {
             .and_then(|stem| stem.strip_suffix('.'))
         {
             Some(stem) => stem.split('/').collect(),
-            None => view.split('.').collect(),
+            None => view.split(['.', '/']).collect(),
         };
         if !parts.iter().all(|part| valid_part(part)) {
             return Err(invalid());
@@ -677,6 +679,11 @@ mod tests {
     fn names_may_carry_the_extension_as_a_path() {
         let name = ViewName::parse("users/index.blade.rs").unwrap();
         assert_eq!(name, ViewName::parse("users.index").unwrap());
+        // Laravel's view finder turns dots into slashes, so `users/index` is the same view.
+        assert_eq!(
+            ViewName::parse("users/index").unwrap(),
+            ViewName::parse("users.index").unwrap()
+        );
         let versioned = ViewName::parse("emails/welcome.v2.blade.rs").unwrap();
         assert_eq!(versioned.relative_path(), "emails/welcome.v2.blade.rs");
         assert_eq!(versioned.to_string(), "emails/welcome.v2.blade.rs");

@@ -316,6 +316,19 @@ fn dynamic_components() {
 }
 
 #[test]
+fn a_dynamic_components_name_can_be_written_in_the_tag() {
+    // `component="b"` without the colon, as Blade allows.
+    let templates = [
+        (
+            "page",
+            "<x-dynamic-component component=\"b\" label=\"L\" />",
+        ),
+        ("components.b", "B{{ attributes }}"),
+    ];
+    assert_eq!(render(&templates, &context! {}), r#"Blabel="L""#);
+}
+
+#[test]
 fn aware_ignores_a_parents_prop_defaults_as_blade_does() {
     let templates = [
         ("page", "<x-menu><x-menu-item>One</x-menu-item></x-menu>"),

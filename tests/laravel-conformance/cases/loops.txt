@@ -1,0 +1,175 @@
+@foreach, @forelse, @break, @continue and $loop.
+
+=== foreach-list {"items": ["a", "b", "c"]}
+<ul>
+@foreach($items as $item)
+<li>{{ $item }}</li>
+@endforeach
+</ul>
+=== foreach-empty {"items": []}
+<ul>
+@foreach($items as $item)
+<li>{{ $item }}</li>
+@endforeach
+</ul>
+=== foreach-key-value {"map": {"b": 2, "a": 1, "c": 3}}
+@foreach($map as $key => $value)
+<p>{{ $key }}={{ $value }}</p>
+@endforeach
+=== foreach-list-keys {"items": ["x", "y"]}
+@foreach($items as $i => $item)
+<p>{{ $i }}:{{ $item }}</p>
+@endforeach
+=== foreach-objects {"users": [{"name": "Ada"}, {"name": "Bob"}]}
+@foreach($users as $user)
+<p>{{ $user->name }}</p>
+@endforeach
+=== foreach-nested-lists {"rows": [[1, 2], [3]]}
+@foreach($rows as $row)
+<tr>@foreach($row as $cell)<td>{{ $cell }}</td>@endforeach</tr>
+@endforeach
+=== foreach-property-source {"user": {"tags": ["a", "b"]}}
+@foreach($user->tags as $tag)
+<i>{{ $tag }}</i>
+@endforeach
+=== foreach-inline {"items": [1, 2, 3]}
+<p>@foreach($items as $n){{ $n }},@endforeach</p>
+=== foreach-spaces {"items": [1, 2]}
+@foreach ( $items  as  $n )
+{{ $n }}
+@endforeach
+=== loop-index {"items": ["a", "b", "c"]}
+@foreach($items as $item)
+<p>{{ $loop->index }} {{ $loop->iteration }} {{ $loop->remaining }} {{ $loop->count }}</p>
+@endforeach
+=== loop-first-last {"items": ["a", "b", "c"]}
+@foreach($items as $item)
+<p>{{ $item }}@if($loop->first) first @endif @if($loop->last) last @endif</p>
+@endforeach
+=== loop-even-odd {"items": ["a", "b", "c", "d"]}
+@foreach($items as $item)
+<p class="{{ $loop->even ? 'even' : 'odd' }}">{{ $item }}</p>
+@endforeach
+=== loop-odd {"items": ["a", "b", "c"]}
+@foreach($items as $item)
+@if($loop->odd)<b>{{ $item }}</b>@endif
+@endforeach
+=== loop-single {"items": ["only"]}
+@foreach($items as $item)
+<p>{{ $loop->first ? 'F' : '' }}{{ $loop->last ? 'L' : '' }} {{ $loop->count }}</p>
+@endforeach
+=== loop-depth {"rows": [["a"], ["b", "c"]]}
+@foreach($rows as $row)
+@foreach($row as $cell)
+<p>{{ $loop->depth }} {{ $loop->parent->index }} {{ $loop->index }} {{ $cell }}</p>
+@endforeach
+@endforeach
+=== loop-parent-first {"rows": [[1, 2], [3]]}
+@foreach($rows as $row)
+@foreach($row as $cell)
+@if($loop->parent->first && $loop->last)<p>end of first row: {{ $cell }}</p>@endif
+@endforeach
+@endforeach
+=== loop-three-deep {"a": [[[1]]]}
+@foreach($a as $b)
+@foreach($b as $c)
+@foreach($c as $d)
+<p>{{ $loop->depth }} {{ $loop->parent->parent->iteration }} {{ $d }}</p>
+@endforeach
+@endforeach
+@endforeach
+=== loop-map {"__arrays": true, "map": {"x": 1, "y": 2}}
+@foreach($map as $k => $v)
+<p>{{ $loop->iteration }}/{{ $loop->count }} {{ $k }}</p>
+@endforeach
+=== forelse-items {"items": ["a"]}
+@forelse($items as $item)
+<p>{{ $item }}</p>
+@empty
+<p>none</p>
+@endforelse
+=== forelse-empty {"items": []}
+@forelse($items as $item)
+<p>{{ $item }}</p>
+@empty
+<p>none</p>
+@endforelse
+=== forelse-loop {"items": ["a", "b"]}
+@forelse($items as $item)
+<p>{{ $loop->iteration }} {{ $item }}</p>
+@empty
+<p>none</p>
+@endforelse
+=== forelse-key-value {"map": {"k": "v"}}
+@forelse($map as $key => $value)
+<p>{{ $key }}={{ $value }}</p>
+@empty
+<p>none</p>
+@endforelse
+=== break {"items": [1, 2, 3, 4]}
+@foreach($items as $n)
+@if($n === 3)
+@break
+@endif
+<p>{{ $n }}</p>
+@endforeach
+=== break-condition {"items": [1, 2, 3, 4]}
+@foreach($items as $n)
+@break($n > 2)
+<p>{{ $n }}</p>
+@endforeach
+=== continue {"items": [1, 2, 3, 4]}
+@foreach($items as $n)
+@if($n === 2 || $n === 4)
+@continue
+@endif
+<p>{{ $n }}</p>
+@endforeach
+=== continue-condition {"items": [{"n": 1, "skip": false}, {"n": 2, "skip": true}, {"n": 3, "skip": false}]}
+@foreach($items as $item)
+@continue($item->skip)
+<p>{{ $item->n }}</p>
+@endforeach
+=== break-inner-only {"rows": [[1, 2, 3], [4, 5]]}
+@foreach($rows as $row)
+@foreach($row as $n)
+@break($n === 2)
+<i>{{ $n }}</i>
+@endforeach
+<br>
+@endforeach
+=== loop-after-break-remaining {"items": [1, 2, 3]}
+@foreach($items as $n)
+<p>{{ $loop->remaining }}</p>
+@break($loop->iteration === 2)
+@endforeach
+=== loop-variable-name-reused {"item": "outer", "items": ["a", "b"]}
+@foreach($items as $item)
+<p>{{ $item }}</p>
+@endforeach
+=== foreach-numbers {"items": [1.5, -2, 0]}
+@foreach($items as $n)
+<p>{{ $n }}</p>
+@endforeach
+=== foreach-nulls {"items": [null, "x"]}
+@foreach($items as $n)
+<p>[{{ $n }}]</p>
+@endforeach
+=== foreach-count-function {"items": ["a", "b"]}
+<p>{{ count($items) }}</p>
+@foreach($items as $item)
+<p>{{ $loop->count === count($items) ? 'same' : 'differs' }}</p>
+@endforeach
+=== foreach-literal-list
+@foreach(['x', 'y'] as $v)
+<p>{{ $v }}</p>
+@endforeach
+=== foreach-literal-map
+@foreach(['a' => 1, 'b' => 2] as $k => $v)
+<p>{{ $k }}{{ $v }}</p>
+@endforeach
+=== foreach-null-source {"items": null}
+@foreach($items as $item)
+<p>{{ $item }}</p>
+@endforeach
+<p>end</p>

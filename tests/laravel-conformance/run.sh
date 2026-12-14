@@ -24,7 +24,7 @@ git -C "$BUILD/laravelio" -c advice.detachedHead=false checkout -q "$LARAVELIO_C
 
 # 2. The views and data: corpus.txt plus the laravel.io components the usage pages use.
 rm -rf "$BUILD/views" "$BUILD/data" "$BUILD/out"
-"$PYTHON" "$HERE/split.py" "$BUILD" "$HERE/corpus.txt" "$BUILD/laravelio/resources/views"
+"$PYTHON" "$HERE/split.py" "$BUILD" "$HERE/corpus.txt" "$HERE/cases" "$BUILD/laravelio/resources/views"
 
 # 3. RustBlade: convert every view with `rustblade migrate`, then render.
 MSYS_NO_PATHCONV=1 docker run --rm -v "$ROOT_MOUNT":/work -w /work \
