@@ -364,6 +364,20 @@ enum Node {
         empty: Option<Vec<Node>>,
         at: Loc,
     },
+    /// `@code`: Rust statements (0.7).
+    Code(String, Loc),
+    /// `@for(pattern in iterable)`: Rust's `for` (0.7).
+    For {
+        head: String,
+        body: Vec<Node>,
+        at: Loc,
+    },
+    /// `@while(condition)` (0.7).
+    While {
+        condition: String,
+        body: Vec<Node>,
+        at: Loc,
+    },
     Break(Option<String>, Loc),
     Continue(Option<String>, Loc),
     Include {
@@ -1145,6 +1159,27 @@ impl Parser<'_> {
                     pattern,
                     body,
                     empty,
+                    at,
+                }
+            }
+            "code" => Node::Code(
+                token
+                    .args
+                    .map(|args| self.slice(args).to_owned())
+                    .unwrap_or_default(),
+                at,
+            ),
+            "for" => {
+                let head = self.need_args(&token, name)?;
+                let body = self.until(&token, name, &["endfor"])?.0;
+                Node::For { head, body, at }
+            }
+            "while" => {
+                let condition = self.need_args(&token, name)?;
+                let body = self.until(&token, name, &["endwhile"])?.0;
+                Node::While {
+                    condition,
+                    body,
                     at,
                 }
             }
@@ -2165,6 +2200,20 @@ impl Generator {
                 *at,
                 file,
             )?,
+            Node::Code(code, at) => self.code(expander, code, *at)?,
+            Node::For { head, body, at } => self.for_loop(expander, head, body, *at, file)?,
+            Node::While {
+                condition,
+                body,
+                at,
+            } => {
+                let condition = self.expr(expander, condition, *at)?;
+                self.loops.push(false);
+                let body = self.nodes(expander, body, file);
+                self.loops.pop();
+                let body = body?;
+                quote! { while #condition { #body } }
+            }
             Node::Break(cond, at) | Node::Continue(cond, at) => {
                 if self.loops.is_empty() {
                     return Err(
@@ -2549,6 +2598,63 @@ impl Generator {
             lets.extend(quote! { let #name = #value; });
         }
         Ok((lets, bound))
+    }
+
+    /// `@code`: Rust statements, as written. A name a `let` binds is a variable for the rest
+    /// of the block it is in, as in Rust.
+    fn code(&mut self, expander: &Expander, code: &str, at: Loc) -> Result<TokenStream2, String> {
+        let text = code.trim();
+        if text.is_empty() {
+            return Ok(TokenStream2::new());
+        }
+        let text = if text.ends_with(';') || text.ends_with('}') {
+            text.to_owned()
+        } else {
+            format!("{text};")
+        };
+        let block: syn::Block = syn::parse_str(&format!("{{{text}}}")).map_err(|error| {
+            expander.error(at, &format!("`@code` holds Rust statements: {error}"))
+        })?;
+        for statement in &block.stmts {
+            if let syn::Stmt::Local(local) = statement {
+                let pattern = &local.pat;
+                let names = idents(&quote! { #pattern }.to_string());
+                if let Some(locals) = self.locals.last_mut() {
+                    locals.extend(names.into_iter().filter(|name| name != "mut"));
+                }
+            }
+        }
+        self.rust(expander, &text, at)
+    }
+
+    /// `@for(pattern in iterable)`: Rust's `for`. A place (`items`) is borrowed, as
+    /// `@foreach` borrows it; a range or another computed value is consumed.
+    fn for_loop(
+        &mut self,
+        expander: &mut Expander,
+        head: &str,
+        body: &[Node],
+        at: Loc,
+        file: usize,
+    ) -> Result<TokenStream2, String> {
+        let (pattern, iterable) = head.split_once(" in ").ok_or_else(|| {
+            expander.error(at, "`@for` expects `pattern in iterable`, as Rust's `for`")
+        })?;
+        let iterable = self.expr(expander, iterable, at)?;
+        let iter = if is_place(&iterable) {
+            quote! { &(#iterable) }
+        } else {
+            quote! { #iterable }
+        };
+        let pattern_tokens =
+            rust_pattern(pattern).map_err(|message| expander.error(at, &message))?;
+        self.locals.push(idents(pattern));
+        self.loops.push(false);
+        let body = self.nodes(expander, body, file);
+        self.loops.pop();
+        self.locals.pop();
+        let body = body?;
+        Ok(quote! { for #pattern_tokens in #iter { #body } })
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -3026,6 +3132,7 @@ fn isset_names(nodes: &[Node]) -> BTreeSet<String> {
                         walk(body, out);
                     }
                 }
+                Node::For { body, .. } | Node::While { body, .. } => walk(body, out),
                 _ => {}
             }
         }
@@ -3074,6 +3181,11 @@ fn mentions_loop(nodes: &[Node]) -> bool {
             empty,
             ..
         } => uses(subject) || mentions_loop(body) || empty.as_deref().is_some_and(mentions_loop),
+        Node::For { head, body, .. } => uses(head) || mentions_loop(body),
+        Node::While {
+            condition, body, ..
+        } => uses(condition) || mentions_loop(body),
+        Node::Code(code, _) => uses(code),
         Node::Break(Some(c), _) | Node::Continue(Some(c), _) => uses(c),
         Node::Include { .. } | Node::Component { .. } => true,
         Node::Each { data, .. } => uses(data),

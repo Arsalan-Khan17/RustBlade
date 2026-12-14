@@ -52,6 +52,9 @@ pub rustblade_core::ast::Node::Bind::var: alloc::string::String
 pub rustblade_core::ast::Node::Break
 pub rustblade_core::ast::Node::Break::span: rustblade_core::diagnostics::Span
 pub rustblade_core::ast::Node::Break::when: core::option::Option<rustblade_core::expression::Expr>
+pub rustblade_core::ast::Node::Code
+pub rustblade_core::ast::Node::Code::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::Code::statements: alloc::vec::Vec<rustblade_core::expression::Statement>
 pub rustblade_core::ast::Node::Component
 pub rustblade_core::ast::Node::Component::attrs: alloc::vec::Vec<rustblade_core::ast::Attr>
 pub rustblade_core::ast::Node::Component::body: core::option::Option<alloc::vec::Vec<rustblade_core::ast::Node>>
@@ -85,6 +88,10 @@ pub rustblade_core::ast::Node::Extends
 pub rustblade_core::ast::Node::Extends::data: core::option::Option<rustblade_core::expression::Expr>
 pub rustblade_core::ast::Node::Extends::name: rustblade_core::expression::Expr
 pub rustblade_core::ast::Node::Extends::span: rustblade_core::diagnostics::Span
+pub rustblade_core::ast::Node::For
+pub rustblade_core::ast::Node::For::body: alloc::vec::Vec<rustblade_core::ast::Node>
+pub rustblade_core::ast::Node::For::head: rustblade_core::expression::ForHead
+pub rustblade_core::ast::Node::For::span: rustblade_core::diagnostics::Span
 pub rustblade_core::ast::Node::Foreach
 pub rustblade_core::ast::Node::Foreach::body: alloc::vec::Vec<rustblade_core::ast::Node>
 pub rustblade_core::ast::Node::Foreach::empty: core::option::Option<alloc::vec::Vec<rustblade_core::ast::Node>>
@@ -151,6 +158,10 @@ pub rustblade_core::ast::Node::Switch::default: core::option::Option<alloc::vec:
 pub rustblade_core::ast::Node::Switch::span: rustblade_core::diagnostics::Span
 pub rustblade_core::ast::Node::Switch::subject: rustblade_core::expression::Expr
 pub rustblade_core::ast::Node::Text(rustblade_core::diagnostics::Span)
+pub rustblade_core::ast::Node::While
+pub rustblade_core::ast::Node::While::body: alloc::vec::Vec<rustblade_core::ast::Node>
+pub rustblade_core::ast::Node::While::condition: rustblade_core::expression::Expr
+pub rustblade_core::ast::Node::While::span: rustblade_core::diagnostics::Span
 pub rustblade_core::ast::Node::Yield
 pub rustblade_core::ast::Node::Yield::default: core::option::Option<rustblade_core::expression::Expr>
 pub rustblade_core::ast::Node::Yield::name: rustblade_core::expression::Expr
@@ -277,20 +288,26 @@ pub trait rustblade_core::evaluator::Scope
 pub fn rustblade_core::evaluator::Scope::lookup(&self, &str) -> core::option::Option<&rustblade_core::Value>
 impl rustblade_core::evaluator::Scope for rustblade_core::Map
 pub fn rustblade_core::Map::lookup(&self, &str) -> core::option::Option<&rustblade_core::Value>
+pub fn rustblade_core::evaluator::arithmetic(rustblade_core::expression::BinaryOp, &rustblade_core::Value, &rustblade_core::Value) -> core::result::Result<rustblade_core::Value, alloc::string::String>
 pub fn rustblade_core::evaluator::compare(&rustblade_core::Value, &rustblade_core::Value) -> core::result::Result<core::option::Option<core::cmp::Ordering>, (&'static str, &'static str)>
 pub fn rustblade_core::evaluator::evaluate(&rustblade_core::expression::Expr, rustblade_core::evaluator::Env<'_>) -> core::result::Result<rustblade_core::Value, rustblade_core::diagnostics::Diagnostic>
 pub fn rustblade_core::evaluator::evaluate_lenient(&rustblade_core::expression::Expr, rustblade_core::evaluator::Env<'_>) -> core::result::Result<rustblade_core::Value, rustblade_core::diagnostics::Diagnostic>
 pub mod rustblade_core::expression
 pub enum rustblade_core::expression::BinaryOp
+pub rustblade_core::expression::BinaryOp::Add
 pub rustblade_core::expression::BinaryOp::And
 pub rustblade_core::expression::BinaryOp::Coalesce
+pub rustblade_core::expression::BinaryOp::Div
 pub rustblade_core::expression::BinaryOp::Eq
 pub rustblade_core::expression::BinaryOp::Ge
 pub rustblade_core::expression::BinaryOp::Gt
 pub rustblade_core::expression::BinaryOp::Le
 pub rustblade_core::expression::BinaryOp::Lt
+pub rustblade_core::expression::BinaryOp::Mul
 pub rustblade_core::expression::BinaryOp::Ne
 pub rustblade_core::expression::BinaryOp::Or
+pub rustblade_core::expression::BinaryOp::Rem
+pub rustblade_core::expression::BinaryOp::Sub
 impl rustblade_core::expression::BinaryOp
 pub const fn rustblade_core::expression::BinaryOp::symbol(self) -> &'static str
 #[non_exhaustive] pub enum rustblade_core::expression::Expr
@@ -342,23 +359,44 @@ impl rustblade_core::expression::Expr
 pub const fn rustblade_core::expression::Expr::span(&self) -> rustblade_core::diagnostics::Span
 impl core::fmt::Display for rustblade_core::expression::Expr
 pub fn rustblade_core::expression::Expr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum rustblade_core::expression::ForSource
+pub rustblade_core::expression::ForSource::Items(rustblade_core::expression::Expr)
+pub rustblade_core::expression::ForSource::Range
+pub rustblade_core::expression::ForSource::Range::adapters: alloc::vec::Vec<rustblade_core::expression::RangeAdapter>
+pub rustblade_core::expression::ForSource::Range::end: rustblade_core::expression::Expr
+pub rustblade_core::expression::ForSource::Range::inclusive: bool
+pub rustblade_core::expression::ForSource::Range::start: rustblade_core::expression::Expr
 pub enum rustblade_core::expression::Literal
 pub rustblade_core::expression::Literal::Bool(bool)
 pub rustblade_core::expression::Literal::Float(f64)
 pub rustblade_core::expression::Literal::Int(i64)
 pub rustblade_core::expression::Literal::Null
 pub rustblade_core::expression::Literal::Str(alloc::string::String)
+pub enum rustblade_core::expression::RangeAdapter
+pub rustblade_core::expression::RangeAdapter::Rev
+pub rustblade_core::expression::RangeAdapter::StepBy(rustblade_core::expression::Expr)
 pub enum rustblade_core::expression::UnaryOp
 pub rustblade_core::expression::UnaryOp::Neg
 pub rustblade_core::expression::UnaryOp::Not
+pub struct rustblade_core::expression::ForHead
+pub rustblade_core::expression::ForHead::name: alloc::string::String
+pub rustblade_core::expression::ForHead::source: rustblade_core::expression::ForSource
 pub struct rustblade_core::expression::ForeachHead
 pub rustblade_core::expression::ForeachHead::key: core::option::Option<alloc::string::String>
 pub rustblade_core::expression::ForeachHead::subject: rustblade_core::expression::Expr
 pub rustblade_core::expression::ForeachHead::value: alloc::string::String
+pub struct rustblade_core::expression::Statement
+pub rustblade_core::expression::Statement::name: alloc::string::String
+pub rustblade_core::expression::Statement::op: rustblade_core::expression::AssignOp
+pub rustblade_core::expression::Statement::span: rustblade_core::diagnostics::Span
+pub rustblade_core::expression::Statement::value: rustblade_core::expression::Expr
 pub const rustblade_core::expression::MAX_NESTING: usize
 pub fn rustblade_core::expression::parse_arguments(&str, rustblade_core::diagnostics::Span) -> core::result::Result<alloc::vec::Vec<rustblade_core::expression::Expr>, rustblade_core::diagnostics::Diagnostic>
 pub fn rustblade_core::expression::parse_expression(&str, rustblade_core::diagnostics::Span) -> core::result::Result<rustblade_core::expression::Expr, rustblade_core::diagnostics::Diagnostic>
+pub fn rustblade_core::expression::parse_for(&str, rustblade_core::diagnostics::Span) -> core::result::Result<rustblade_core::expression::ForHead, rustblade_core::diagnostics::Diagnostic>
 pub fn rustblade_core::expression::parse_foreach(&str, rustblade_core::diagnostics::Span) -> core::result::Result<rustblade_core::expression::ForeachHead, rustblade_core::diagnostics::Diagnostic>
+pub fn rustblade_core::expression::parse_statements(&str, rustblade_core::diagnostics::Span) -> core::result::Result<alloc::vec::Vec<rustblade_core::expression::Statement>, rustblade_core::diagnostics::Diagnostic>
+pub type rustblade_core::expression::AssignOp = core::option::Option<rustblade_core::expression::BinaryOp>
 pub mod rustblade_core::json
 pub fn rustblade_core::json::to_js(&rustblade_core::Value) -> alloc::string::String
 pub fn rustblade_core::json::to_json(&rustblade_core::Value, bool) -> alloc::string::String

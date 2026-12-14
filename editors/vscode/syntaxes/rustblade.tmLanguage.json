@@ -210,7 +210,7 @@
           "name": "meta.directive.rustblade"
         },
         {
-          "begin": "(?<![A-Za-z0-9_.\\x{80}-\\x{10FFFF}])(@)(auth|aware|break|can|canany|cannot|case|checked|class|component|componentFirst|continue|disabled|each|elseauth|elsecan|elsecanany|elsecannot|elseguest|elseif|empty|env|error|extends|foreach|forelse|fragment|guest|hasSection|if|include|includeFirst|includeIf|includeUnless|includeWhen|isset|js|json|method|prepend|prependOnce|props|push|pushIf|pushOnce|readonly|required|section|sectionMissing|selected|session|slot|stack|style|switch|unless|vite|yield)(?![A-Za-z0-9_])[ \\t]*(\\()",
+          "begin": "(?<![A-Za-z0-9_.\\x{80}-\\x{10FFFF}])(@)(auth|aware|break|can|canany|cannot|case|checked|class|code|component|componentFirst|continue|disabled|each|elseauth|elsecan|elsecanany|elsecannot|elseguest|elseif|empty|env|error|extends|for|foreach|forelse|fragment|guest|hasSection|if|include|includeFirst|includeIf|includeUnless|includeWhen|isset|js|json|method|prepend|prependOnce|props|push|pushIf|pushOnce|readonly|required|section|sectionMissing|selected|session|slot|stack|style|switch|unless|vite|while|yield)(?![A-Za-z0-9_])[ \\t]*(\\()",
           "beginCaptures": {
             "1": {
               "name": "punctuation.definition.directive.rustblade"
@@ -237,7 +237,7 @@
           ]
         },
         {
-          "match": "(?<![A-Za-z0-9_.\\x{80}-\\x{10FFFF}])(@)(append|auth|aware|break|can|canany|cannot|case|checked|class|component|componentFirst|continue|csrf|default|disabled|each|else|elseauth|elsecan|elsecanany|elsecannot|elseguest|elseif|empty|endComponentFirst|endPrependOnce|endPushIf|endPushOnce|endauth|endcan|endcanany|endcannot|endcomponent|endempty|endenv|enderror|endforeach|endforelse|endfragment|endguest|endif|endisset|endonce|endprepend|endproduction|endpush|endsection|endsession|endslot|endswitch|endunless|env|error|extends|foreach|forelse|fragment|guest|hasSection|if|include|includeFirst|includeIf|includeUnless|includeWhen|isset|js|json|method|once|overwrite|parent|prepend|prependOnce|production|props|push|pushIf|pushOnce|readonly|required|section|sectionMissing|selected|session|show|slot|stack|stop|style|switch|unless|vite|yield)(?![A-Za-z0-9_])",
+          "match": "(?<![A-Za-z0-9_.\\x{80}-\\x{10FFFF}])(@)(append|auth|aware|break|can|canany|cannot|case|checked|class|code|component|componentFirst|continue|csrf|default|disabled|each|else|elseauth|elsecan|elsecanany|elsecannot|elseguest|elseif|empty|endComponentFirst|endPrependOnce|endPushIf|endPushOnce|endauth|endcan|endcanany|endcannot|endcode|endcomponent|endempty|endenv|enderror|endfor|endforeach|endforelse|endfragment|endguest|endif|endisset|endonce|endprepend|endproduction|endpush|endsection|endsession|endslot|endswitch|endunless|endwhile|env|error|extends|for|foreach|forelse|fragment|guest|hasSection|if|include|includeFirst|includeIf|includeUnless|includeWhen|isset|js|json|method|once|overwrite|parent|prepend|prependOnce|production|props|push|pushIf|pushOnce|readonly|required|section|sectionMissing|selected|session|show|slot|stack|stop|style|switch|unless|vite|while|yield)(?![A-Za-z0-9_])",
           "captures": {
             "1": {
               "name": "punctuation.definition.directive.rustblade"

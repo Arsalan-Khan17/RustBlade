@@ -182,7 +182,7 @@ Data: `users => [{ name: "Ada", hidden: false }, { name: "Bob", hidden: true }, 
 
 ```
 
-`loop` has Blade's fields: `index`, `iteration`, `remaining`, `count`, `first`, `last`, `even`, `odd`, `depth` and `parent`. `@break(condition)` works like `@continue(condition)`. There is no `@for` or `@while`.
+`loop` has Blade's fields: `index`, `iteration`, `remaining`, `count`, `first`, `last`, `even`, `odd`, `depth` and `parent`. `@break(condition)` works like `@continue(condition)`. `@for(i in 0..10)` loops with Rust's syntax, and `@while(cond)` as in Blade; `@code(total += price)` assigns, as `@php` does in Blade (`docs/SYNTAX.md` §5.2a, §5.2b).
 
 <!-- example: attributes -->
 ### Conditional attributes
@@ -805,7 +805,7 @@ Blade's directive form of components: the view renders in a scope of its own wit
 @foreach($items as $item)
     <x-item :item="$item" class="row" />
 @endforeach
-<p>{{ $total + 1 }}</p>
+<p>{{ $total + 1 }} for {{ $user->fullName() }}</p>
 ```
 
 `rustblade migrate resources/views` writes `resources/views/welcome.blade.rs` beside it:
@@ -818,17 +818,17 @@ Blade's directive form of components: the view renders in a scope of its own wit
 @foreach(items as item)
     <x-item :item="item" class="row" />
 @endforeach
-<p>{{-- RUSTBLADE-TODO: arithmetic (`+`) has no RustBlade equivalent (decision D-2) --}}{{ $total + 1 }}</p>
+<p>{{ total + 1 }} for {{-- RUSTBLADE-TODO: the method call `user->fullName()` runs PHP on application data; compute the value in Rust (decision D-6) --}}{{ $user->fullName() }}</p>
 ```
 
 and prints:
 
 ```text
-wrote welcome.blade.php -> welcome.blade.rs: 8 converted, 1 TODO, needs work before it parses
+wrote welcome.blade.php -> welcome.blade.rs: 9 converted, 1 TODO, needs work before it parses
 1 file(s); 1 RUSTBLADE-TODO item(s). Run `rustblade report` for the reasons and `rustblade check` after finishing them.
 ```
 
-Eight constructs had exact equivalents. `$total + 1` did not, so it is kept as written behind a TODO, and `rustblade check` fails until it is replaced, for example with a value computed in Rust. The `.blade.php` file is not changed.
+Nine constructs had exact equivalents. `$user->fullName()` did not, because it calls PHP on your data, so it is kept as written behind a TODO, and `rustblade check` fails until it is replaced, for example with a value computed in Rust. The `.blade.php` file is not changed.
 
 <!-- /examples -->
 

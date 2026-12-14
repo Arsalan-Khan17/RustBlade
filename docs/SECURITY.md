@@ -52,10 +52,10 @@ HTML escaping is **not** sufficient in these contexts, and RustBlade does not cl
 
 ## 5. No code execution, reflection, or ambient access (M2)
 
-- The expression language has no assignment and no method calls on data. Helpers are the only callables, and they live in their own namespace, so data values are never callable.
+- The expression language has no method calls on data. `@code` (0.7) assigns template variables only: not data's fields, and not `loop`, `attributes`, `slot` or the gate's variable. Helpers are the only callables, and they live in their own namespace, so data values are never callable.
 - Built-in objects (`loop`, attribute bags, slots) implement a **sealed** trait with a fixed method list. Applications cannot inject method-bearing objects.
 - No access to the filesystem, environment, process, network or time from templates, except through helpers the host registers explicitly.
-- `@php`, `<?php`, `@inject` and `@use` are parse errors.
+- `@php`, `<?php`, `@inject` and `@use` are parse errors. `@for` and `@while` (0.7) count toward the iteration budget, so an endless loop ends with an error, and a `@for` range is counted, not built.
 
 ## 6. Resource limits (M2–M3)
 

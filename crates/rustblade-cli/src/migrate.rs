@@ -10,8 +10,9 @@
 
 use crate::blade::{Piece, Range, is_built_in, looks_like_custom, scan};
 use crate::php::{
-    receiver, split_arguments, take_warnings, translate, translate_arguments, translate_css_for,
-    translate_for, translate_include_data, translate_pairs, warn_compiled,
+    php_for, php_statements, receiver, split_arguments, take_warnings, translate,
+    translate_arguments, translate_css_for, translate_for, translate_include_data, translate_pairs,
+    warn_compiled,
 };
 
 /// How to migrate.
@@ -107,6 +108,8 @@ fn canonical(lower: &str) -> Option<&'static str> {
         "endswitch" => "endswitch",
         "default" => "default",
         "endforeach" => "endforeach",
+        "endfor" => "endfor",
+        "endwhile" => "endwhile",
         "endforelse" => "endforelse",
         "empty" => "empty",
         "break" => "break",
@@ -210,10 +213,7 @@ fn with_arguments(lower: &str) -> Option<(&'static str, usize, usize)> {
 /// Why a Blade directive has no RustBlade equivalent.
 fn unsupported(lower: &str) -> Option<&'static str> {
     Some(match lower {
-        "for" | "endfor" | "while" | "endwhile" => {
-            "RustBlade has no `@for` or `@while` (templates can't loop without bound); loop over a list from Rust with `@foreach`"
-        }
-        "php" | "endphp" | "unset" | "inject" | "use" => {
+        "unset" | "inject" | "use" => {
             "this runs PHP, which RustBlade can't; move the logic to Rust and pass the result in the context"
         }
         "lang" | "endlang" | "choice" => {
@@ -299,30 +299,47 @@ impl Migrator<'_> {
                 Piece::Text(range) | Piece::Comment(range) | Piece::Verbatim(range) => {
                     self.output.push_str(&self.source[range]);
                 }
-                Piece::Php(range) => self.manual(
-                    &range,
-                    "PHP code can't run in RustBlade; move the logic to Rust and pass the result in the context",
-                ),
-                Piece::Echo { raw, inner, span } => match translate_for(&self.source[inner], self.target) {
-                    Ok(expr) => {
-                        self.converted += 1;
-                        self.translation_warnings(&span);
-                        if raw {
-                            self.output.push_str(&format!("{{!! {expr} !!}}"));
-                            self.issue(
+                Piece::Php(range) => {
+                    // `@php … @endphp`: the code between them.
+                    let text = &self.source[range.clone()];
+                    let code = text
+                        .strip_prefix("@php")
+                        .map(|rest| rest.strip_suffix("@endphp").unwrap_or(rest))
+                        .unwrap_or(text);
+                    match self.php_code(code, true) {
+                        Ok(text) => {
+                            self.converted += 1;
+                            self.output.push_str(&text);
+                            self.translation_warnings(&range);
+                        }
+                        Err(reason) => {
+                            take_warnings();
+                            self.manual(&range, &reason);
+                        }
+                    }
+                }
+                Piece::Echo { raw, inner, span } => {
+                    match translate_for(&self.source[inner], self.target) {
+                        Ok(expr) => {
+                            self.converted += 1;
+                            self.translation_warnings(&span);
+                            if raw {
+                                self.output.push_str(&format!("{{!! {expr} !!}}"));
+                                self.issue(
                                 &span,
                                 Severity::Warning,
                                 "raw output: RustBlade prints only trusted HTML here (`Html::trusted` in Rust); a plain string is an error (decision D-1)",
                             );
-                        } else {
-                            self.output.push_str(&format!("{{{{ {expr} }}}}"));
+                            } else {
+                                self.output.push_str(&format!("{{{{ {expr} }}}}"));
+                            }
+                        }
+                        Err(reason) => {
+                            take_warnings();
+                            self.manual(&span, &reason);
                         }
                     }
-                    Err(reason) => {
-                        take_warnings();
-                        self.manual(&span, &reason);
-                    }
-                },
+                }
                 Piece::Tag {
                     name,
                     closing,
@@ -331,6 +348,24 @@ impl Migrator<'_> {
                 Piece::Directive { name, args, span } => self.directive(&name, args, &span),
             }
         }
+    }
+
+    /// `@php`'s code as `@code` (0.7): assignments, in RustBlade's expressions. Compiled
+    /// templates take Rust statements, which have to be written.
+    fn php_code(&self, code: &str, block: bool) -> Result<String, String> {
+        if self.target == Target::Compiled {
+            return Err(
+                "`@php` runs PHP: in a compiled template, write the Rust statements in `@code … @endcode`"
+                    .to_owned(),
+            );
+        }
+        let statements = php_statements(code)?;
+        Ok(if block {
+            let lines: Vec<String> = statements.iter().map(|s| format!("    {s};")).collect();
+            format!("@code\n{}\n@endcode", lines.join("\n"))
+        } else {
+            format!("@code({})", statements.join("; "))
+        })
     }
 
     fn directive(&mut self, name: &str, args: Option<Range>, span: &Range) {
@@ -361,6 +396,12 @@ impl Migrator<'_> {
             Target::Runtime => None,
         };
         let result: Result<String, String> = match (lower.as_str(), args_text) {
+            // 0.7: Rust's `@for`, `@while`, and `@code` for `@php`.
+            ("for", Some(args)) => php_for(args, self.target),
+            ("while", Some(args)) => {
+                translate_for(args, self.target).map(|condition| format!("@while({condition})"))
+            }
+            ("php", Some(args)) => self.php_code(args, false),
             _ if compiled.is_some() => compiled.expect("checked"),
             ("foreach" | "forelse", Some(args)) => {
                 let canonical = if lower == "foreach" {
@@ -988,9 +1029,49 @@ mod tests {
     }
 
     #[test]
+    fn php_for_and_while_become_code_and_rusts_loops() {
+        // 0.7: `@php` is `@code`, Blade's `@for` is Rust's, `@while` keeps its condition.
+        for (blade, rustblade) in [
+            ("@php($total = 0)", "@code(total = 0)"),
+            (
+                "@php\n    $n = 1;\n    $n += $step * 2;\n    $i++;\n@endphp",
+                "@code\n    n = 1;\n    n += step * 2;\n    i += 1;\n@endcode",
+            ),
+            ("@for($i = 0; $i < 3; $i++)", "@for(i in 0..3)"),
+            ("@for($i = 1; $i <= $n; $i++)", "@for(i in 1..=n)"),
+            (
+                "@for($i = 0; $i < 10; $i += 2)",
+                "@for(i in (0..10).step_by(2))",
+            ),
+            ("@for($i = 10; $i > 0; $i--)", "@for(i in (1..=10).rev())"),
+            ("@for($i = $n; $i >= 1; --$i)", "@for(i in (1..=n).rev())"),
+            (
+                "@for($i = 0; $i < count($items); $i++)",
+                "@for(i in 0..items.len())",
+            ),
+            ("@while($n > 0)", "@while(n > 0)"),
+            ("@endfor @endwhile", "@endfor @endwhile"),
+        ] {
+            let migration = migrate(blade);
+            assert_eq!(
+                migration.output, rustblade,
+                "{blade}: {:?}",
+                migration.issues
+            );
+        }
+        // Compiled templates take Rust statements, which have to be written.
+        let compiled = migrate_with("@php($x = 1)", &Options::from(Target::Compiled));
+        assert!(
+            compiled.output.contains("RUSTBLADE-TODO"),
+            "{}",
+            compiled.output
+        );
+    }
+
+    #[test]
     fn keeps_and_reports_what_it_cannot_convert() {
         let migration = migrate(
-            "a\n{{ $user->fullName() }} @php $x = 1; @endphp\n@for($i = 0; $i < 3; $i++) @endfor {!! $html !!}",
+            "a\n{{ $user->fullName() }} @php $x = now(); @endphp\n@for($i = 0; $i != 3; $i++) @endfor {!! $html !!}",
         );
         assert!(
             migration
@@ -1003,7 +1084,7 @@ mod tests {
             migration.output.contains("{{ $user->fullName() }}"),
             "the original is kept"
         );
-        assert!(migration.output.contains("@php $x = 1; @endphp"));
+        assert!(migration.output.contains("@php $x = now(); @endphp"));
         let kinds: Vec<(usize, Severity)> = migration
             .issues
             .iter()
@@ -1014,7 +1095,6 @@ mod tests {
             [
                 (2, Severity::Manual),
                 (2, Severity::Manual),
-                (3, Severity::Manual),
                 (3, Severity::Manual),
                 (3, Severity::Warning)
             ]

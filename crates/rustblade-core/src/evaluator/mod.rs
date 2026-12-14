@@ -500,7 +500,80 @@ impl Evaluator<'_> {
                     _ => ordering.is_ge(),
                 })))
             }
+            BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem => {
+                let left = self.eval(lhs, lenient)?;
+                let right = self.eval(rhs, lenient)?;
+                arithmetic(op, &left, &right).map_err(|message| {
+                    Diagnostic::render(format!("`{lhs} {} {rhs}`: {message}", op.symbol()), span)
+                })
+            }
         }
+    }
+}
+
+/// `+`, `-`, `*`, `/` and `%` as Rust computes them (0.7): two integers give an integer, with
+/// overflow and division by zero as errors and `/` truncating; two floats give a float; two
+/// strings joined with `+` give their concatenation. As in Rust, an integer and a float don't
+/// mix: write `2.0`, not `2`, beside a float.
+///
+/// ```
+/// use rustblade_core::{Value, evaluator::arithmetic, expression::BinaryOp};
+///
+/// assert_eq!(arithmetic(BinaryOp::Div, &Value::Int(7), &Value::Int(2)), Ok(Value::Int(3)));
+/// assert_eq!(arithmetic(BinaryOp::Mul, &Value::Float(1.5), &Value::Float(2.0)), Ok(Value::Float(3.0)));
+/// assert_eq!(arithmetic(BinaryOp::Add, &Value::from("a"), &Value::from("b")), Ok(Value::from("ab")));
+/// assert!(arithmetic(BinaryOp::Add, &Value::Int(1), &Value::Float(1.0)).is_err());
+/// ```
+///
+/// # Errors
+///
+/// Fails on overflow, division by zero, mixed or unsupported types, and for an operator that
+/// isn't arithmetic.
+pub fn arithmetic(op: BinaryOp, left: &Value, right: &Value) -> Result<Value, String> {
+    match (left, right) {
+        (Value::Int(a), Value::Int(b)) => {
+            let (a, b) = (*a, *b);
+            let result = match op {
+                BinaryOp::Add => a.checked_add(b),
+                BinaryOp::Sub => a.checked_sub(b),
+                BinaryOp::Mul => a.checked_mul(b),
+                BinaryOp::Div | BinaryOp::Rem if b == 0 => {
+                    return Err("division by zero".to_owned());
+                }
+                BinaryOp::Div => a.checked_div(b),
+                BinaryOp::Rem => a.checked_rem(b),
+                _ => return Err(format!("`{}` isn't arithmetic", op.symbol())),
+            };
+            result
+                .map(Value::Int)
+                .ok_or_else(|| "the result overflows an i64".to_owned())
+        }
+        (Value::Float(a), Value::Float(b)) => Ok(Value::Float(match op {
+            BinaryOp::Add => a + b,
+            BinaryOp::Sub => a - b,
+            BinaryOp::Mul => a * b,
+            BinaryOp::Div => a / b,
+            BinaryOp::Rem => a % b,
+            _ => return Err(format!("`{}` isn't arithmetic", op.symbol())),
+        })),
+        (Value::Int(_), Value::Float(_)) | (Value::Float(_), Value::Int(_)) => Err(
+            "Rust doesn't mix an integer and a float: write `2.0`, not `2`, beside a float"
+                .to_owned(),
+        ),
+        _ => match (op, left.as_text(), right.as_text()) {
+            (BinaryOp::Add, Some(a), Some(b)) => Ok(Value::from(format!("{a}{b}"))),
+            _ => Err(format!(
+                "`{}` takes two numbers of the same type{}, not {} and {}",
+                op.symbol(),
+                if op == BinaryOp::Add {
+                    " or two strings"
+                } else {
+                    ""
+                },
+                left.type_name(),
+                right.type_name()
+            )),
+        },
     }
 }
 

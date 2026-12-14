@@ -5,4 +5,4 @@
 @foreach(items as item)
     <x-item :item="item" class="row" />
 @endforeach
-<p>{{-- RUSTBLADE-TODO: arithmetic (`+`) has no RustBlade equivalent (decision D-2) --}}{{ $total + 1 }}</p>
+<p>{{ total + 1 }} for {{-- RUSTBLADE-TODO: the method call `user->fullName()` runs PHP on application data; compute the value in Rust (decision D-6) --}}{{ $user->fullName() }}</p>

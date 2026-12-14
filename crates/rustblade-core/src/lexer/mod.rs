@@ -281,6 +281,19 @@ impl Lexer<'_> {
             }
         }
 
+        // `@code … @endcode`: the code is read as it is, like `@verbatim`'s content, and
+        // becomes the directive's arguments, as in `@code(…)`.
+        if spec_name == "code" && args.is_none() {
+            let Some(found) = self.source[end..].find("@endcode") else {
+                return Err(Diagnostic::syntax(
+                    "`@code` is never closed: expected `@endcode`",
+                    Span::new(pos, name.end),
+                ));
+            };
+            args = Some(Span::new(end, end + found));
+            end += found + "@endcode".len();
+        }
+
         self.flush(pos);
         self.tokens.push(Token {
             kind: TokenKind::Directive,

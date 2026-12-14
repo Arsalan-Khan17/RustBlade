@@ -597,3 +597,38 @@ fn quoted_component_attributes_escape_as_in_blade() {
     );
     assert_eq!(compiled, runtime);
 }
+
+/// `@code`, `@for` and `@while` (0.7): Rust statements and Rust's loops.
+#[test]
+fn code_for_and_while_are_rust() {
+    let items = vec!["a", "b"];
+    let html = rustblade::view!(
+        source = "@code\n    let mut total = 0;\n    let label = \"n\";\n@endcode\n@for(i in (1..=4).rev())@continue(i == 2)@code(total += i){{ i }}@endfor|{{ label }}={{ total }}|@for(item in items){{ item }}@endfor|@code(let mut n = 3)@while(n > 0){{ n }}@code(n -= 1)@endwhile",
+        items
+    );
+    assert_eq!(html, "431|n=8|ab|321");
+    // The same template, runtime: RustBlade's assignments give the same page.
+    let runtime = RustBlade::builder()
+        .build()
+        .render_source(
+            "@code\n    let mut total = 0;\n    let label = 'n';\n@endcode\n@for(i in (1..=4).rev())@continue(i == 2)@code(total += i){{ i }}@endfor|{{ label }}={{ total }}|@for(item in items){{ item }}@endfor|@code(let mut n = 3)@while(n > 0){{ n }}@code(n -= 1)@endwhile",
+            &context! { items => vec!["a", "b"] },
+        )
+        .unwrap();
+    assert_eq!(runtime, html);
+}
+
+/// In `#[derive(Template)]`, a name bound in `@code` is a variable, not `self.name`.
+#[test]
+fn code_bindings_in_derived_templates() {
+    #[derive(rustblade::Template)]
+    #[template(
+        source = "@code(let mut sum = 0)@for(p in prices)@code(sum += *p)@endfor{{ sum }} of {{ prices.len() }}"
+    )]
+    struct Cart {
+        prices: Vec<i64>,
+    }
+    use rustblade::Template as _;
+    let cart = Cart { prices: vec![2, 3] };
+    assert_eq!(cart.render().unwrap(), "5 of 2");
+}

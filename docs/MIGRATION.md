@@ -71,6 +71,21 @@ Every converted expression is re-parsed with RustBlade's own expression parser b
 
 Text, comments, `@verbatim` blocks, `@@` and `@{{ }}` escapes, e-mail addresses, CSS at-rules and Alpine attributes (`@click`) are copied unchanged. The Blade reader follows Laravel's own rules for what is a directive: a directive glued to a word, as in `me@example.com`, is text.
 
+### Arithmetic, `@php`, `@for` and `@while` (0.7)
+
+| Blade (PHP) | RustBlade |
+|---|---|
+| `$a + 1`, `$a * $b`, `$a % 2`, `-$a` | the same; `/` warns, as Rust's integer division truncates (`7 / 2` is 3, PHP's 3.5) |
+| `@php($total = 0)` | `@code(total = 0)` |
+| `@php` `$n += $step * 2; $i++;` `@endphp` | `@code` `n += step * 2; i += 1;` `@endcode` |
+| `@for($i = 0; $i < $n; $i++)` | `@for(i in 0..n)` |
+| `@for($i = 1; $i <= $n; $i++)` | `@for(i in 1..=n)` |
+| `@for($i = 0; $i < 10; $i += 2)` | `@for(i in (0..10).step_by(2))` |
+| `@for($i = 10; $i > 0; $i--)` | `@for(i in (1..=10).rev())` |
+| `@while($n > 0)` | `@while(n > 0)` |
+
+A `@php` block that does more than assign (calls a function, uses `.=`) stays as a TODO. With `--compiled`, `@php` is a TODO: write the Rust statements in `@code`.
+
 ### Converted with a warning (D-10)
 
 These PHP functions become their Rust std equivalent, which behaves differently on some inputs. The report shows a warning at each one.
@@ -111,13 +126,13 @@ On laravel.io, registering its four (`title`, `canonical`, `shareImage`, `svg`) 
 
 | Construct | Why it isn't converted | What to do |
 |---|---|---|
-| `.` concatenation, arithmetic | no operators for them (decision D-2) | compute in Rust, or write `{{ a }} {{ b }}` |
+| `.` concatenation | PHP converts each side to a string, which RustBlade's `+` doesn't (decision D-2) | `a + b` for two strings, or write `{{ a }} {{ b }}` |
 | method calls on application data, `->count()` | they run PHP code (decision D-6 keeps only Blade's own methods) | pass the value from Rust |
 | `Class::method()`, constants, `new`, closures, `$this` | they reach PHP classes | pass the value from Rust; class components become Rust `Component`s |
 | `"…$var…"` interpolation, casts, `@` suppression | not in the expression language | — |
 | PHP functions without a helper (`__()`, `auth()`, `now()` …) | no RustBlade helper of the same meaning | register a helper, or pass the value |
-| `@php`, `<?php ?>`, `@inject`, `@use`, `@unset` | they run PHP | move the logic to Rust |
-| `@for`, `@while` | templates can't loop without bound | `@foreach` over a list from Rust |
+| `@php` holding anything but assignments, `<?php ?>`, `@inject`, `@use`, `@unset` | they run PHP | move the logic to Rust |
+| `@for` that isn't a counter (`$i = a; $i < b; $i++` and the like) | Rust's `for` takes a range | `@for(i in a..b)`, or `@foreach` over a list |
 | `@lang`, `@choice`, `@dd`, `@dump` | not supported (see `docs/COMPATIBILITY.md`) | the replacement in the reason |
 | `@isset($a, $b)`, `@json($x, flags)` | RustBlade takes one argument | nest, or drop the flags |
 | arrays that mix keyed and unkeyed entries (outside `@class`/`@style`) | no RustBlade value has that shape | split it |

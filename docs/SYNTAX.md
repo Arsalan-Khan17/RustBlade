@@ -116,7 +116,7 @@ ident       = ( letter | "_" ) , { letter | digit | "_" } ;
 
 `a < b < c` and `a == b == c` are syntax errors that ask for parentheses. Calls (`call_args`) are only valid on helper names and built-in methods (§3.8).
 
-**[D-2] No arithmetic or string concatenation in v0.1.** Blade code such as `$a + 1` or `'alert-' . $type` is written as `alert-{{ type }}` in markup, or computed in Rust. Adding `+ - * / %` later is a backwards-compatible extension. Deciding it now keeps the first grammar small.
+**[D-2, revised in 0.7] Arithmetic, as Rust computes it.** `+ - * / %` work on numbers: two integers give an integer, with overflow and division by zero as errors and `/` truncating (`7 / 2` is 3); two floats give a float; an integer and a float don't mix, as in Rust (write `2.0` beside a float). `+` also joins two strings. PHP's `.` stays out: `'alert-' . $type` is `'alert-' + type`, or `alert-{{ type }}` in markup. Until 0.7, runtime templates had no arithmetic.
 
 ### 3.2 Precedence (tightest first)
 
@@ -124,12 +124,14 @@ ident       = ( letter | "_" ) , { letter | digit | "_" } ;
 |---|---|---|
 | 1 | `.`, `?.`, `[ ]`, calls | left |
 | 2 | `!`, unary `-` | prefix |
-| 3 | `<` `<=` `>` `>=` | none |
-| 4 | `==` `!=` | none |
-| 5 | `&&` | left |
-| 6 | `\|\|` | left |
-| 7 | `??` | right |
-| 8 | `? :`, `?:` | see below |
+| 3 | `*` `/` `%` (0.7) | left |
+| 4 | `+` `-` (0.7) | left |
+| 5 | `<` `<=` `>` `>=` | none |
+| 6 | `==` `!=` | none |
+| 7 | `&&` | left |
+| 8 | `\|\|` | left |
+| 9 | `??` | right |
+| 10 | `? :`, `?:` | see below |
 
 `??` binds tighter than the conditional and looser than everything else, so `a ?? b || c` means `a ?? (b || c)`, and `a ?? b ? c : d` means `(a ?? b) ? c : d`, as in PHP.
 
@@ -283,7 +285,7 @@ Errors name the template, line and column, and the full path that failed, e.g. `
 ```
 
 - Iterating a list yields its elements. Iterating a map yields values, or `key => value` pairs, in insertion order. Iterating a string, number, bool or null is an **error**.
-- There is no `@for` or `@while`: templates cannot create unbounded iteration.
+- `@for` and `@while` (0.7) are in §5.2a. Every loop counts toward the iteration budget below, so an endless one stops with an error.
 - `@break` inside a `@case` leaves the `@switch`; `@continue` inside a `@switch` continues the enclosing loop. (In PHP, `continue` in a `switch` acts like `break`; RustBlade does what the template says.)
 - Every iteration of every loop counts toward the render's iteration budget (default 1,000,000; `Builder::max_loop_iterations`).
 - `loop` metadata follows Blade (verified against `ManagesLoops.php`):
@@ -298,6 +300,47 @@ Errors name the template, line and column, and the full path that failed, e.g. `
 | `loop.even`, `loop.odd` | by `iteration` (the first item is odd) |
 | `loop.depth` | 1 for the outermost loop |
 | `loop.parent` | the enclosing loop's `loop`, or null |
+
+### 5.2a `@for` and `@while` (0.7)
+
+`@for` has **Rust's syntax**, not Blade's C-style `@for($i = 0; $i < 10; $i++)` (`rustblade migrate` rewrites that):
+
+```blade
+@for(i in 0..3) {{ i }} @endfor                      {{-- 0 1 2 --}}
+@for(i in 1..=n) … @endfor                           {{-- 1 to n --}}
+@for(i in (1..=10).rev()) … @endfor                  {{-- 10 down to 1 --}}
+@for(i in (0..10).step_by(3)) … @endfor              {{-- 0 3 6 9 --}}
+@for(item in items) … @endfor                        {{-- each item of a list --}}
+@for(_ in 0..3) … @endfor                            {{-- three times --}}
+```
+
+- A range's bounds are integers. `.rev()` and `.step_by(n)` (n positive) follow the range in parentheses, in any order, and apply in order, as in Rust. A range is counted, not built, so `0..10_000_000_000` stops at the iteration budget instead of using memory.
+- The loop variable ends with the loop, as in Rust. `@for` has no `loop` variable; inside it, `loop` is the enclosing `@foreach`'s.
+- `@while(condition) … @endwhile` tests the condition before each iteration, as in Blade. It ends when the condition is false, at `@break`, or with an error at the iteration budget.
+- `@break` and `@continue`, with or without a condition, work in both.
+- Compiled templates: `@for(pattern in iterable)` is Rust's `for` (a place such as `items` is borrowed, as `@foreach` borrows it), and `@while(condition)` is Rust's `while`.
+
+### 5.2b `@code` (0.7)
+
+`@code` is RustBlade's `@php`: `@code(…)` inline, or `@code … @endcode` as a block. In runtime templates it holds **assignments**, separated by `;` as in Rust:
+
+```blade
+@code(total = 0)
+@foreach(items as item)
+    @code(total += item.price * item.qty)
+@endforeach
+@code
+    let mut shipping = 5;
+    shipping *= 2;
+@endcode
+<p>{{ total + shipping }}</p>
+```
+
+- A statement is `name = value`, `let name = value` or `let mut name = value` (`let` is optional), or `name op= value` with `+=`, `-=`, `*=`, `/=` or `%=`. The value is any expression; `op=` applies the operator to the current value, as §3.1's arithmetic does.
+- A loop variable of that name is updated in place. Any other name is set for the rest of the view: its layout and the views it includes afterwards see it, as a PHP variable set in `@php`. An included view gets a copy, as PHP's `include` does, so what it assigns stays inside it. A component's view has its own variables.
+- `loop`, `attributes`, `slot` and the gate's variable can't be assigned.
+- The block's code is read as it is, like `@verbatim`'s: `{{`, `@` and braces inside aren't template syntax.
+- Compiled templates: `@code` holds **Rust statements**, checked by the compiler. A name a `let` binds is a variable for the rest of the block it is in (`@code(let mut total = 0)`, then `@code(total += price)` in a loop); with `#[derive(Template)]`, such a name is the variable, not `self.name`.
 
 ### 5.3 Conditional attributes (M2)
 
@@ -484,7 +527,7 @@ Laravel applications register directives with `Blade::directive`, whose callback
 
 ### 5.11 Not supported (by design)
 
-`@php`/`@endphp` and `<?php` are parse errors with a migration hint. Also unsupported: `@inject`, `@use`, `@for`, `@while`, and `@lang`/`@choice` (Laravel Rust has no localisation to connect them to). The full list is in COMPATIBILITY.md.
+`@php`/`@endphp` and `<?php` are parse errors whose help points at `@code` (§5.2b). Also unsupported: `@inject`, `@use`, and `@lang`/`@choice` (Laravel Rust has no localisation to connect them to). The full list is in COMPATIBILITY.md.
 
 ---
 
@@ -630,7 +673,7 @@ Every parse and render error carries the template name, file path (or embedded p
 | ID | Decision | Outcome |
 |---|---|---|
 | D-1 | Can `{!! !!}` print plain strings? | **No**: trusted HTML only, with a per-engine opt-out (`RawOutput::AllowStrings`); **0.7**: strings written in the template itself (`{!! '<br>' !!}`) print as they are |
-| D-2 | Arithmetic / concatenation in v0.1 | **Left out**; may be added later as a backwards-compatible extension |
+| D-2 | Arithmetic / concatenation in v0.1 | **Left out**; **revised 0.7**: `+ - * / %` as Rust computes them, `+` joins strings; PHP's `.` stays out |
 | D-3 | Missing variable / key | **Error**, located; `??`, `?.` and `@isset` provide leniency |
 | D-4 | Printing booleans | `true` / `false`; **revised 0.7**: `1` / nothing, as PHP |
 | D-5 | Is `"0"` falsy? | **Truthy**; **revised 0.7**: falsy, as PHP |

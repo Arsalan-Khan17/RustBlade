@@ -70,6 +70,16 @@ pub enum BinaryOp {
     Gt,
     /// `>=`
     Ge,
+    /// `+`: addition, or concatenation of two strings (0.7).
+    Add,
+    /// `-` (0.7).
+    Sub,
+    /// `*` (0.7).
+    Mul,
+    /// `/`: integer division truncates, as in Rust (0.7).
+    Div,
+    /// `%`: the remainder, as Rust's `%` (0.7).
+    Rem,
 }
 
 impl BinaryOp {
@@ -86,6 +96,11 @@ impl BinaryOp {
             Self::Le => "<=",
             Self::Gt => ">",
             Self::Ge => ">=",
+            Self::Add => "+",
+            Self::Sub => "-",
+            Self::Mul => "*",
+            Self::Div => "/",
+            Self::Rem => "%",
         }
     }
 }
@@ -323,11 +338,11 @@ enum Tok {
 
 /// Punctuation, longest first so that `==` is not read as `=`.
 const PUNCTUATION: &[&str] = &[
-    "??", "?.", "==", "!=", "<=", ">=", "&&", "||", "=>", "<", ">", "!", "-", ".", ",", ":", "(",
-    ")", "[", "]", "{", "}", "?",
+    "??", "?.", "==", "!=", "<=", ">=", "&&", "||", "=>", "<", ">", "!", "-", "+", "*", "/", "%",
+    ".", ",", ":", "(", ")", "[", "]", "{", "}", "?",
 ];
 
-const UNSUPPORTED: &[&str] = &["+", "*", "/", "%", "=", "~", "|", "&"];
+const UNSUPPORTED: &[&str] = &["=", "~", "|", "&"];
 
 struct Lexer<'a> {
     source: &'a str,
@@ -549,10 +564,10 @@ impl Parser {
 
     fn unsupported(op: &str, span: Span) -> Diagnostic {
         let what = match op {
-            "+" | "*" | "/" | "%" | "~" => {
-                "RustBlade expressions have no arithmetic or string concatenation"
+            "~" => "RustBlade has no `~`; join strings with `+`",
+            "=" => {
+                "an expression can't assign (did you mean `==`?); assign in `@code(name = value)`"
             }
-            "=" => "RustBlade expressions can't assign; did you mean `==`?",
             "|" | "&" => "did you mean `||` or `&&`?",
             _ => "RustBlade doesn't have this operator",
         };
@@ -643,7 +658,7 @@ impl Parser {
     }
 
     /// The binary operator at the cursor and its precedence, loosest first: `??` 1, `||` 2,
-    /// `&&` 3, equality 4, ordering 5.
+    /// `&&` 3, equality 4, ordering 5, `+`/`-` 6, `*`/`/`/`%` 7, as in Rust.
     fn binary_op(&self) -> Option<(BinaryOp, u8)> {
         Some(match self.peek_punct()? {
             "??" => (BinaryOp::Coalesce, 1),
@@ -655,6 +670,11 @@ impl Parser {
             "<=" => (BinaryOp::Le, 5),
             ">" => (BinaryOp::Gt, 5),
             ">=" => (BinaryOp::Ge, 5),
+            "+" => (BinaryOp::Add, 6),
+            "-" => (BinaryOp::Sub, 6),
+            "*" => (BinaryOp::Mul, 7),
+            "/" => (BinaryOp::Div, 7),
+            "%" => (BinaryOp::Rem, 7),
             _ => return None,
         })
     }
@@ -683,7 +703,7 @@ impl Parser {
             self.depth -= 1;
             lhs = Self::binary(op, lhs, rhs?);
 
-            if precedence >= 4 {
+            if precedence == 4 || precedence == 5 {
                 if let Some((chained, same)) = self.binary_op() {
                     if same == precedence {
                         let help = if precedence == 5 {
@@ -1078,6 +1098,281 @@ pub fn parse_foreach(source: &str, region: Span) -> Result<ForeachHead, Diagnost
     Ok(head)
 }
 
+/// Byte offsets in `region` where `needle` starts outside string literals and brackets.
+fn top_level(source: &str, region: Span, needle: &str) -> Vec<usize> {
+    let bytes = source.as_bytes();
+    let mut found = Vec::new();
+    let mut depth = 0usize;
+    let mut pos = region.start;
+    while pos < region.end {
+        if depth == 0 && bytes[pos..region.end].starts_with(needle.as_bytes()) {
+            found.push(pos);
+            pos += needle.len();
+            continue;
+        }
+        match bytes[pos] {
+            quote @ (b'\'' | b'"') => {
+                pos += 1;
+                while pos < region.end && bytes[pos] != quote {
+                    pos += if bytes[pos] == b'\\' { 2 } else { 1 };
+                }
+            }
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        pos += 1;
+    }
+    found
+}
+
+/// `region` without its leading and trailing white space.
+fn trimmed(source: &str, region: Span) -> Span {
+    let text = &source[region.start..region.end];
+    let start = region.start + (text.len() - text.trim_start().len());
+    Span::new(start, start + text.trim().len())
+}
+
+fn is_name(text: &str) -> bool {
+    text.chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// How a [`Statement`] assigns: `=`, or an arithmetic operator applied to the old value
+/// (`+=` is `Some(BinaryOp::Add)`).
+pub type AssignOp = Option<BinaryOp>;
+
+/// One statement of `@code` in a runtime template (0.7): `name = value`, `let name = value`
+/// (`let` and `let mut` are optional, as Rust spells a first assignment), or `name += value`
+/// with `+=`, `-=`, `*=`, `/=` or `%=`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Statement {
+    /// The variable assigned.
+    pub name: String,
+    /// `None` for `=`, else the operator of `op=`.
+    pub op: AssignOp,
+    /// The value.
+    pub value: Expr,
+    /// The whole statement.
+    pub span: Span,
+}
+
+/// Parses `@code`'s statements, separated by `;` as in Rust (a last `;` is optional).
+///
+/// ```
+/// use rustblade_core::{diagnostics::Span, expression::{BinaryOp, parse_statements}};
+///
+/// let source = "let mut total = 0; total += 2 * 3;";
+/// let statements = parse_statements(source, Span::new(0, source.len()))?;
+/// assert_eq!(statements.len(), 2);
+/// assert_eq!(statements[1].name, "total");
+/// assert_eq!(statements[1].op, Some(BinaryOp::Add));
+/// # Ok::<(), rustblade_core::Diagnostic>(())
+/// ```
+///
+/// # Errors
+///
+/// Fails when a statement isn't an assignment to a name, or its value isn't an expression.
+pub fn parse_statements(source: &str, region: Span) -> Result<Vec<Statement>, Diagnostic> {
+    let mut statements = Vec::new();
+    let mut start = region.start;
+    let mut ends = top_level(source, region, ";");
+    ends.push(region.end);
+    for end in ends {
+        let part = trimmed(source, Span::new(start, end));
+        start = end + 1;
+        if part.is_empty() {
+            continue;
+        }
+        statements.push(parse_statement(source, part)?);
+    }
+    Ok(statements)
+}
+
+fn parse_statement(source: &str, part: Span) -> Result<Statement, Diagnostic> {
+    let text = &source[part.start..part.end];
+    let mut offset = 0;
+    for keyword in ["let ", "mut "] {
+        if text[offset..].starts_with(keyword) {
+            offset += keyword.len();
+            offset += text[offset..].len() - text[offset..].trim_start().len();
+        }
+    }
+    let name_len = text[offset..]
+        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .unwrap_or(text.len() - offset);
+    let name = &text[offset..offset + name_len];
+    let mut rest = offset + name_len;
+    rest += text[rest..].len() - text[rest..].trim_start().len();
+    let ops = [
+        ("+=", Some(BinaryOp::Add)),
+        ("-=", Some(BinaryOp::Sub)),
+        ("*=", Some(BinaryOp::Mul)),
+        ("/=", Some(BinaryOp::Div)),
+        ("%=", Some(BinaryOp::Rem)),
+        ("=", None),
+    ];
+    let found = ops
+        .iter()
+        .find(|(symbol, _)| text[rest..].starts_with(symbol) && !text[rest..].starts_with("=="));
+    let (Some((symbol, op)), true) = (found, is_name(name)) else {
+        return Err(
+            Diagnostic::syntax(format!("`{text}` isn't an assignment"), part)
+                .with_help("`@code` holds assignments such as `total = 0; total += item.price`"),
+        );
+    };
+    let value = Span::new(part.start + rest + symbol.len(), part.end);
+    if trimmed(source, value).is_empty() {
+        return Err(Diagnostic::syntax(
+            format!("`{name} {symbol}` needs a value"),
+            part,
+        ));
+    }
+    Ok(Statement {
+        name: name.to_owned(),
+        op: *op,
+        value: parse_expression(source, value)?,
+        span: part,
+    })
+}
+
+/// What `@for` loops over (0.7): an integer range, as Rust writes it, or a list.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ForSource {
+    /// `start..end` or `start..=end`, possibly in parentheses and followed by `.rev()` and
+    /// `.step_by(n)`, applied in order as Rust applies them.
+    Range {
+        /// The first bound.
+        start: Expr,
+        /// The second bound.
+        end: Expr,
+        /// `..=`.
+        inclusive: bool,
+        /// `.rev()` and `.step_by(n)`, in order.
+        adapters: Vec<RangeAdapter>,
+    },
+    /// A list: each item in turn.
+    Items(Expr),
+}
+
+/// An iterator adapter after a range in `@for`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RangeAdapter {
+    /// `.rev()`.
+    Rev,
+    /// `.step_by(n)`.
+    StepBy(Expr),
+}
+
+/// The head of `@for(name in source)`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ForHead {
+    /// The loop variable, or `_`.
+    pub name: String,
+    /// What to loop over.
+    pub source: ForSource,
+}
+
+/// Parses the arguments of `@for`, Rust's `for name in …` (0.7).
+///
+/// ```
+/// use rustblade_core::{diagnostics::Span, expression::{ForSource, parse_for}};
+///
+/// let source = "i in (1..=10).rev()";
+/// let head = parse_for(source, Span::new(0, source.len()))?;
+/// assert_eq!(head.name, "i");
+/// assert!(matches!(head.source, ForSource::Range { inclusive: true, .. }));
+/// # Ok::<(), rustblade_core::Diagnostic>(())
+/// ```
+///
+/// # Errors
+///
+/// Fails when the region isn't `name in source`.
+pub fn parse_for(source: &str, region: Span) -> Result<ForHead, Diagnostic> {
+    let region = trimmed(source, region);
+    let usage = || {
+        Diagnostic::syntax("expected `name in source`", region).with_help(
+            "write `@for(i in 0..10)`, `@for(i in (1..=n).rev())` or `@for(item in items)`",
+        )
+    };
+    let Some(&in_at) = top_level(source, region, " in ").first() else {
+        return Err(usage());
+    };
+    let name = source[region.start..in_at].trim();
+    if !is_name(name) {
+        return Err(usage());
+    }
+    let rest = trimmed(source, Span::new(in_at + 4, region.end));
+    let text = &source[rest.start..rest.end];
+    // `(range)` followed by adapters.
+    let (inner, tail) = if text.starts_with('(') {
+        let close = top_level(source, Span::new(rest.start + 1, rest.end), ")");
+        match close.first() {
+            Some(&close) => (
+                Span::new(rest.start + 1, close),
+                Span::new(close + 1, rest.end),
+            ),
+            None => (rest, Span::new(rest.end, rest.end)),
+        }
+    } else {
+        (rest, Span::new(rest.end, rest.end))
+    };
+    let dots = top_level(source, inner, "..");
+    let Some(&dots) = dots.first() else {
+        if text.starts_with('(') && !tail.is_empty() {
+            return Err(usage());
+        }
+        return Ok(ForHead {
+            name: name.to_owned(),
+            source: ForSource::Items(parse_expression(source, rest)?),
+        });
+    };
+    let inclusive = source[dots..].starts_with("..=");
+    let start = parse_expression(source, Span::new(inner.start, dots))?;
+    let end_from = dots + if inclusive { 3 } else { 2 };
+    let end = parse_expression(source, Span::new(end_from, inner.end))?;
+    let mut adapters = Vec::new();
+    let mut pos = tail.start;
+    while pos < tail.end {
+        let rest = &source[pos..tail.end];
+        if let Some(after) = rest.strip_prefix(".rev()") {
+            adapters.push(RangeAdapter::Rev);
+            pos = tail.end - after.len();
+        } else if rest.starts_with(".step_by(") {
+            let open = pos + ".step_by(".len();
+            let Some(&close) = top_level(source, Span::new(open, tail.end), ")").first() else {
+                return Err(usage());
+            };
+            adapters.push(RangeAdapter::StepBy(parse_expression(
+                source,
+                Span::new(open, close),
+            )?));
+            pos = close + 1;
+        } else if rest.trim().is_empty() {
+            break;
+        } else {
+            return Err(Diagnostic::syntax(
+                format!("`{}` isn't `.rev()` or `.step_by(n)`", rest.trim()),
+                Span::new(pos, tail.end),
+            ));
+        }
+    }
+    if !adapters.is_empty() && !text.starts_with('(') {
+        return Err(usage());
+    }
+    Ok(ForHead {
+        name: name.to_owned(),
+        source: ForSource::Range {
+            start,
+            end,
+            inclusive,
+            adapters,
+        },
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1170,6 +1465,12 @@ mod tests {
         assert_eq!(shown("!(a && b)"), "!(a && b)");
         assert_eq!(shown("-x.y"), "-x.y");
         assert_eq!(shown("(a ?? b) || c"), "(a ?? b) || c");
+        // Arithmetic (0.7), as in Rust: `* / %` over `+ -` over comparisons; left to right.
+        assert_eq!(shown("a + b * c"), "a + (b * c)");
+        assert_eq!(shown("a - b - c"), "(a - b) - c");
+        assert_eq!(shown("a * b % c"), "(a * b) % c");
+        assert_eq!(shown("a + 1 < b * 2"), "(a + 1) < (b * 2)");
+        assert_eq!(shown("-a * b"), "-a * b");
     }
 
     #[test]
@@ -1197,16 +1498,12 @@ mod tests {
     fn reports_operators_rustblade_does_not_have() {
         for (source, message) in [
             (
-                "a + 1",
-                "`+` is not supported: RustBlade expressions have no arithmetic or string concatenation",
-            ),
-            (
                 "'a' ~ b",
-                "`~` is not supported: RustBlade expressions have no arithmetic or string concatenation",
+                "`~` is not supported: RustBlade has no `~`; join strings with `+`",
             ),
             (
                 "a = 1",
-                "`=` is not supported: RustBlade expressions can't assign; did you mean `==`?",
+                "`=` is not supported: an expression can't assign (did you mean `==`?); assign in `@code(name = value)`",
             ),
             ("a & b", "`&` is not supported: did you mean `||` or `&&`?"),
         ] {

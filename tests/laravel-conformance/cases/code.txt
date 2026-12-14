@@ -1,0 +1,94 @@
+@php (as RustBlade's @code), @for (as Rust's @for), @while and arithmetic, written in Blade and
+converted by `rustblade migrate`.
+
+=== php-inline
+@php($total = 10)
+<p>{{ $total }}</p>
+=== php-block {"price": 4, "qty": 3}
+@php
+    $total = $price * $qty;
+    $total += 2;
+    $total -= 1;
+@endphp
+<p>{{ $total }}</p>
+=== php-accumulate {"items": [{"price": 2}, {"price": 3}, {"price": 5}]}
+@php($sum = 0)
+@foreach($items as $item)
+@php($sum += $item->price)
+@endforeach
+<p>{{ $sum }}</p>
+=== php-increment
+@php($n = 1)
+@php($n++)
+@php(++$n)
+@php($n--)
+<p>{{ $n }}</p>
+=== arithmetic-echo {"a": 7, "b": 3}
+<p>{{ $a + $b }} {{ $a - $b }} {{ $a * $b }} {{ $a % $b }} {{ $a + $b * 2 }} {{ ($a + $b) * 2 }} {{ -$a }}</p>
+=== arithmetic-floats {"a": 1.5, "b": 0.25}
+<p>{{ $a + $b }} {{ $a * $b }} {{ $a / $b }}</p>
+=== arithmetic-exact-division {"a": 8, "b": 2}
+<p>{{ $a / $b }}</p>
+=== arithmetic-in-condition {"a": 7}
+@if($a % 2 === 1)
+<p>odd</p>
+@endif
+=== for-up
+@for($i = 0; $i < 3; $i++)
+<i>{{ $i }}</i>
+@endfor
+=== for-inclusive {"n": 3}
+@for($i = 1; $i <= $n; $i++)
+<i>{{ $i }}</i>
+@endfor
+=== for-step
+@for($i = 0; $i < 10; $i += 3)
+<i>{{ $i }}</i>
+@endfor
+=== for-down
+@for($i = 3; $i > 0; $i--)
+<i>{{ $i }}</i>
+@endfor
+=== for-down-inclusive {"n": 2}
+@for($i = $n; $i >= 0; $i--)
+<i>{{ $i }}</i>
+@endfor
+=== for-empty
+@for($i = 5; $i < 3; $i++)
+<i>{{ $i }}</i>
+@endfor
+<p>none</p>
+=== for-count {"items": ["a", "b", "c"]}
+@for($i = 0; $i < count($items); $i++)
+<i>{{ $items[$i] }}</i>
+@endfor
+=== for-break-continue
+@for($i = 0; $i < 10; $i++)
+@continue($i === 1)
+@break($i === 4)
+<i>{{ $i }}</i>
+@endfor
+=== for-nested
+@for($i = 1; $i <= 2; $i++)
+@for($j = 1; $j <= 2; $j++)
+<i>{{ $i * $j }}</i>
+@endfor
+@endfor
+=== while-countdown
+@php($n = 3)
+@while($n > 0)
+<i>{{ $n }}</i>
+@php($n--)
+@endwhile
+=== while-false
+@while(false)
+<i>never</i>
+@endwhile
+<p>done</p>
+=== while-break
+@php($n = 0)
+@while(true)
+@php($n++)
+@break($n > 2)
+<i>{{ $n }}</i>
+@endwhile

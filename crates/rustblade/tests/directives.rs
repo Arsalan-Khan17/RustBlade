@@ -642,3 +642,108 @@ fn translations_point_at_a_helper() {
         .unwrap();
     assert_eq!(html, "<h1>Welcome</h1>");
 }
+
+// --- @code, @for and @while (0.7) ---------------------------------------------------------
+
+#[test]
+fn code_assigns_variables_for_the_rest_of_the_view() {
+    let source =
+        "@code(total = 0)@foreach(prices as price)@code(total += price)@endforeach{{ total }}";
+    assert_eq!(render(source, &context! { prices => vec![2, 3, 5] }), "10");
+    // A block, with `let`, `let mut` and `;` as in Rust; arithmetic as Rust computes it.
+    let block = "@code\n    let mut a = 7 / 2;\n    let b = 7.0 / 2.0;\n    a *= 10;\n    let s = 'x' + 'y';\n@endcode\n{{ a }} {{ b }} {{ s }}";
+    assert_eq!(render(block, &context! {}), "30 3.5 xy");
+    // A loop variable is updated in place; a data value is replaced.
+    assert_eq!(
+        render(
+            "@code(name = name + '!'){{ name }}",
+            &context! { name => "Ada" }
+        ),
+        "Ada!"
+    );
+}
+
+#[test]
+fn code_errors_are_rusts() {
+    for (source, message) in [
+        (
+            "@code(n = 1 + 1.5)",
+            "Rust doesn't mix an integer and a float",
+        ),
+        ("@code(n = 1 / 0)", "division by zero"),
+        ("@code(n += 1)", "undefined variable `n`"),
+        ("@code(loop = 1)", "`loop` can't be assigned"),
+        ("@code(n == 1)", "isn't an assignment"),
+        ("@code(user.name = 1)", "isn't an assignment"),
+        ("@php($n = 1)", "write `@code(total = 0)`"),
+    ] {
+        let error = fail(source, &context! {});
+        let text = format!("{} {}", error.message(), error.help().unwrap_or_default());
+        assert!(text.contains(message), "{source}: {text}");
+    }
+}
+
+#[test]
+fn an_include_gets_a_copy_of_the_variables() {
+    let engine = RustBlade::builder()
+        .loader(
+            rustblade::MemoryLoader::new()
+                .with("page", "@code(n = 1)@include('inc'){{ n }}")
+                .with("inc", "@code(n = 2; m = 3){{ n }}"),
+        )
+        .build();
+    assert_eq!(engine.render("page", &context! {}).unwrap(), "21");
+}
+
+#[test]
+fn for_loops_with_rusts_ranges() {
+    let cases = [
+        ("@for(i in 0..3){{ i }}@endfor", "012"),
+        ("@for(i in 1..=3){{ i }}@endfor", "123"),
+        ("@for(i in (1..=4).rev()){{ i }}@endfor", "4321"),
+        ("@for(i in (0..10).step_by(3)){{ i }}@endfor", "0369"),
+        ("@for(i in (0..10).step_by(3).rev()){{ i }}@endfor", "9630"),
+        ("@for(i in (0..10).rev().step_by(4)){{ i }}@endfor", "951"),
+        ("@for(i in 3..1){{ i }}@endfor|", "|"),
+        ("@for(_ in 0..2)<b>x</b>@endfor", "<b>x</b><b>x</b>"),
+        ("@for(i in 0..n){{ i }}@endfor", "01"),
+        (
+            "@for(i in 0..10)@continue(i % 2 == 1)@break(i > 6){{ i }}@endfor",
+            "0246",
+        ),
+        ("@for(item in items){{ item }}@endfor", "ab"),
+    ];
+    for (source, expected) in cases {
+        assert_eq!(
+            render(source, &context! { n => 2, items => vec!["a", "b"] }),
+            expected,
+            "{source}"
+        );
+    }
+    // The variable ends with the loop, as in Rust.
+    let error = fail("@for(i in 0..2)@endfor{{ i }}", &context! {});
+    assert_eq!(error.message(), "undefined variable `i`");
+}
+
+#[test]
+fn while_loops_and_the_iteration_budget() {
+    assert_eq!(
+        render(
+            "@code(n = 3)@while(n > 0){{ n }}@code(n -= 1)@endwhile",
+            &context! {}
+        ),
+        "321"
+    );
+    // An endless loop stops at the budget instead of hanging.
+    let engine = RustBlade::builder().max_loop_iterations(1_000).build();
+    for source in [
+        "@while(true)@endwhile",
+        "@for(i in 0..9999999999999)@endfor",
+    ] {
+        let error = engine.render_source(source, &context! {}).unwrap_err();
+        assert!(
+            error.message().contains("looped more than 1000 times"),
+            "{error}"
+        );
+    }
+}

@@ -13,8 +13,10 @@ use rustblade_core::ast::{
 };
 use rustblade_core::component::{AttributeBag, Slot, camel};
 use rustblade_core::diagnostics::{Diagnostic, Span, locate};
-use rustblade_core::evaluator::{Env, Scope, evaluate, evaluate_lenient};
-use rustblade_core::expression::{Expr, ForeachHead, Literal};
+use rustblade_core::evaluator::{Env, Scope, arithmetic, evaluate, evaluate_lenient};
+use rustblade_core::expression::{
+    Expr, ForHead, ForSource, ForeachHead, Literal, RangeAdapter, Statement,
+};
 use rustblade_core::json::{to_js, to_json};
 use rustblade_core::number::php_echo;
 use rustblade_core::{Html, Map, Value, escape_html, escape_html_into};
@@ -1031,6 +1033,13 @@ impl Renderer<'_> {
             Node::Custom {
                 name, args, span, ..
             } => self.custom_directive(name, args, *span)?,
+            Node::Code { statements, .. } => self.code(statements)?,
+            Node::For { head, body, span } => return self.for_loop(head, body, *span),
+            Node::While {
+                condition,
+                body,
+                span,
+            } => return self.while_loop(condition, body, *span),
             Node::Each { args, span } => self.each(args, *span)?,
             Node::DirectiveComponent {
                 first,
@@ -1277,8 +1286,10 @@ impl Renderer<'_> {
         data: Option<Arc<Map>>,
         span: Span,
     ) -> Result<(), Error> {
-        // The included view sees the caller's variables, with the include's data on top.
+        // The included view sees the caller's variables, with the include's data on top. It
+        // gets a copy, as PHP's `include` does: what it assigns (`@code`) stays inside it.
         let base = self.scopes.bindings.len();
+        let caller_data = Arc::clone(&self.scopes.data);
         if let Some(data) = data {
             for (key, value) in data.iter() {
                 self.scopes.bindings.push((Arc::clone(key), value.clone()));
@@ -1286,6 +1297,7 @@ impl Renderer<'_> {
         }
         let result = self.view(template);
         self.scopes.bindings.truncate(base);
+        self.scopes.data = caller_data;
         // `view` has put back the caller's template, so the note is built only on failure.
         result.map_err(|error| {
             error.with_note(format!(
@@ -1946,6 +1958,192 @@ impl Renderer<'_> {
     }
 
     /// A directive the application registered (decision R-6).
+    /// `@code`: each assignment in turn. A loop variable of that name is updated; any other
+    /// name is set in the view's data, so the rest of the view, its layout and the views it
+    /// includes afterwards see it, as a PHP variable set in `@php`.
+    fn code(&mut self, statements: &[Statement]) -> Result<(), Error> {
+        for statement in statements {
+            let name = statement.name.as_str();
+            if matches!(name, "loop" | "attributes" | "slot") || name == crate::gate::GATE_VARIABLE
+            {
+                return Err(self.error(
+                    format!("`{name}` can't be assigned: RustBlade sets it"),
+                    statement.span,
+                ));
+            }
+            let mut value = self.eval(&statement.value)?;
+            if let Some(op) = statement.op {
+                let current = self.eval(&Expr::Var {
+                    name: name.to_owned(),
+                    span: statement.span,
+                })?;
+                value = arithmetic(op, &current, &value).map_err(|message| {
+                    self.error(
+                        format!("`{name} {}= …`: {message}", op.symbol()),
+                        statement.span,
+                    )
+                })?;
+            }
+            match self
+                .scopes
+                .bindings
+                .iter_mut()
+                .rev()
+                .find(|(bound, _)| &**bound == name)
+            {
+                Some(binding) => binding.1 = value,
+                None => {
+                    Arc::make_mut(&mut self.scopes.data).insert(Arc::from(name), value);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Counts one loop iteration against the render's budget.
+    fn count_iteration(&mut self, span: Span) -> Result<(), Error> {
+        self.iterations += 1;
+        if self.iterations > self.engine.options.max_loop_iterations {
+            return Err(self.error(
+                format!(
+                    "this render looped more than {} times in total",
+                    self.engine.options.max_loop_iterations
+                ),
+                span,
+            ));
+        }
+        Ok(())
+    }
+
+    /// Runs a loop body once. `Some(flow)` ends the loop: `@break`, or a flow that leaves it.
+    fn loop_body(&mut self, body: &[Node]) -> Result<Option<Flow>, Error> {
+        Ok(match self.nodes(body)? {
+            Flow::Break => Some(Flow::Normal),
+            _ => None,
+        })
+    }
+
+    /// `@for(name in source)`, as Rust's `for`: a range is counted, not built, so a huge
+    /// range stops at the iteration budget. The variable ends with the loop, as in Rust.
+    fn for_loop(&mut self, head: &ForHead, body: &[Node], span: Span) -> Result<Flow, Error> {
+        let base = self.scopes.bindings.len();
+        let name: Option<Arc<str>> = (head.name != "_").then(|| Arc::from(head.name.as_str()));
+        let bind = |this: &mut Self, value: Value| {
+            this.scopes.bindings.truncate(base);
+            if let Some(name) = &name {
+                this.scopes.bindings.push((Arc::clone(name), value));
+            }
+        };
+        let result = (|| -> Result<(), Error> {
+            match &head.source {
+                ForSource::Items(expr) => {
+                    let items = match self.eval(expr)? {
+                        Value::List(items) => items,
+                        other => {
+                            return Err(self.error(
+                                format!(
+                                    "`@for` loops over a range or a list, but `{expr}` is {} (for a map, write `@foreach(map as key => value)`)",
+                                    article(other.type_name())
+                                ),
+                                expr.span(),
+                            ));
+                        }
+                    };
+                    for item in items.iter() {
+                        self.count_iteration(span)?;
+                        bind(self, item.clone());
+                        if self.loop_body(body)?.is_some() {
+                            break;
+                        }
+                    }
+                }
+                ForSource::Range {
+                    start,
+                    end,
+                    inclusive,
+                    adapters,
+                } => {
+                    let (mut first, mut step, mut count) = self.range(start, end, *inclusive)?;
+                    for adapter in adapters {
+                        match adapter {
+                            RangeAdapter::Rev => {
+                                if count > 0 {
+                                    first += step * (count - 1);
+                                }
+                                step = -step;
+                            }
+                            RangeAdapter::StepBy(expr) => {
+                                let by = match self.eval(expr)? {
+                                    Value::Int(by) if by > 0 => i128::from(by),
+                                    other => {
+                                        let what = match other {
+                                            Value::Int(by) => by.to_string(),
+                                            other => article(other.type_name()),
+                                        };
+                                        return Err(self.error(
+                                            format!(
+                                                "`step_by` needs a positive integer, as in Rust, but `{expr}` is {what}"
+                                            ),
+                                            expr.span(),
+                                        ));
+                                    }
+                                };
+                                step *= by;
+                                count = (count + by - 1) / by;
+                            }
+                        }
+                    }
+                    let mut index = 0;
+                    while index < count {
+                        self.count_iteration(span)?;
+                        let value = i64::try_from(first + step * index).unwrap_or(i64::MAX);
+                        bind(self, Value::Int(value));
+                        if self.loop_body(body)?.is_some() {
+                            break;
+                        }
+                        index += 1;
+                    }
+                }
+            }
+            Ok(())
+        })();
+        self.scopes.bindings.truncate(base);
+        result.map(|()| Flow::Normal)
+    }
+
+    /// A range's first value, step and length, as i128 so that no bound overflows.
+    fn range(
+        &self,
+        start: &Expr,
+        end: &Expr,
+        inclusive: bool,
+    ) -> Result<(i128, i128, i128), Error> {
+        let bound = |expr: &Expr| match self.eval(expr)? {
+            Value::Int(value) => Ok(i128::from(value)),
+            other => Err(self.error(
+                format!(
+                    "a `@for` range's bounds are integers, but `{expr}` is {}",
+                    article(other.type_name())
+                ),
+                expr.span(),
+            )),
+        };
+        let (first, last) = (bound(start)?, bound(end)?);
+        let count = (last - first + i128::from(inclusive)).max(0);
+        Ok((first, 1, count))
+    }
+
+    /// `@while(condition)`: the condition is tested before each iteration.
+    fn while_loop(&mut self, condition: &Expr, body: &[Node], span: Span) -> Result<Flow, Error> {
+        while self.eval(condition)?.is_truthy() {
+            self.count_iteration(span)?;
+            if self.loop_body(body)?.is_some() {
+                break;
+            }
+        }
+        Ok(Flow::Normal)
+    }
+
     fn custom_directive(&mut self, name: &str, args: &[Expr], span: Span) -> Result<(), Error> {
         let directives = &self.engine.directives;
         if let Some(variable) = directives.assign.get(name) {

@@ -96,23 +96,33 @@
 >@endforeach
 #^ text.html.rustblade meta.directive.rustblade punctuation.definition.directive.rustblade
 # ^^^^^^^^^^ text.html.rustblade meta.directive.rustblade keyword.control.directive.rustblade
-><p>{{-- RUSTBLADE-TODO: arithmetic (`+`) has no RustBlade equivalent (decision D-2) --}}{{ $total + 1 }}</p>
+><p>{{ total + 1 }} for {{-- RUSTBLADE-TODO: the method call `user->fullName()` runs PHP on application data; compute the value in Rust (decision D-6) --}}{{ $user->fullName() }}</p>
 #^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.begin.html
 # ^ text.html.rustblade meta.tag.structure.p.start.html entity.name.tag.html
 #  ^ text.html.rustblade meta.tag.structure.p.start.html punctuation.definition.tag.end.html
-#   ^^^^ text.html.rustblade comment.block.rustblade punctuation.definition.comment.begin.rustblade
-#       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ text.html.rustblade comment.block.rustblade
-#                                                                                    ^^^^ text.html.rustblade comment.block.rustblade punctuation.definition.comment.end.rustblade
-#                                                                                        ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.begin.rustblade
-#                                                                                          ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
-#                                                                                           ^^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.php.rustblade
-#                                                                                                 ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
-#                                                                                                  ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade keyword.operator.rustblade
-#                                                                                                   ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
-#                                                                                                    ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade constant.numeric.rustblade
-#                                                                                                     ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
-#                                                                                                      ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.end.rustblade
-#                                                                                                        ^^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.begin.html
-#                                                                                                          ^ text.html.rustblade meta.tag.structure.p.end.html entity.name.tag.html
-#                                                                                                           ^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.end.html
+#   ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#     ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#      ^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.rustblade
+#           ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#            ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade keyword.operator.rustblade
+#             ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#              ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade constant.numeric.rustblade
+#               ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                  ^^^^^ text.html.rustblade
+#                       ^^^^ text.html.rustblade comment.block.rustblade punctuation.definition.comment.begin.rustblade
+#                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ text.html.rustblade comment.block.rustblade
+#                                                                                                                                                      ^^^^ text.html.rustblade comment.block.rustblade punctuation.definition.comment.end.rustblade
+#                                                                                                                                                          ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.begin.rustblade
+#                                                                                                                                                            ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                                                                                                                                                             ^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade variable.other.php.rustblade
+#                                                                                                                                                                  ^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade keyword.operator.rustblade
+#                                                                                                                                                                    ^^^^^^^^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade entity.name.function.rustblade
+#                                                                                                                                                                            ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.parens.begin.rustblade
+#                                                                                                                                                                             ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade punctuation.section.parens.end.rustblade
+#                                                                                                                                                                              ^ text.html.rustblade meta.echo.rustblade meta.embedded.expression.rustblade
+#                                                                                                                                                                               ^^ text.html.rustblade meta.echo.rustblade punctuation.section.echo.end.rustblade
+#                                                                                                                                                                                 ^^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.begin.html
+#                                                                                                                                                                                   ^ text.html.rustblade meta.tag.structure.p.end.html entity.name.tag.html
+#                                                                                                                                                                                    ^ text.html.rustblade meta.tag.structure.p.end.html punctuation.definition.tag.end.html
 >

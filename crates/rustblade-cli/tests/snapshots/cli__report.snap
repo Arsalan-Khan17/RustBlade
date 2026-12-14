@@ -16,14 +16,14 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
     },
     {
       "file": "dashboard.blade.php",
-      "converted": 15,
+      "converted": 17,
       "issues": [
         {
           "line": 8,
           "column": 5,
           "severity": "manual",
           "construct": "@php $total = $orders->sum('amount'); @endphp",
-          "message": "PHP code can't run in RustBlade; move the logic to Rust and pass the result in the context"
+          "message": "the method call `orders->sum()` runs PHP on application data; compute the value in Rust (decision D-6)"
         },
         {
           "line": 12,
@@ -73,20 +73,6 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
           "severity": "manual",
           "construct": "{{ $orders->count() }}",
           "message": "the method call `orders->count()` runs PHP on application data; compute the value in Rust (decision D-6)"
-        },
-        {
-          "line": 23,
-          "column": 5,
-          "severity": "manual",
-          "construct": "@for ($i = 0; $i < 3; $i++)",
-          "message": "RustBlade has no `@for` or `@while` (templates can't loop without bound); loop over a list from Rust with `@foreach`"
-        },
-        {
-          "line": 25,
-          "column": 5,
-          "severity": "manual",
-          "construct": "@endfor",
-          "message": "RustBlade has no `@for` or `@while` (templates can't loop without bound); loop over a list from Rust with `@foreach`"
         }
       ]
     },
@@ -119,7 +105,7 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
       "issues": []
     }
   ],
-  "converted": 73,
-  "manual": 9,
+  "converted": 75,
+  "manual": 7,
   "warnings": 2
 }

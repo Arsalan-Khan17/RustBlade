@@ -26,8 +26,8 @@ fn the_readme_migration_example_is_real_output() {
     let migration = rustblade_cli::migrate(input);
     assert_eq!(migration.output, output);
     assert_eq!(
-        migration.converted, 8,
-        "the README says eight constructs converted"
+        migration.converted, 9,
+        "the README says nine constructs converted"
     );
     assert_eq!(
         migration.issues.len(),

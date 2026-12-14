@@ -3,7 +3,7 @@
 //! Spans point into the template's source. This module has no stability guarantee in 0.x.
 
 use crate::diagnostics::Span;
-use crate::expression::{Expr, ForeachHead};
+use crate::expression::{Expr, ForHead, ForeachHead, Statement};
 
 /// A node of a template.
 #[derive(Clone, Debug, PartialEq)]
@@ -48,6 +48,31 @@ pub enum Node {
         body: Vec<Node>,
         /// `@forelse`'s `@empty` branch, rendered when there is nothing to loop over.
         empty: Option<Vec<Node>>,
+        /// The opening directive.
+        span: Span,
+    },
+    /// `@code(…)` or `@code … @endcode` (0.7): assignments, in order.
+    Code {
+        /// The statements.
+        statements: Vec<Statement>,
+        /// The directive, through `@endcode`.
+        span: Span,
+    },
+    /// `@for(name in source)` … `@endfor` (0.7), with Rust's syntax.
+    For {
+        /// The loop variable and what to loop over.
+        head: ForHead,
+        /// The loop body.
+        body: Vec<Node>,
+        /// The opening directive.
+        span: Span,
+    },
+    /// `@while(condition)` … `@endwhile` (0.7).
+    While {
+        /// The condition, tested before each iteration.
+        condition: Expr,
+        /// The loop body.
+        body: Vec<Node>,
         /// The opening directive.
         span: Span,
     },

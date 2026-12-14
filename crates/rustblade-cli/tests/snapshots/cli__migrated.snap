@@ -23,7 +23,7 @@ expression: migrated
 @endsection
 
 @section('content')
-    {{-- RUSTBLADE-TODO: PHP code can't run in RustBlade; move the logic to Rust and pass the result in the context --}}@php
+    {{-- RUSTBLADE-TODO: the method call `orders->sum()` runs PHP on application data; compute the value in Rust (decision D-6) --}}@php
         $total = $orders->sum('amount');
     @endphp
 
@@ -38,9 +38,9 @@ expression: migrated
     <x-user-card :user="user" />
     <x-alert type="warning">{{-- RUSTBLADE-TODO: the method call `orders->count()` runs PHP on application data; compute the value in Rust (decision D-6) --}}{{ $orders->count() }} orders pending</x-alert>
 
-    {{-- RUSTBLADE-TODO: RustBlade has no `@for` or `@while` (templates can't loop without bound); loop over a list from Rust with `@foreach` --}}@for ($i = 0; $i < 3; $i++)
+    @for(i in 0..3)
         <span>{{ i }}</span>
-    {{-- RUSTBLADE-TODO: RustBlade has no `@for` or `@while` (templates can't loop without bound); loop over a list from Rust with `@foreach` --}}@endfor
+    @endfor
 
     @can('manage-orders')
         <a href="/orders">Manage</a>

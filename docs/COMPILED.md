@@ -77,6 +77,8 @@ The struct's fields are the template's variables (`users` is `self.users`). It s
 | `@switch(value)` / `@case(pattern)` / `@default` | `match value { pattern => …, _ => … }`. Cases are **Rust patterns** (`"admin"`, `Role::Admin`, `1..=9`). A case without a closing `@break` falls through into the next case's body, as in PHP and at runtime (0.7), so adjacent cases share a body; `@default` comes last. A falling case's arm repeats the next body, so a name bound by the next case's pattern isn't in scope there. |
 | `@foreach(items as item)` | `for item in &items`; see "Loops" below |
 | `@foreach(map as key => value)` | `for (key, value) in &map` |
+| `@for(pattern in iterable)`, `@while(cond)` (0.7) | Rust's `for` (a place is borrowed) and `while` |
+| `@code(…)`, `@code … @endcode` (0.7) | Rust statements, as written; a name a `let` binds is a variable for the rest of its block |
 | `@forelse … @empty … @endforelse` | a loop with an empty branch |
 | `@break`, `@continue`, `@break(cond)` | `break`, `continue`, `if cond { break }` |
 | `loop.index` … `loop.parent` | a [`Loop`](https://docs.rs/rustblade/latest/rustblade/compiled/struct.Loop.html) with Blade's fields; `loop.parent` is an `Option` |

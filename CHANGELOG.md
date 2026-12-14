@@ -18,6 +18,10 @@ These change what existing templates print. Each now matches Laravel 13.46's out
 
 ### Added
 
+- **`@code`, RustBlade's `@php`:** `@code(total = 0)` and `@code … @endcode` assign template variables (`=`, `let`, `+=`, `-=`, `*=`, `/=`, `%=`), as `@php` does in Blade; an included view gets a copy. In compiled templates, `@code` holds Rust statements. `@php` is still an error, whose help points at `@code`.
+- **`@for` with Rust's syntax, and `@while`:** `@for(i in 0..n)`, `@for(i in (1..=n).rev())`, `@for(i in (0..n).step_by(2))`, `@for(item in items)`; `@while(condition)`. Both take `@break` and `@continue`, and count toward the iteration budget, so an endless loop ends with an error. Compiled templates: Rust's `for` and `while`.
+- **Arithmetic in runtime templates** (D-2 revised): `+ - * / %`, as Rust computes them (`7 / 2` is 3; overflow and division by zero are errors; an integer and a float don't mix), and `+` joins two strings.
+- **`rustblade migrate`** converts arithmetic, `@php` assignments (`$x = …`, `$x += …`, `$x++`) to `@code`, Blade's counting `@for($i = 0; $i < $n; $i++)` to `@for(i in 0..n)` (with `<=`, `+= N` and counting down), and `@while`. Checked against Laravel: 20 new cases, all byte-identical.
 - **`number_format(…)` and `round(…)`**, as PHP's, with PHP 8.4's rounding (`round(1.005, 2)` is `1.01`), checked against PHP 8.5 on 17,620 values (`tests/php-numbers`). `rustblade migrate` converts every form of both as written, instead of `format('{:.2}', x)` with a warning or a TODO.
 - **`@push('name', content)` and `@prepend('name', content)`**, Blade's inline form.
 - **`{!! '<br>' !!}`**: a string written in the template, or a conditional between such strings, prints as it is, as in Blade. A string from data still needs `Html::trusted` (D-1).
@@ -47,7 +51,7 @@ Found by the new small cases in the Laravel comparison (`tests/laravel-conforman
 
 ### Changed
 
-- **The Laravel comparison has 472 cases**: the 25 pages and 447 small cases, one construct each. 454 are byte-identical; the rest are refused by both engines, or one of 6 documented differences (D-1 for strings from data, `@class`/`@style` escaping); `docs/COMPATIBILITY.md` §4 and §4a.
+- **The Laravel comparison has 492 cases**: the 25 pages and 467 small cases, one construct each. 474 are byte-identical; the rest are refused by both engines, or one of 6 documented differences (D-1 for strings from data, `@class`/`@style` escaping); `docs/COMPATIBILITY.md` §4 and §4a.
 - **`'` is escaped as `&#039;`, as Laravel does**, instead of `&#39;`. Browsers read both as the same character, but now pages with apostrophes are byte-identical to Laravel's. Checked against Laravel 13.45's `e()` and `Blade::render`. Found by comparing RustBlade with another Blade engine for Rust.
 - **`rustblade-laravel` works with Laravel Rust 0.3**: the requirement is now `>=0.2.0, <0.4`, and the adapter's tests pass against 0.2.0 and 0.3.0. The lock file uses 0.3.0.
 - **The Laravel comparison runs against Laravel 13.46.0.** Composer no longer installs 13.45.0, which has security advisories. It passes the gate as an application does, in shared data, and its `gate` page is now byte-identical.

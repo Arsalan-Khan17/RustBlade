@@ -38,14 +38,15 @@ It converts only constructs with an exact RustBlade equivalent:
 - `$user->name` → `user.name`;
 - `<x-…>` components and `@props`;
 - PHP functions → Rust std methods, such as `count($items)` → `items.len()` and `strtoupper` → `to_ascii_uppercase()`;
-- **(0.4)** `$a ? $b : $c`, `route(…)`, `@each`, `@env`, `@can`/`@auth`, `@component`/`@slot`, section endings, and the custom directives you name with `--directive`.
+- **(0.4)** `$a ? $b : $c`, `route(…)`, `@each`, `@env`, `@can`/`@auth`, `@component`/`@slot`, section endings, and the custom directives you name with `--directive`;
+- **(0.7)** arithmetic, `@php` as `@code`, Blade's `@for($i = 0; $i < $n; $i++)` as Rust's `@for(i in 0..n)`, and `@while`.
 
 It handles the rest in one of two ways:
 - **Where Rust behaves differently on some inputs,** it converts and warns. For example, `trim($s)` → `s.trim()`, which also removes non-breaking spaces. (`number_format` and `round` convert as written: RustBlade's helpers are PHP's.)
 - **Where there's no equivalent,** it keeps the original behind a TODO:
 
 ```blade
-<p>{{-- RUSTBLADE-TODO: arithmetic (`+`) has no RustBlade equivalent (decision D-2) --}}{{ $total + 1 }}</p>
+<p>{{-- RUSTBLADE-TODO: the method call `user->fullName()` runs PHP on application data; compute the value in Rust (decision D-6) --}}{{ $user->fullName() }}</p>
 ```
 
 `check` fails until those lines are rewritten.

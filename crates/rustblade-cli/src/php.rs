@@ -561,9 +561,7 @@ impl Parser {
     fn refuse_operator(op: &str) -> Refusal {
         match op {
             "." => "string concatenation (`.`) has no RustBlade equivalent (decision D-2)".into(),
-            "+" | "-" | "*" | "/" | "%" | "**" => {
-                format!("arithmetic (`{op}`) has no RustBlade equivalent (decision D-2)")
-            }
+            "**" => "`**` has no RustBlade operator: compute the power in Rust".into(),
             "?" | "?:" => {
                 "the ternary operator has no RustBlade equivalent; use `@if` or `??`".into()
             }
@@ -683,8 +681,10 @@ impl Parser {
             "==" | "===" => ("==", 4),
             "!=" | "!==" | "<>" => ("!=", 4),
             "<" | "<=" | ">" | ">=" => (op, 5),
-            "." | "+" | "-" | "*" | "/" | "%" | "**" | "=" | "<=>" | "&" | "|" | "^"
-            | "instanceof" => (op, 6),
+            // Arithmetic (0.7), with Rust's precedence, which PHP's matches for these.
+            "+" | "-" => (op, 6),
+            "*" | "/" | "%" => (op, 7),
+            "." | "**" | "=" | "<=>" | "&" | "|" | "^" | "instanceof" => (op, 6),
             _ => return None,
         })
     }
@@ -698,8 +698,13 @@ impl Parser {
             if precedence < min {
                 break;
             }
-            if precedence == 6 {
+            if precedence >= 6 && !matches!(op, "+" | "-" | "*" | "/" | "%") {
                 return Err(Self::refuse_operator(op));
+            }
+            if op == "/" {
+                warn(
+                    "`/` divides as Rust does: two integers give an integer, truncated (`7 / 2` is 3; PHP gives 3.5), and an integer and a float don't mix",
+                );
             }
             self.pos += 1;
             let next = if op == "??" {
@@ -739,13 +744,7 @@ impl Parser {
         }
         if self.eat("-") {
             let operand = self.unary()?;
-            return if self.target == Target::Compiled
-                || operand.chars().all(|c| c.is_ascii_digit() || c == '.')
-            {
-                Ok(format!("-{operand}"))
-            } else {
-                Err(Self::refuse_operator("-"))
-            };
+            return Ok(format!("-{operand}"));
         }
         if self.punct() == Some("(") {
             // A cast such as `(int) $x`?
@@ -1246,6 +1245,166 @@ fn finish(parser: &Parser, translated: String) -> Result<String, Refusal> {
 /// # Errors
 ///
 /// Returns why the expression has no RustBlade equivalent.
+/// Splits PHP code at `;` outside strings and brackets.
+fn statements(code: &str) -> Vec<&str> {
+    let bytes = code.as_bytes();
+    let (mut parts, mut start, mut depth, mut pos) = (Vec::new(), 0, 0usize, 0);
+    while pos < bytes.len() {
+        match bytes[pos] {
+            quote @ (b'\'' | b'"') => {
+                pos += 1;
+                while pos < bytes.len() && bytes[pos] != quote {
+                    pos += if bytes[pos] == b'\\' { 2 } else { 1 };
+                }
+            }
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+            b';' if depth == 0 => {
+                parts.push(code[start..pos].trim());
+                start = pos + 1;
+            }
+            _ => {}
+        }
+        pos += 1;
+    }
+    parts.push(code[start..].trim());
+    parts.retain(|part| !part.is_empty());
+    parts
+}
+
+/// A PHP variable at the start of `text` (`$total`): its name and what follows.
+fn variable(text: &str) -> Option<(&str, &str)> {
+    let rest = text.strip_prefix('$')?;
+    let end = rest
+        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .unwrap_or(rest.len());
+    (end > 0).then(|| (&rest[..end], rest[end..].trim_start()))
+}
+
+/// `@php`'s statements as `@code`'s (0.7): `$x = …`, `$x += …` and the other arithmetic
+/// assignments, `$x++` and `$x--`. Anything else is refused.
+pub(crate) fn php_statements(code: &str) -> Result<Vec<String>, Refusal> {
+    let mut out = Vec::new();
+    for statement in statements(code) {
+        let increment = |name: &str, op: &str| format!("{name} {op}= 1");
+        if let Some(name) = statement
+            .strip_prefix("++")
+            .and_then(|s| variable(s.trim()))
+        {
+            if name.1.is_empty() {
+                out.push(increment(name.0, "+"));
+                continue;
+            }
+        }
+        if let Some(name) = statement
+            .strip_prefix("--")
+            .and_then(|s| variable(s.trim()))
+        {
+            if name.1.is_empty() {
+                out.push(increment(name.0, "-"));
+                continue;
+            }
+        }
+        let Some((name, rest)) = variable(statement) else {
+            return Err(format!(
+                "`{statement}` isn't an assignment to a variable, which is all `@code` holds; move the logic to Rust"
+            ));
+        };
+        match rest {
+            "++" => out.push(increment(name, "+")),
+            "--" => out.push(increment(name, "-")),
+            _ => {
+                let op = ["+=", "-=", "*=", "/=", "%=", "="]
+                    .into_iter()
+                    .find(|op| rest.starts_with(op) && !rest.starts_with("=="))
+                    .ok_or_else(|| {
+                        if rest.starts_with(".=") {
+                            "`.=` appends with PHP's string conversion, which RustBlade has no operator for (decision D-2)".to_owned()
+                        } else {
+                            format!("`{statement}` isn't an assignment `@code` can hold")
+                        }
+                    })?;
+                let value = translate(&rest[op.len()..])?;
+                out.push(format!("{name} {op} {value}"));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Blade's `@for($i = A; $i < B; $i++)` as Rust's `@for(i in A..B)` (0.7): counting up with
+/// `<` or `<=` and `++` or `+= N`, or down with `>` or `>=` and `--` or `-= N`.
+pub(crate) fn php_for(args: &str, target: Target) -> Result<String, Refusal> {
+    let parts = statements(args);
+    let unsupported = || {
+        "this `@for` has no Rust range: write `@for(i in a..b)`, or loop over a list with `@foreach`"
+            .to_owned()
+    };
+    // `statements` drops empty parts, so `for(;;)` has fewer than three.
+    let [init, condition, step] = parts.as_slice() else {
+        return Err(unsupported());
+    };
+    let (name, rest) = variable(init).ok_or_else(unsupported)?;
+    let start = rest
+        .strip_prefix('=')
+        .filter(|r| !r.starts_with('='))
+        .ok_or_else(unsupported)?;
+    let start = translate_for(start, target)?;
+    let (cond_name, rest) = variable(condition).ok_or_else(unsupported)?;
+    let (comparison, bound) = ["<=", ">=", "<", ">"]
+        .into_iter()
+        .find_map(|op| rest.strip_prefix(op).map(|bound| (op, bound)))
+        .ok_or_else(unsupported)?;
+    let bound = translate_for(bound, target)?;
+    let (step_name, rest) = variable(step)
+        .map(|(name, rest)| (name, rest.to_owned()))
+        .or_else(|| {
+            ["++", "--"].into_iter().find_map(|op| {
+                step.strip_prefix(op)
+                    .and_then(|s| variable(s.trim()))
+                    .map(|(name, _)| (name, op.to_owned()))
+            })
+        })
+        .ok_or_else(unsupported)?;
+    if cond_name != name || step_name != name {
+        return Err(unsupported());
+    }
+    let (up, by) = match rest.as_str() {
+        "++" => (true, 1),
+        "--" => (false, 1),
+        other => {
+            let (up, amount) = if let Some(amount) = other.strip_prefix("+=") {
+                (true, amount)
+            } else if let Some(amount) = other.strip_prefix("-=") {
+                (false, amount)
+            } else {
+                return Err(unsupported());
+            };
+            let by: i64 = amount.trim().parse().map_err(|_| unsupported())?;
+            if by <= 0 {
+                return Err(unsupported());
+            }
+            (up, by)
+        }
+    };
+    let range = match (up, comparison) {
+        (true, "<") => format!("{start}..{bound}"),
+        (true, "<=") => format!("{start}..={bound}"),
+        (false, ">") => match bound.parse::<i64>() {
+            Ok(bound) => format!("{}..={start}", bound + 1),
+            Err(_) => format!("{bound} + 1..={start}"),
+        },
+        (false, ">=") => format!("{bound}..={start}"),
+        _ => return Err(unsupported()),
+    };
+    Ok(match (up, by) {
+        (true, 1) => format!("@for({name} in {range})"),
+        (true, by) => format!("@for({name} in ({range}).step_by({by}))"),
+        (false, 1) => format!("@for({name} in ({range}).rev())"),
+        (false, by) => format!("@for({name} in ({range}).rev().step_by({by}))"),
+    })
+}
+
 pub(crate) fn translate(source: &str) -> Result<String, Refusal> {
     translate_with(source, false, Target::Runtime, Keyed::Refuse)
 }
@@ -1533,7 +1692,7 @@ mod tests {
     fn refuses_what_has_no_equivalent() {
         for (php, reason) in [
             ("'Hello ' . $name", "string concatenation"),
-            ("$a + 1", "arithmetic"),
+            ("$a ** 2", "`**`"),
             ("$user->fullName()", "method call"),
             ("Str::upper($x)", "static access"),
             ("\"Hi $name\"", "interpolation"),

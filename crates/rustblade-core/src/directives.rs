@@ -164,6 +164,13 @@ pub const DIRECTIVES: &[Spec] = &[
     spec("canany", R, true, Yes),
     spec("elsecanany", R, true, Yes),
     spec("endcanany", N, true, Yes),
+    // 0.7: `@code` (RustBlade's `@php`), and `@for` with Rust's syntax, and `@while`.
+    spec("code", O, true, Yes),
+    spec("endcode", N, true, Yes),
+    spec("for", R, true, Yes),
+    spec("endfor", N, true, Yes),
+    spec("while", R, true, Yes),
+    spec("endwhile", N, true, Yes),
     spec("lang", O, false, Later),
     spec("choice", O, false, Later),
     // Never: RustBlade doesn't run PHP.

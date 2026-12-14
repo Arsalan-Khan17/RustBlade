@@ -12,7 +12,8 @@ use crate::component::camel;
 use crate::diagnostics::{Diagnostic, Span, locate};
 use crate::directives::{self, ConditionForm, CustomDirectives, CustomKind, Support};
 use crate::expression::{
-    Expr, ForeachHead, Literal, parse_arguments, parse_expression, parse_foreach,
+    Expr, ForHead, ForSource, ForeachHead, Literal, parse_arguments, parse_expression, parse_for,
+    parse_foreach, parse_statements,
 };
 use crate::lexer::{Token, TokenKind, tokenize_with};
 
@@ -425,6 +426,9 @@ impl<'s> Parser<'s> {
             "switch" => self.switch(token),
             "foreach" => self.foreach(token, false),
             "forelse" => self.foreach(token, true),
+            "for" => self.for_loop(token),
+            "while" => self.while_loop(token),
+            "code" => self.code(token),
             "yield" | "parent" | "stack" | "csrf" | "vite" | "break" | "continue" | "class"
             | "style" | "checked" | "selected" | "disabled" | "readonly" | "required" | "json"
             | "js" | "method" => self.leaf(token, spec.name),
@@ -436,11 +440,16 @@ impl<'s> Parser<'s> {
     fn unsupported(spec: &directives::Spec, token: &Token) -> Diagnostic {
         let name = spec.name;
         if spec.support == Support::Never {
+            let help = if name == "php" || name == "endphp" {
+                "write `@code(total = 0)` or `@code … @endcode`, with RustBlade assignments"
+            } else {
+                "compute values in Rust and pass them in the template's context"
+            };
             Diagnostic::syntax(
                 format!("`@{name}` is not supported: RustBlade templates don't run PHP"),
                 token.span,
             )
-            .with_help("compute values in Rust and pass them in the template's context")
+            .with_help(help)
         } else {
             // `@lang` and `@choice`: translations aren't in 1.0 (decision of 2026-12-15).
             Diagnostic::syntax(
@@ -1320,6 +1329,56 @@ impl<'s> Parser<'s> {
         }
         cases.reverse();
         Ok((cases, default))
+    }
+
+    /// `@code(…)` and `@code … @endcode` (the lexer gives a block's code as the arguments).
+    fn code(&mut self, token: &Token) -> Result<Node, Diagnostic> {
+        let args = token
+            .args
+            .unwrap_or_else(|| Span::new(token.span.end, token.span.end));
+        let statements = self.recover(parse_statements(self.source, args), Vec::new)?;
+        Ok(Node::Code {
+            statements,
+            span: token.span,
+        })
+    }
+
+    /// `@for(name in source)` … `@endfor`, with Rust's syntax.
+    fn for_loop(&mut self, token: &Token) -> Result<Node, Diagnostic> {
+        let args = token.args.expect("the lexer requires @for arguments");
+        let head = self.recover(parse_for(self.source, args), || ForHead {
+            name: "_".to_owned(),
+            source: ForSource::Items(placeholder(args)),
+        })?;
+        self.loops += 1;
+        let body = self.nested("for", token.span, &["endfor"]);
+        self.loops -= 1;
+        let (body, stop) = body?;
+        if stop.is_none() {
+            return Err(self.unclosed("for", "endfor", token.span));
+        }
+        Ok(Node::For {
+            head,
+            body,
+            span: token.span,
+        })
+    }
+
+    /// `@while(condition)` … `@endwhile`.
+    fn while_loop(&mut self, token: &Token) -> Result<Node, Diagnostic> {
+        let condition = self.expression(token)?;
+        self.loops += 1;
+        let body = self.nested("while", token.span, &["endwhile"]);
+        self.loops -= 1;
+        let (body, stop) = body?;
+        if stop.is_none() {
+            return Err(self.unclosed("while", "endwhile", token.span));
+        }
+        Ok(Node::While {
+            condition,
+            body,
+            span: token.span,
+        })
     }
 
     fn foreach(&mut self, token: &Token, forelse: bool) -> Result<Node, Diagnostic> {
