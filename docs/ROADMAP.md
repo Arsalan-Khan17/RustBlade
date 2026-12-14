@@ -182,6 +182,7 @@ Planned 2026-12-14, after 0.6.0. Each step starts from what exists today, measur
 3. **Fuzzing for a release cycle.**
    - **Today:** six targets run nightly; every nightly run since 2026-12-04 has passed. Compiled templates aren't fuzzed: their translation runs inside the macro.
    - **The work:** fuzz the compiled translation, then keep a release cycle of nightly runs with no open finding.
+   - **Compiled translation fuzzed:** done (2026-12-15). A `compiled` target, run nightly with the other six. Its first run found a panic, now fixed. The release cycle of clean nightly runs starts here.
 4. **Freeze the template language and publish `1.0.0-rc.1`.**
    - **Today:** C1 has one open row, translations (`@lang`, `@choice`, `__()`), which needs a decision: supported, or rejected for a stated reason.
    - **The work:** decide translations, freeze the language (after 0.7, only bug fixes; anything new waits for 1.1), publish `1.0.0-rc.1`, and invite migration of at least one real application (C5, **the owner's**).

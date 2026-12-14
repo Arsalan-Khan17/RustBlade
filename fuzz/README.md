@@ -10,6 +10,7 @@
 | `escape` | a string value | `{{ value }}` in text and in double- and single-quoted attributes never contains a raw `<`, `>`, `"` or `'` from the value |
 | `view_name` | a view name | a name that parses never resolves to an absolute path, `..`, a hidden part, or a path containing `\`, `:` or NUL |
 | `migrate` | Blade source | the Blade reader and migrator never panic, for runtime and for compiled templates (`--compiled`), and a template with nothing to convert or mark comes back unchanged; `check` on the output never panics |
+| `compiled` | template source | the compiled-template translation (`view!`, `#[derive(Template)]`) never panics, and what it accepts parses as Rust. It includes `crates/rustblade-macros/src/expand.rs` directly and reads views from `crates/rustblade/tests/compiled`; seed it with those templates (the nightly run does) |
 
 ## Running
 

@@ -13,6 +13,10 @@ libfuzzer-sys = "0.4"
 rustblade-core = { path = "../crates/rustblade-core" }
 rustblade = { path = "../crates/rustblade" }
 rustblade-cli = { path = "../crates/rustblade-cli" }
+# For the `compiled` target, which includes the macro crate's translation module.
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }
 
 # Not part of the main workspace: cargo-fuzz needs a nightly toolchain and sanitizer flags.
 [workspace]
@@ -56,6 +60,13 @@ bench = false
 [[bin]]
 name = "view_name"
 path = "fuzz_targets/view_name.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "compiled"
+path = "fuzz_targets/compiled.rs"
 test = false
 doc = false
 bench = false

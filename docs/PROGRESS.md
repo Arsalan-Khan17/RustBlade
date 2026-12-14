@@ -1,5 +1,37 @@
 # RustBlade Progress Log
 
+## 0.7, step 3: fuzzing the compiled translation
+
+**Date:** 2026-12-15
+
+**Today, before the change:**
+- six fuzz targets ran nightly, all on runtime code;
+- compiled templates' translation runs inside `rustblade-macros`, a procedural-macro crate, which other crates can't call, so it wasn't fuzzed.
+
+**Built:**
+- **`rustblade-macros` is split in two.**
+  - `lib.rs` holds only the two macro entry points.
+  - `expand.rs` holds the translation. It uses `proc_macro2`, so it also runs outside the compiler.
+  - `expand_source`, used only by the fuzz target, translates a template given as text, with a view directory given explicitly.
+- **The `compiled` fuzz target.**
+  - **How it gets the code:** it includes `expand.rs` with `#[path]`, so no new crate is published.
+  - **What it reads:** views and components from `crates/rustblade/tests/compiled`.
+  - **What it checks:** the translation never panics, and what it accepts parses as Rust.
+  - **Seeds:** the 37 compiled test templates, copied at run time.
+- **Nightly CI:** runs it for 10 minutes with the other six targets.
+
+**Results:**
+- **First run, 5 minutes: one panic.** A name that isn't a Rust identifier went straight to `Ident::new`, which panics. The input was an `@slot` named `t\0tle`. The same applied to props, `@aware` names, `@each` variables and named slots.
+  - **Fix:** `name_ident` makes such a name a located error.
+  - **Tests:** the input is a regression test in `expand.rs`, with tests of `name_ident`.
+  - **Severity:** inside the compiler, a macro panic is only an unhelpful compile error. Template authors are trusted, so this was robustness, not security.
+- **Second run, 5 minutes: 113,714 inputs, no failure.**
+- **All tests:** 626 pass; clippy and fmt are clean.
+
+**Next:** the release cycle of clean nightly runs, then step 4. Step 2, the independent review, is with the owner.
+
+---
+
 ## 0.7, step 1: the security model brought up to date
 
 **Date:** 2026-12-14

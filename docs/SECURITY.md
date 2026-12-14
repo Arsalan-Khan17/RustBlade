@@ -129,7 +129,7 @@ The parser limits are 32 and 32, so the worst parse fits in a 1 MiB stack in a d
   - The unquoted-attribute limitation (§3) has its own page, which asserts that the injection **does** work, so the documented warning stays true.
   - Result on 2026-12-03, after Milestone 4: 366 of 366 passed (122 checks × 3 browsers).
 - **Property tests (in place since M1):** the lexer and parser never panic on arbitrary input or on random sequences of delimiters, and escaped output of arbitrary strings contains no `<`, `>`, `"` or `'`. They found one real bug, a panic on multi-byte characters, now fixed with a regression test.
-- **Fuzzing (M8):** six `cargo-fuzz` targets in `fuzz/` (`parse`, `expression`, `render`, `escape`, `view_name`, `migrate`); see `fuzz/README.md`. The runs and their results are recorded in the Milestone 8 entry of `docs/PROGRESS.md`.
+- **Fuzzing (M8):** seven `cargo-fuzz` targets in `fuzz/` (`parse`, `expression`, `render`, `escape`, `view_name`, `migrate`, and since 0.7 `compiled`, the compiled-template translation); see `fuzz/README.md`. The runs and their results are recorded in the Milestone 8 entry of `docs/PROGRESS.md`.
 
 ## 11. Migration tool (M7, M8)
 
