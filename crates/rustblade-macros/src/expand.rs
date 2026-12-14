@@ -501,6 +501,20 @@ const ENDINGS: &[&str] = &[
 ];
 
 /// Rust keywords that can be written as raw identifiers (`r#type`).
+/// A Rust pattern written in a template (`@foreach(items as PATTERN)`, `@if(let PATTERN =
+/// …)`, `@case(PATTERN)`), checked as a pattern, so the generated code always parses. Before,
+/// it was only split into tokens: `@foreach(items as c-hart/)` became `for c - hart / in`
+/// (found by the `compiled` fuzz target).
+fn rust_pattern(text: &str) -> Result<TokenStream2, String> {
+    let tokens: TokenStream2 = text
+        .parse()
+        .map_err(|error| format!("`{}` isn't a Rust pattern: {error}", text.trim()))?;
+    syn::Pat::parse_multi_with_leading_vert
+        .parse2(tokens.clone())
+        .map_err(|error| format!("`{}` isn't a Rust pattern: {error}", text.trim()))?;
+    Ok(tokens)
+}
+
 /// A template name (a slot, prop, `@aware` or `@each` variable) as a Rust identifier: a raw
 /// one for a keyword, as Blade's usual `type`. An error, not a panic, for a name that can't be
 /// one, such as `t\0tle` (found by the `compiled` fuzz target).
@@ -1929,9 +1943,8 @@ impl Generator {
                 .split_once('=')
                 .ok_or_else(|| expander.error(at, "`let` needs `= value`"))?;
             let bound = idents(pattern_text);
-            let pattern: TokenStream2 = pattern_text
-                .parse()
-                .map_err(|error| expander.error(at, &format!("this isn't valid Rust: {error}")))?;
+            let pattern =
+                rust_pattern(pattern_text).map_err(|message| expander.error(at, &message))?;
             let value = self.expr(expander, value, at)?;
             let value = if is_place(&value) {
                 quote! { &(#value) }
@@ -2071,9 +2084,8 @@ impl Generator {
                 for (patterns, body) in cases {
                     let mut pats = Vec::new();
                     for pattern in patterns {
-                        let tokens: TokenStream2 = pattern.parse().map_err(|e| {
-                            expander.error(*at, &format!("`{pattern}` isn't a Rust pattern: {e}"))
-                        })?;
+                        let tokens = rust_pattern(pattern)
+                            .map_err(|message| expander.error(*at, &message))?;
                         pats.push(tokens);
                     }
                     let body = self.nodes(expander, body, file)?;
@@ -2504,9 +2516,8 @@ impl Generator {
         } else {
             quote! { (#subject).into_iter() }
         };
-        let pattern_tokens: TokenStream2 = pattern.parse().map_err(|error| {
-            expander.error(at, &format!("`{pattern}` isn't a Rust pattern: {error}"))
-        })?;
+        let pattern_tokens =
+            rust_pattern(pattern).map_err(|message| expander.error(at, &message))?;
         let uses_loop = mentions_loop(body);
         let depth = self.loops.len() + 1;
         let parent_var = format_ident!("__parent_loop_{}", self.next_id());
@@ -3120,12 +3131,14 @@ mod tests {
 
     /// Inputs the `compiled` fuzz target found panicking; each must be an error instead.
     #[test]
-    // A list, so later findings are added the same way.
-    #[allow(clippy::single_element_loop)]
     fn fuzz_findings_are_errors() {
         for source in [
             // A slot name with a NUL byte panicked in `Ident::new`.
             "@component('alerts.box', { type: \"error\" })\n@slot('t\0tle', None, [(\"class\", \"big\")])\n@endslot\n@endcomponent",
+            // A loop pattern that isn't one was emitted as tokens: `for c - hart / in`.
+            "@foreach(charts as c-hart/)\n{{ chart }}\n@endforeach",
+            "@if(let Some(x y) = user) yes @endif",
+            "@switch(user) @case(1 +) one @break @endswitch",
         ] {
             let result = expand_source(source, &[], root());
             assert!(result.is_err(), "{source:?}");
