@@ -375,6 +375,7 @@ pub rustblade_core::lexer::Token::args: core::option::Option<rustblade_core::dia
 pub rustblade_core::lexer::Token::inner: rustblade_core::diagnostics::Span
 pub rustblade_core::lexer::Token::kind: rustblade_core::lexer::TokenKind
 pub rustblade_core::lexer::Token::span: rustblade_core::diagnostics::Span
+pub fn rustblade_core::lexer::ends_with_directive(&str, &rustblade_core::directives::CustomDirectives) -> bool
 pub fn rustblade_core::lexer::tokenize(&str) -> core::result::Result<alloc::vec::Vec<rustblade_core::lexer::Token>, rustblade_core::diagnostics::Diagnostic>
 pub fn rustblade_core::lexer::tokenize_with(&str, &rustblade_core::directives::CustomDirectives) -> core::result::Result<alloc::vec::Vec<rustblade_core::lexer::Token>, rustblade_core::diagnostics::Diagnostic>
 pub mod rustblade_core::number

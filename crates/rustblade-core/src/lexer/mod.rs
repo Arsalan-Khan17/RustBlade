@@ -4,11 +4,12 @@
 //! multi-byte character. Inside echoes and directive arguments it is string- and bracket-aware,
 //! so `{{ '}}' }}` and `@if(name == ')')` end at the right place.
 //!
-//! After lexing, lines that hold only structural directives (and comments) are removed
-//! entirely, including their line break (decision D-8 in `docs/SYNTAX.md` §6).
+//! After lexing, the line break right after a directive or a component tag is removed, as PHP
+//! removes the line break after Blade's compiled `?>` (decision D-8, revised in 0.7 to match
+//! Blade byte for byte; `docs/SYNTAX.md` §6).
 
 use crate::diagnostics::{Diagnostic, Span};
-use crate::directives::{self, Args, CustomDirectives, CustomKind};
+use crate::directives::{self, Args, CustomDirectives};
 
 /// What a [`Token`] is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,7 +79,37 @@ pub fn tokenize_with(source: &str, custom: &CustomDirectives) -> Result<Vec<Toke
         custom,
     }
     .run()?;
-    Ok(remove_standalone_lines(source, tokens, custom))
+    Ok(remove_line_breaks(source, tokens))
+}
+
+/// Whether `source` ends with a directive or component tag that Blade compiles to PHP ending
+/// in `?>`, with nothing after it, not even a line break. Blade appends a layout's render to
+/// an extending template after a line break, which PHP drops after `?>`: so the line break
+/// shows unless the template ends this way.
+///
+/// ```
+/// use rustblade_core::{directives::CustomDirectives, lexer::ends_with_directive};
+///
+/// let custom = CustomDirectives::new();
+/// assert!(ends_with_directive("@section('a') x @endsection", &custom));
+/// assert!(!ends_with_directive("@section('a') x @endsection\n", &custom));
+/// assert!(!ends_with_directive("text", &custom));
+/// ```
+#[must_use]
+pub fn ends_with_directive(source: &str, custom: &CustomDirectives) -> bool {
+    let tokens = Lexer {
+        source,
+        bytes: source.as_bytes(),
+        tokens: Vec::new(),
+        text_start: 0,
+        custom,
+    }
+    .run();
+    tokens.is_ok_and(|tokens| {
+        tokens
+            .last()
+            .is_some_and(|token| token.span.end == source.len() && ends_with_php_tag(source, token))
+    })
 }
 
 struct Lexer<'a> {
@@ -338,6 +369,7 @@ impl Lexer<'_> {
             ));
         };
         self.flush(pos);
+        // Blade copies a verbatim block as it is, line breaks included.
         let content = Span::new(name.end, name.end + found);
         if !content.is_empty() {
             self.tokens.push(Token::text(content));
@@ -398,128 +430,57 @@ fn skip_string(bytes: &[u8], start: usize, quote: u8) -> Result<usize, Diagnosti
     ))
 }
 
-fn is_structural(source: &str, token: &Token, custom: &CustomDirectives) -> bool {
+/// Whether Blade compiles `token` to PHP that ends with `?>`, after which PHP drops one line
+/// break. `@class` and `@style` end inside the attribute's quotes, `@extends` compiles to
+/// nothing (its render goes at the end of the template), and an opening `<x-slot>` tag ends
+/// with a space; everything else that Blade compiles does end with `?>`.
+fn ends_with_php_tag(source: &str, token: &Token) -> bool {
     let name = &source[token.inner.start..token.inner.end];
     match token.kind {
-        TokenKind::Directive => directives::lookup(name).map_or_else(
-            // An assigning directive prints nothing, like `@section('title', …)`, and a
-            // condition's directives are structural like `@if`'s.
-            || {
-                custom.get(name) == Some(CustomKind::Assign)
-                    || custom.condition_form(name).is_some()
-            },
-            |spec| spec.structural,
-        ),
-        // Slot tags only mark where a slot starts and ends.
-        TokenKind::Tag => name == "slot" || name.starts_with("slot:"),
+        TokenKind::Directive => !matches!(name, "class" | "style" | "extends" | "extendsFirst"),
+        TokenKind::Tag => {
+            let text = &source[token.span.start..token.span.end];
+            !(text.starts_with("<x-slot") && !text.ends_with("/>"))
+        }
         _ => false,
     }
 }
 
-fn is_blank(text: &str) -> bool {
-    text.bytes()
-        .all(|byte| matches!(byte, b' ' | b'\t' | b'\r'))
-}
-
-/// Applies decision D-8: a line holding only structural directives, comments and whitespace
-/// disappears, including its line break.
-fn remove_standalone_lines(
-    source: &str,
-    mut tokens: Vec<Token>,
-    custom: &CustomDirectives,
-) -> Vec<Token> {
-    let mut removals: Vec<Span> = Vec::new();
-
+/// Decision D-8, as Blade does it: the line break right after a directive or a component tag
+/// is removed, as PHP removes the line break that follows `?>`. Only a line break directly
+/// after it: `@endif  ` followed by a line break keeps both. A comment in between is no text
+/// (Blade removes comments after compiling directives), so `@endif{{-- note --}}` followed by
+/// a line break loses it too. Indentation before a directive stays, as in Blade.
+fn remove_line_breaks(source: &str, mut tokens: Vec<Token>) -> Vec<Token> {
     for index in 0..tokens.len() {
-        if !is_structural(source, &tokens[index], custom) {
+        if !ends_with_php_tag(source, &tokens[index]) {
             continue;
         }
-
-        // Walk left to the start of the line.
-        let mut line_start = None;
-        let mut left = index;
-        loop {
-            if left == 0 {
-                line_start = Some(0);
+        let mut end = tokens[index].span.end;
+        let mut next = index + 1;
+        while let Some(token) = tokens.get(next) {
+            if token.kind != TokenKind::Comment || token.span.start != end {
                 break;
             }
-            left -= 1;
-            let token = &tokens[left];
-            match token.kind {
-                TokenKind::Text => {
-                    let text = &source[token.span.start..token.span.end];
-                    if let Some(newline) = text.rfind('\n') {
-                        if is_blank(&text[newline + 1..]) {
-                            line_start = Some(token.span.start + newline + 1);
-                        }
-                        break;
-                    }
-                    if !is_blank(text) {
-                        break;
-                    }
-                }
-                TokenKind::Comment => {}
-                _ if is_structural(source, token, custom) => {}
-                _ => break,
-            }
+            end = token.span.end;
+            next += 1;
         }
-        let Some(line_start) = line_start else {
+        let Some(token) = tokens.get_mut(next) else {
             continue;
         };
-
-        // Walk right to the end of the line, including its line break.
-        let mut line_end = None;
-        let mut right = index + 1;
-        loop {
-            let Some(token) = tokens.get(right) else {
-                line_end = Some(source.len());
-                break;
-            };
-            right += 1;
-            match token.kind {
-                TokenKind::Text => {
-                    let text = &source[token.span.start..token.span.end];
-                    if let Some(newline) = text.find('\n') {
-                        if is_blank(&text[..newline]) {
-                            line_end = Some(token.span.start + newline + 1);
-                        }
-                        break;
-                    }
-                    if !is_blank(text) {
-                        break;
-                    }
-                }
-                TokenKind::Comment => {}
-                _ if is_structural(source, token, custom) => {}
-                _ => break,
-            }
-        }
-        if let Some(line_end) = line_end {
-            removals.push(Span::new(line_start, line_end));
-        }
-    }
-
-    if removals.is_empty() {
-        return tokens;
-    }
-
-    // A removed line contains only whitespace text, so it can only trim a text token's start
-    // or end, or remove it entirely.
-    for token in &mut tokens {
-        if token.kind != TokenKind::Text {
+        if token.kind != TokenKind::Text || token.span.start != end {
             continue;
         }
-        let mut span = token.span;
-        for removal in &removals {
-            if removal.start <= span.start && span.start < removal.end {
-                span.start = removal.end.min(span.end);
-            }
-            if removal.start < span.end && span.end <= removal.end {
-                span.end = removal.start.max(span.start);
-            }
-        }
-        token.span = span;
-        token.inner = span;
+        let text = &source[token.span.start..token.span.end];
+        let skip = if text.starts_with("\r\n") {
+            2
+        } else if text.starts_with('\n') {
+            1
+        } else {
+            0
+        };
+        token.span.start += skip;
+        token.inner.start = token.span.start;
     }
     tokens.retain(|token| token.kind != TokenKind::Text || !token.span.is_empty());
     tokens
@@ -740,35 +701,60 @@ mod tests {
         assert_eq!(shape("@verbatim@endverbatim"), "");
     }
 
+    // Blade's whitespace (D-8, revised in 0.7): PHP drops the line break right after each
+    // directive's `?>`. Checked against Laravel in tests/laravel-conformance.
+
     #[test]
-    fn standalone_structural_lines_disappear() {
+    fn the_line_break_after_a_directive_goes() {
         let source =
             "<ul>\n    @foreach(items as item)\n    <li>{{ item }}</li>\n    @endforeach\n</ul>\n";
         assert_eq!(
             shape(source),
-            "<ul>\n<foreach>    <li><echo></li>\n<endforeach></ul>\n"
+            "<ul>\n    <foreach>    <li><echo></li>\n    <endforeach></ul>\n"
         );
+        assert_eq!(shape("  @if(a) yes @endif\n"), "  <if> yes <endif>");
+        assert_eq!(shape("  @json(x)\n"), "  <json>", "output directives too");
+        assert_eq!(shape("@if(x)\nyes\n@endif"), "<if>yes\n<endif>");
     }
 
     #[test]
-    fn lines_with_other_content_keep_their_whitespace() {
-        assert_eq!(shape("  @if(a) yes @endif\n"), "  <if> yes <endif>\n");
-        assert_eq!(shape("  @json(x)\n"), "  <json>\n", "@json produces output");
-        assert_eq!(shape("x\n  {{ a }} @if(b)\n"), "x\n  <echo> <if>\n");
+    fn only_a_line_break_directly_after_the_directive_goes() {
+        assert_eq!(
+            shape("x\n  {{ a }}\n"),
+            "x\n  <echo>\n",
+            "echoes keep theirs"
+        );
+        assert_eq!(shape("a\r\n  @endif  \r\nb"), "a\r\n  <endif>  \r\nb");
+        assert_eq!(shape("a\r\n@endif\r\nb"), "a\r\n<endif>b");
+        assert_eq!(shape("@endif\n\nb"), "<endif>\nb", "one line break only");
+        assert_eq!(shape("{{-- c --}}\nb"), "\nb", "comments keep theirs");
     }
 
     #[test]
-    fn several_directives_and_comments_on_one_line_still_count() {
+    fn a_comment_after_a_directive_is_no_text() {
         assert_eq!(
             shape("a\n  @if(x) {{-- note --}} @foreach(y as z)\nb"),
-            "a\n<if><foreach>b"
+            "a\n  <if>  <foreach>b"
         );
+        assert_eq!(shape("@endif{{-- c --}}\nb"), "<endif>b");
     }
 
     #[test]
-    fn standalone_lines_at_the_edges_and_with_crlf() {
-        assert_eq!(shape("@if(x)\nyes\n@endif"), "<if>yes\n<endif>");
-        assert_eq!(shape("a\r\n  @endif  \r\nb"), "a\r\n<endif>b");
+    fn class_style_and_extends_keep_the_line_break() {
+        // `@class` and `@style` end inside the attribute's quotes; `@extends` compiles to
+        // nothing.
+        assert_eq!(shape("@class(['a'])\nb"), "<class>\nb");
+        assert_eq!(shape("@style(['a'])\nb"), "<style>\nb");
+        assert_eq!(shape("@extends('x')\nb"), "<extends>\nb");
+    }
+
+    #[test]
+    fn ends_with_a_directive() {
+        let custom = CustomDirectives::new();
+        assert!(ends_with_directive("a @endsection", &custom));
+        assert!(!ends_with_directive("a @endsection\n", &custom));
+        assert!(!ends_with_directive("a @class(['x'])", &custom));
+        assert!(ends_with_directive("<x-alert />", &custom));
     }
 
     #[test]
@@ -788,11 +774,13 @@ mod tests {
     }
 
     #[test]
-    fn slot_tag_lines_disappear() {
+    fn the_line_break_after_a_component_tag_goes() {
+        // An opening `<x-slot>` compiles to `@slot(…)` followed by a space, so it keeps it.
         assert_eq!(
             shape_tags("<x-card>\n    <x-slot:title>\n    T\n    </x-slot>\n</x-card>\n"),
-            "[card]\n[slot:title]    T\n[slot][card]\n"
+            "[card]    [slot:title]\n    T\n    [slot][card]"
         );
+        assert_eq!(shape_tags("<x-a>b</x-a>\nc<x-i />\nd"), "[a]b[a]c[i]d");
     }
 
     fn shape_tags(source: &str) -> String {

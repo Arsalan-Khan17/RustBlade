@@ -98,7 +98,7 @@ fn assigning_directives_reach_the_layout_and_later_includes() {
     );
     assert_eq!(
         html,
-        "<title>News &amp; views</title>\n<link href=\"/news\">\n<h1>News &amp; views</h1>\n"
+        "<title>News &amp; views</title>\n<link href=\"/news\">\n<h1>News &amp; views</h1>"
     );
 }
 
@@ -154,18 +154,18 @@ fn conditions_make_the_four_directives_blade_makes() {
     );
     assert_eq!(
         check("@disk(disk)A @elsedisk(disk)B @else C @enddisk"),
-        " C "
+        "C "
     );
     assert_eq!(check("@unlessdisk('s3')yes @enddisk"), "yes ");
-    assert_eq!(check("@unlessdisk('local')yes @else no @enddisk"), " no ");
+    assert_eq!(check("@unlessdisk('local')yes @else no @enddisk"), "no ");
     // `@elseif` and `@else` work inside, as Blade compiles all of them to PHP's `if`.
     assert_eq!(check("@disk(disk)A @elseif(flag)D @enddisk"), "D ");
     // Without parentheses, the function gets no arguments.
     assert_eq!(
         check("@admin yes @endadmin|@unlessadmin no @endadmin"),
-        " yes |"
+        "yes |"
     );
-    // Nested, and a line holding only the directive disappears, like `@if`'s (D-8).
+    // Nested: the line break after each directive goes, as after `@if` (D-8).
     assert_eq!(
         check(
             "@disk('local')

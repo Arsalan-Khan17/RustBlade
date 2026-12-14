@@ -42,7 +42,7 @@ fn renders_nested_views_with_indexes_and_comments() {
         .unwrap();
     assert_eq!(
         html,
-        "\n<h1>Users</h1>\n<p>First: Ada &lt;ada@example.com&gt;</p>\n<p>Last: Linus</p>\n<p>Total: 3</p>\n"
+        "<h1>Users</h1>\n<p>First: Ada &lt;ada@example.com&gt;</p>\n<p>Last: Linus</p>\n<p>Total: 3</p>\n"
     );
 }
 
@@ -85,7 +85,7 @@ fn prints_literals_and_keeps_text_byte_for_byte() {
         &context! {},
     )
     .unwrap();
-    assert_eq!(html, "  it&#039;s é ✓ 7\r\n{ not an echo }\n");
+    assert_eq!(html, "it&#039;s é ✓ 7\r\n{ not an echo }\n");
 }
 
 #[test]

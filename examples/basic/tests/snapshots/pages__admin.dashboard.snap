@@ -7,59 +7,43 @@ expression: render(page.view)
 <head>
     <meta charset="utf-8">
     <title>Admin · Dashboard · RustBlade Example</title>
-    
-</head>
+    </head>
 <body>
     <nav>
-    <a href="/" class="">Home</a>
-    <a href="/members" class="">Members</a>
-    <a href="/admin" class="active">Admin</a>
-    <span class="who">Signed in as Ada</span>
-</nav>
-
-    
-    <main>
+        <a href="/" class="">Home</a>
+        <a href="/members" class="">Members</a>
+        <a href="/admin" class="active">Admin</a>
+            <span class="who">Signed in as Ada</span>
+    </nav>
+        <main>
         <div class="admin">
     <aside><ul class="menu"><li><a href="/admin">Dashboard</a></li></ul>
 </aside>
     <section>
-        
-<section class="card overview">
+        <section class="card overview">
     <header>
         <h2>Overview</h2>
-        <div class="card__actions"><a href="/admin/reports" class="btn btn--secondary">Reports</a></div>
-    </header>
+                <div class="card__actions"><a href="/admin/reports" class="btn btn--secondary">Reports</a></div>
+            </header>
     <div class="stats">
-        <div class="stat"><span>members</span> <strong>2</strong></div>
-
-        <div class="stat"><span>replies</span> <strong>3</strong></div>
-
-        <div class="stat stat--zero"><span>reports</span> <strong>0</strong></div>
-
-    </div>
+                <div class="stat"><span>members</span> <strong>2</strong></div>
+                <div class="stat"><span>replies</span> <strong>3</strong></div>
+                <div class="stat stat--zero"><span>reports</span> <strong>0</strong></div>
+            </div>
 </section>
-
-
 
 <section class="card card--warning">
     <header>
         <h2>Needs attention</h2>
-    </header>
+            </header>
     <div class="alert" data-type="warning" data-tone="warning">2 reports are waiting.</div>
-
-    
-<button type="button" class="btn mt-2" disabled="disabled">Dismiss all</button>
+        <button type="button" class="btn mt-2" disabled="disabled">Dismiss all</button>
 </section>
-
-
     </section>
 </div>
-
     </main>
-        <footer>&copy; 2026 RustBlade Example</footer>
-
-    <p class="admin-note">You are in the admin area.</p>
+            <footer>&copy; 2026 RustBlade Example</footer>
+        <p class="admin-note">You are in the admin area.</p>
     <script>window.stats = {"members":2,"replies":3,"reports":0};</script>
-
 </body>
 </html>

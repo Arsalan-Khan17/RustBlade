@@ -141,13 +141,13 @@ Values have Rust's standard methods, with Rust's names and behaviour: `to_upperc
 Data: `user => { role: "editor", active: true, banned: false, verified: false }`.
 
 ```html
-    <p>Member</p>
+<p>Member</p>
     <p>Please verify your email.</p>
-        <p>Can write</p>
-
+            <p>Can write</p>
+        
 ```
 
-Lines that hold only directives leave no blank lines behind. Adjacent `@case`s share a body; a case never falls through into the next one.
+Whitespace is Blade's, byte for byte: the line break right after a directive goes, as PHP drops it after Blade's compiled `?>`, and indentation before it stays. A case without `@break` falls through into the next, as in PHP, so adjacent `@case`s share a body.
 
 <!-- example: loops -->
 ### Loops
@@ -173,8 +173,8 @@ Data: `users => [{ name: "Ada", hidden: false }, { name: "Bob", hidden: true }, 
 
 ```html
 <ul>
-    <li>1 of 3: Ada</li>
-    <li>3 of 3: Cy (last)</li>
+        <li>1 of 3: Ada</li>
+            <li>3 of 3: Cy (last)</li>
 </ul>
 <p>theme = dark</p>
 <p>lang = en</p>
@@ -215,8 +215,7 @@ Data: `user => { active: true, enabled: false, subscribed: true }`, `has_error =
 
 ```html
 <form method="POST" action="/users/7">
-    <input type="hidden" name="_method" value="PUT">
-    <button>Save</button>
+    <input type="hidden" name="_method" value="PUT">    <button>Save</button>
 </form>
 ```
 
@@ -290,10 +289,7 @@ Data: `team => "Core"`, `members => ["Ada", "Bob"]`, `is_admin => true`.
 
 ```html
 <h2>Core</h2>
-<p class="highlight">Ada (Core)</p>
-<p class="">Bob (Core)</p>
-<nav>Admin tools</nav>
-
+<p class="highlight">Ada (Core)</p><p class="">Bob (Core)</p><nav>Admin tools</nav>
 ```
 
 An included view sees the caller's variables, including loop variables, plus the data passed to it. `@includeIf` renders nothing for a missing view; `@includeUnless` and `@includeFirst` are also available.
@@ -338,24 +334,19 @@ An included view sees the caller's variables, including loop variables, plus the
 Data: `name => "Ada"`. Rendering `dashboard`:
 
 ```html
-
-
-
 <title>Dashboard</title>
 <nav>
         <a href="/">Home</a>
-
     <a href="/reports">Reports</a>
 </nav>
 <main>
     <h1>Welcome back, Ada</h1>
-
 </main>
 <footer>Default footer</footer>
 
 ```
 
-The three blank lines at the top are the blank lines between `dashboard`'s sections: as in Blade, a child's output outside its sections prints before the layout.
+As in Blade, a child's output outside its sections prints before the layout, and every view's output starts without white space, as Laravel trims it.
 
 Layouts can extend layouts. `@hasSection('name')` is the opposite of `@sectionMissing`; both count a section that is empty or only white space as missing, as Blade does. `@stop` ends a section as `@endsection` does, and `@append` and `@overwrite` add to or replace a section, as in Laravel (0.4).
 
@@ -398,7 +389,6 @@ Data: `charts => [1, 2, 3]`. Rendering `charts`:
 <script src="/vendor.js"></script>
 <script src="/app.js"></script>
 <script src="/chart.js"></script>
-
 </head>
 <canvas id="chart-1"></canvas>
 <canvas id="chart-2"></canvas>
@@ -480,8 +470,7 @@ Data: `name => "Ada"`. Rendering `profile`:
 ```html
 <div role="alert" class="alert alert-success mb-4" data-id="7">
     Profile saved for Ada.
-</div>
-<section class="card">
+</div><section class="card">
     <h2 class="text-lg">Settings</h2>
     <p>Card body</p>
     <footer>Updated today</footer>

@@ -98,7 +98,7 @@ let engine = RustBlade::builder()
     )
     .build();
 let html = engine.render("home", &context! {})?;
-assert_eq!(html, "<title>Home</title><main><div class=\"alert ok\">Saved</div>\n</main>");
+assert_eq!(html, "<title>Home</title><main><div class=\"alert ok\">Saved</div></main>");
 # Ok::<(), rustblade::Error>(())
 ```
 

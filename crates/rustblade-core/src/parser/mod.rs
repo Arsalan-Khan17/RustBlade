@@ -1674,9 +1674,11 @@ mod tests {
     #[test]
     fn parses_layouts() {
         let nodes = parse("@extends('app')\n@section('title', 'Home')\n@section('body')\nx @parent\n@endsection\n").unwrap();
+        // `@extends` keeps its line break, as in Blade (it compiles to nothing).
         assert!(matches!(nodes[0], Node::Extends { .. }));
+        assert!(matches!(nodes[1], Node::Text(_)));
         assert!(matches!(
-            nodes[1],
+            nodes[2],
             Node::Section {
                 body: SectionBody::Inline(_),
                 show: false,
@@ -1687,7 +1689,7 @@ mod tests {
             body: SectionBody::Block(body),
             show: false,
             ..
-        } = &nodes[2]
+        } = &nodes[3]
         else {
             panic!("{nodes:?}")
         };

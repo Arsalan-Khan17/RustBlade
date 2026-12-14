@@ -265,7 +265,7 @@ async fn embedded_package_views_includes_components_and_vendor_overrides() {
     assert_eq!(
         html,
         // The included partial and the component keep their final line breaks.
-        "<h1>Invoice 7</h1>\n<p>package line: Hosting</p>\n\n<span class=\"badge\">Paid </span>\n\n"
+        "<h1>Invoice 7</h1>\n<p>package line: Hosting</p>\n<span class=\"badge\">Paid </span>\n"
     );
 
     // An application overrides a package view in resources/views/vendor/<namespace>.
@@ -765,5 +765,6 @@ async fn shared_gate_answers_can_and_auth() {
     app.get("/post")
         .await
         .assert_ok()
-        .assert_see_html(" in | read-only ");
+        // A view's output starts without white space, as Laravel trims it.
+        .assert_see_html("in | read-only ");
 }

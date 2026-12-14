@@ -490,10 +490,14 @@ Laravel applications register directives with `Blade::directive`, whose callback
 
 ## 6. Whitespace **[D-8]**
 
-- A line that contains only **structural** directives (`@if`, `@elseif`, `@else`, `@endif`, loops, `@section` block form, `@endsection`, `@push` … `@endpush`, `@extends`, `@props`, `@switch`/`@case`, `@break`/`@continue`, etc.) and whitespace is removed **entirely**, including its newline.
-- `<x-slot>` and `</x-slot>` tags count as structural too.
-- Every other construct, including `@yield`, `@stack`, `@include`, echoes and component tags, keeps the surrounding whitespace exactly.
-- No other trimming. Output is byte-for-byte predictable and covered by snapshot tests.
+**Revised in 0.7: exactly Blade's whitespace**, byte for byte (checked against Laravel in `tests/laravel-conformance`, where every case that isn't a documented difference is byte-identical). Until 0.7, a line holding only structural directives was removed entirely. Blade's rules come from PHP:
+
+- **The line break right after a directive or a component tag is removed**, as PHP removes the line break after Blade's compiled `?>`. Only one, and only directly after it: `@endif` followed by spaces and a line break keeps both. Indentation before a directive stays, so `    @if(x)` on its own line leaves its four spaces.
+- **Exceptions, as Blade compiles them:** `@class` and `@style` end inside the attribute's quotes, `@extends` compiles to nothing, and an opening `<x-slot>` tag ends with a space, so each keeps the line break after it.
+- **Echoes and comments keep theirs**: Blade compiles an echo so that its line break survives, and removes a comment without touching the line break after it. A comment between a directive and a line break is no text, so `@endif{{-- note --}}` followed by a line break loses it.
+- **Every view's output starts without white space**: Laravel's PHP engine returns `ltrim()` of each view's output, so a page, layout, include or component never begins with spaces or line breaks.
+- **A template that extends a layout** prints its output outside sections, then a line break, then the layout, as Blade appends the layout's render after a line break; the line break goes when the template ends with a directive and nothing after it (PHP drops it after `?>`).
+- `@verbatim` blocks are copied as they are.
 
 ---
 
@@ -632,7 +636,7 @@ Every parse and render error carries the template name, file path (or embedded p
 | D-5 | Is `"0"` falsy? | **Truthy**; **revised 0.7**: falsy, as PHP |
 | D-6 | Method calls | **As in Blade**: Blade's attribute-bag and slot methods with Blade's camelCase names; no methods on application data (the spec forbids it) |
 | D-7 | `@switch` fall-through | **None**; **revised 0.7**: falls through, as PHP |
-| D-8 | Whitespace | Remove lines that hold only structural directives |
+| D-8 | Whitespace | Remove lines that hold only structural directives; **revised 0.7**: Blade's whitespace, byte for byte |
 | D-9 | Prop naming | **As in Blade**: kebab-case attributes → camelCase props (`user-id` → `userId`) |
 | D-11 (R-8) | Arbitrary Rust in templates (2026-12-04) | **Opt-in compiled templates** (`#[derive(Template)]`, feature `derive`): `{{ }}` and directive arguments are Rust, checked by the compiler. D-6 (no methods on application data) now applies to runtime templates only. See `docs/COMPILED.md` |
 | D-10 | Functions on values (2026-12-03) | **Rust's**: Rust std methods on strings, numbers, lists and maps, and `format` as Rust's `format!`; no PHP-named helpers in the engine. Migration converts PHP functions to the Rust form, warning where Rust's behaviour differs and marking a TODO where Rust std has no equivalent |

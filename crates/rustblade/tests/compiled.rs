@@ -149,18 +149,18 @@ fn layouts_includes_and_sections_compile() {
     let html = dashboard(&["Ada", "Bob"]).render().unwrap();
     assert!(html.contains("<title>Team &lt;A&gt;</title>"), "{html:?}");
     assert!(
-        // `@parent` on its own line keeps its line break, as in Blade (SYNTAX §5.7).
+        // The line break after `@parent` goes, as after any directive in Blade (SYNTAX §6).
         html.contains(
-            "<a href=\"/\">Home</a>\n\n<a href=\"/admin\">Admin</a>\n\n<a href=\"/users\">Users</a>"
+            "<a href=\"/\">Home</a>\n<a href=\"/admin\">Admin</a>\n<a href=\"/users\">Users</a>"
         ),
         "{html:?}"
     );
     assert!(html.contains("<aside>Admin tools\n</aside>"), "{html:?}");
     assert!(html.contains("<footer>default footer</footer>"), "{html:?}");
     assert!(
-        // An included view keeps its final line break, as in Blade (SYNTAX §5.6).
+        // An included view keeps its final line break; the one after `@include` goes.
         html.contains(
-            "<li class=\"hl\">1/2 Ada (Team &lt;A&gt;)</li>\n\n<li >2/2 Bob (Team &lt;A&gt;)</li>"
+            "<li class=\"hl\">1/2 Ada (Team &lt;A&gt;)</li>\n<li >2/2 Bob (Team &lt;A&gt;)</li>"
         ),
         "{html:?}"
     );
@@ -371,7 +371,8 @@ fn aware_and_slot_attributes_match_the_runtime_engine() {
     assert_eq!(compiled, expected);
     assert_eq!(
         compiled,
-        "<ul class=\"menu-purple\"><li class=\"item-purple\">One</li><li class=\"item-red\">Two</li></ul>\n<ul class=\"menu-gray\"><li class=\"item-gray\">Three</li></ul>\n<li class=\"item-gray\">Alone</li>\n<section><h2 class=\"font-bold\" id=\"t\">Title</h2>Body</section>\n"
+        // The line break after each component tag goes, as in Blade.
+        "<ul class=\"menu-purple\"><li class=\"item-purple\">One</li><li class=\"item-red\">Two</li></ul><ul class=\"menu-gray\"><li class=\"item-gray\">Three</li></ul><li class=\"item-gray\">Alone</li><section><h2 class=\"font-bold\" id=\"t\">Title</h2>Body</section>"
     );
 }
 

@@ -246,7 +246,7 @@ fn forelse_renders_its_empty_branch() {
     );
     assert_eq!(
         render(source, &context! { users => Vec::<String>::new() }),
-        " none "
+        "none "
     );
 }
 
@@ -366,7 +366,7 @@ fn escapes_and_verbatim() {
     );
     assert_eq!(
         render("@verbatim {{ name }} @if(x) @endverbatim", &ctx),
-        " {{ name }} @if(x) "
+        "{{ name }} @if(x) "
     );
     assert_eq!(
         render("me@example.com @media print", &ctx),
@@ -379,7 +379,7 @@ fn standalone_directive_lines_leave_no_blank_lines() {
     let source = "<ul>\n    @foreach(items as item)\n    @if(item != 'b')\n    <li>{{ item }}</li>\n    @endif\n    @endforeach\n</ul>\n";
     assert_eq!(
         render(source, &context! { items => vec!["a", "b", "c"] }),
-        "<ul>\n    <li>a</li>\n    <li>c</li>\n</ul>\n"
+        "<ul>\n            <li>a</li>\n                        <li>c</li>\n        </ul>\n"
     );
 }
 

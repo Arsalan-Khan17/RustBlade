@@ -50,7 +50,7 @@ pub const GATE_VARIABLE: &str = "__gate";
 ///     .data(data)
 ///     .gate(&gate),
 /// )?;
-/// assert_eq!(html, " signed in   edit   no delete ");
+/// assert_eq!(html, "signed in   edit   no delete ");
 /// # Ok::<(), rustblade::Error>(())
 /// ```
 #[derive(Clone, Debug, Default)]
@@ -93,7 +93,7 @@ impl Gate {
     ///     RenderRequest::source("nav", "@auth Account @else Log in @endauth")
     ///         .gate(&Gate::new().authenticated(true)),
     /// )?;
-    /// assert_eq!(html, " Account ");
+    /// assert_eq!(html, "Account ");
     /// # Ok::<(), rustblade::Error>(())
     /// ```
     #[must_use]
@@ -113,7 +113,7 @@ impl Gate {
     ///     RenderRequest::source("nav", "@auth('admin') Admin @endauth @guest('admin') Staff only @endguest")
     ///         .gate(&gate),
     /// )?;
-    /// assert_eq!(html, "  Staff only ");
+    /// assert_eq!(html, "Staff only ");
     /// # Ok::<(), rustblade::Error>(())
     /// ```
     #[must_use]
@@ -146,7 +146,7 @@ impl Gate {
     ///         .data(data)
     ///         .gate(&gate),
     /// )?;
-    /// assert_eq!(html, " Edit   No new posts ");
+    /// assert_eq!(html, "Edit   No new posts ");
     /// # Ok::<(), rustblade::Error>(())
     /// ```
     ///

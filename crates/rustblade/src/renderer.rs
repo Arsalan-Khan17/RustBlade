@@ -30,6 +30,9 @@ pub(crate) struct Compiled {
     pub(crate) path: Option<PathBuf>,
     pub(crate) source: String,
     pub(crate) nodes: Vec<Node>,
+    /// Whether the source ends exactly at a directive, for the line break Blade puts before
+    /// a layout's render (see [`rustblade_core::lexer::ends_with_directive`]).
+    ends_with_directive: bool,
 }
 
 impl Compiled {
@@ -41,6 +44,9 @@ impl Compiled {
     ) -> Result<Self, Error> {
         match rustblade_core::parser::parse_with(&source, directives) {
             Ok(nodes) => Ok(Self {
+                ends_with_directive: rustblade_core::lexer::ends_with_directive(
+                    &source, directives,
+                ),
                 name,
                 path,
                 source,
@@ -238,6 +244,30 @@ impl Out {
 
     fn begin(&mut self) {
         self.buffers.push(Vec::new());
+    }
+
+    /// Where the next output goes in the current buffer: a piece, and a byte offset in it.
+    fn mark(&mut self) -> (usize, usize) {
+        let buffer = self.buffer();
+        match buffer.last() {
+            Some(Piece::Text(text)) => (buffer.len() - 1, text.len()),
+            _ => (buffer.len(), 0),
+        }
+    }
+
+    /// PHP's `ltrim` on the output written since `mark`.
+    fn trim_start_from(&mut self, (mut index, mut offset): (usize, usize)) {
+        let buffer = self.buffer();
+        while let Some(Piece::Text(text)) = buffer.get_mut(index) {
+            let rest = &text[offset..];
+            let cut = rest.len() - rest.trim_start_matches(PHP_TRIM).len();
+            text.replace_range(offset..offset + cut, "");
+            if text.len() > offset {
+                return;
+            }
+            index += 1;
+            offset = 0;
+        }
     }
 
     fn end(&mut self) -> Vec<Piece> {
@@ -624,7 +654,11 @@ impl Renderer<'_> {
     fn view(&mut self, template: Arc<Compiled>) -> Result<(), Error> {
         self.views.push(Arc::clone(&template));
         let previous = std::mem::replace(&mut self.template, Arc::clone(&template));
+        // Laravel's PHP engine returns `ltrim(ob_get_clean())`: every view's output, a page,
+        // layout, include or component, starts without white space.
+        let start = self.out.mark();
         let result = self.view_body(&template);
+        self.out.trim_start_from(start);
         self.template = previous;
         self.views.pop();
         result
@@ -640,6 +674,11 @@ impl Renderer<'_> {
         // printed before the layout, as in Blade, which compiles `@extends` to a render of the
         // layout at the end of the child (checked in tests/laravel-conformance).
         self.nodes(&template.nodes)?;
+        // Blade appends the layout's render after a line break, which PHP drops when the
+        // template ends with a directive's `?>`.
+        if !template.ends_with_directive {
+            self.out.push_str("\n");
+        }
 
         let name = self.view_name(layout)?;
         let name_text = name.to_string();

@@ -64,7 +64,7 @@ The struct's fields are the template's variables (`users` is `self.users`). It s
 
 ## What each construct compiles to
 
-**Template syntax is the same as at runtime.** Templates are read by RustBlade's own lexer, so a directive glued to a word (`yes@endif`) is text, as in Blade, and lines holding only directives leave no blank line (D-8). The expressions are Rust.
+**Template syntax is the same as at runtime.** Templates are read by RustBlade's own lexer, so a directive glued to a word (`yes@endif`) is text, as in Blade, and whitespace is Blade's, as at runtime (D-8). The expressions are Rust.
 
 | Template | Rust |
 |---|---|

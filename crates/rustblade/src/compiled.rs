@@ -280,6 +280,23 @@ impl Buffer {
         self.text.push_str(text);
     }
 
+    /// Where a view's output starts, for [`trim_start_from`](Self::trim_start_from).
+    #[must_use]
+    pub fn mark(&self) -> usize {
+        self.text.len()
+    }
+
+    /// PHP's `ltrim` on the output since `mark`: Laravel's PHP engine returns
+    /// `ltrim(ob_get_clean())`, so every view's output starts without white space.
+    pub fn trim_start_from(&mut self, mark: usize) {
+        let rest = &self.text[mark..];
+        let cut = rest.len()
+            - rest
+                .trim_start_matches([' ', '\t', '\n', '\r', '\0', '\x0B'])
+                .len();
+        self.text.replace_range(mark..mark + cut, "");
+    }
+
     #[must_use]
     pub fn len(&self) -> usize {
         self.text.len()
@@ -1692,7 +1709,7 @@ static ENVIRONMENT: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(N
 /// set_environment("staging");
 /// // Compiled templates' arguments are Rust, so the name is a `"string"`.
 /// let html = rustblade::view!(source = r#"@env("stag*") staging @endenv @production live @endproduction"#);
-/// assert_eq!(html, " staging  "); // and the space between the blocks
+/// assert_eq!(html, "staging  "); // and the space between the blocks
 /// ```
 pub fn set_environment(environment: impl Into<String>) {
     *ENVIRONMENT

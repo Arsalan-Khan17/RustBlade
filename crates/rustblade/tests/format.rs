@@ -12,11 +12,14 @@ fn template(spec: &str, values: &[rustblade::Value]) -> String {
         context.insert(&name, value);
         names.push(name);
     }
-    let source = format!("{{{{ format({}) }}}}", names.join(", "));
-    RustBlade::builder()
+    // Between brackets: a view's output starts without white space, as in Laravel, and
+    // padding must survive.
+    let source = format!("[{{{{ format({}) }}}}]", names.join(", "));
+    let html = RustBlade::builder()
         .build()
         .render_source(&source, &context)
-        .unwrap_or_else(|error| panic!("{spec}: {error}"))
+        .unwrap_or_else(|error| panic!("{spec}: {error}"));
+    html[1..html.len() - 1].to_owned()
 }
 
 /// `check!("{:>8.2}", 3.14159)`: the template's output equals `format!("{:>8.2}", 3.14159)`.

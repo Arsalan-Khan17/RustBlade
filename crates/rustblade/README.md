@@ -31,7 +31,7 @@ fn main() -> Result<(), rustblade::Error> {
     let users = vec![context! { name => "Ada <3", balance => 12.5 }];
     let html = engine.render("users.index", &context! { users })?;
     // The section keeps its line break before @endsection, as in Blade.
-    assert_eq!(html, "<main><p>ADA &lt;3: 12.50</p>\n</main>");
+    assert_eq!(html, "<main><p>ADA &lt;3: 12.50</p></main>");
     Ok(())
 }
 ```

@@ -224,7 +224,7 @@ fn a_child_fills_its_layouts_sections() {
     // Laravel in tests/laravel-conformance, `layouts--output-outside-sections`).
     assert_eq!(
         render(&templates, "page", &context! { heading => "<Hi>" }),
-        "text outside sections\n<title>Dashboard</title>\n<nav>\n<a>Home</a>\n</nav>\n<main><h1>&lt;Hi&gt;</h1>\n</main>\n"
+        "text outside sections\n\n<title>Dashboard</title>\n<nav>\n<a>Home</a>\n</nav>\n<main><h1>&lt;Hi&gt;</h1>\n</main>\n"
     );
 }
 
@@ -254,7 +254,7 @@ fn parent_includes_the_layouts_section_content() {
     assert_eq!(
         render(&templates, "page", &context! {}),
         // `@parent` produces output, so its own line keeps its line break, like `@yield`.
-        "<title>Site</title>\n<nav>\n<a>Home</a>\n\n<a>Extra</a>\n</nav>\n<main></main>\n"
+        "<title>Site</title>\n<nav>\n<a>Home</a>\n<a>Extra</a>\n</nav>\n<main></main>\n"
     );
 }
 
@@ -288,14 +288,14 @@ fn sections_render_in_the_childs_scope_and_may_be_conditional() {
     ];
     // Like Blade, the first definition of a section wins; later ones only fill its @parent.
     // The spaces between the directives are output outside the sections, printed before the
-    // layout, as in Blade.
+    // layout, and the page's output is trimmed at the start, as Laravel trims a view's.
     assert_eq!(
         render(
             &templates,
             "page",
             &context! { items => vec![1, 2], show => false }
         ),
-        "   1|no b"
+        "1|no b"
     );
     assert_eq!(
         render(
@@ -303,7 +303,7 @@ fn sections_render_in_the_childs_scope_and_may_be_conditional() {
             "page",
             &context! { items => vec![1], show => true }
         ),
-        "   1|B"
+        "1|B"
     );
 }
 
@@ -323,7 +323,7 @@ fn has_section_and_section_missing() {
     );
     assert_eq!(
         render(&templates, "without", &context! {}),
-        " no side |no foot "
+        "no side |no foot "
     );
 }
 
@@ -356,7 +356,7 @@ fn an_empty_section_counts_as_missing() {
         ("zero", "|missing "),
         ("text", "has |"),
         // The line break after `@endpush` is output outside the sections.
-        ("stacked", "\nhas |"),
+        ("stacked", "has |"),
         ("unstacked", "|missing "),
     ] {
         assert_eq!(render(&templates, page, &context! {}), expected, "{page}");
@@ -454,7 +454,7 @@ fn push_if_and_unknown_stacks() {
     )];
     assert_eq!(
         render(&templates, "page", &context! { yes => true, no => false }),
-        "  [<A>][]"
+        "[<A>][]"
     );
 }
 

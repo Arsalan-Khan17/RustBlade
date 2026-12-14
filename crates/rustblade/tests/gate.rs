@@ -73,7 +73,7 @@ fn blades_authorization_directives() {
     let html = render(&[("page", source)], Some(&gate())).unwrap();
     assert_eq!(
         html,
-        " in | not admin | admin guest | edit | publish instead | keep | any | neither "
+        "in | not admin | admin guest | edit | publish instead | keep | any | neither "
     );
 }
 
@@ -87,7 +87,7 @@ fn components_see_the_gate() {
         Some(&gate()),
     )
     .unwrap();
-    assert_eq!(html, " edit ");
+    assert_eq!(html, "edit ");
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn arguments_are_wrapped_as_in_laravel() {
         .build()
         .render_with(RenderRequest::view("page").gate(&gate))
         .unwrap();
-    assert_eq!(html, " yes ");
+    assert_eq!(html, "yes ");
 }
 
 /// Found in the 0.7 review: the gate was read like any variable, so a `__gate` key in data

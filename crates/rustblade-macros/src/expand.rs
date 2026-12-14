@@ -667,7 +667,7 @@ impl Expander {
     ) -> Result<TokenStream2, String> {
         let nodes = self.parse(file)?;
         let Some((layout, at)) = extends(&nodes) else {
-            return generator.nodes(self, &nodes, file);
+            return Ok(trimmed_view(generator.nodes(self, &nodes, file)?));
         };
         let mut definitions: Definitions = Vec::new();
         collect_sections(nodes.clone(), file, &mut definitions);
@@ -708,8 +708,14 @@ impl Expander {
         let mut rendered = BTreeSet::new();
         // Each extending template runs in source order, as in Blade: a section renders where
         // it is first defined, and everything else runs and prints before the layout, as
-        // Blade's compiled `@extends` does (checked in tests/laravel-conformance).
-        for (extending_file, extending_nodes) in &extending {
+        // Blade's compiled `@extends` does (checked in tests/laravel-conformance). Each is a
+        // view of its own, trimmed at the start as Laravel trims a view's output, and is
+        // followed by the line break Blade puts before its layout's render.
+        let mut marks = Vec::new();
+        for (depth, (extending_file, extending_nodes)) in extending.iter().enumerate() {
+            let mark = format_ident!("__view_{depth}");
+            out.extend(quote! { let #mark = __out.mark(); });
+            marks.push(mark);
             for node in extending_nodes {
                 match node {
                     Node::Extends { .. } => {}
@@ -725,6 +731,13 @@ impl Expander {
                     other => out.extend(generator.node(self, other, *extending_file)?),
                 }
             }
+            let source = &self.files[*extending_file].text;
+            if !rustblade_core::lexer::ends_with_directive(
+                source,
+                &rustblade_core::directives::CustomDirectives::new(),
+            ) {
+                out.extend(quote! { __out.push_str("\n"); });
+            }
         }
         // Sections only the layout defines (`@section … @show`).
         for index in 0..definitions.len() {
@@ -732,7 +745,14 @@ impl Expander {
                 out.extend(self.section_buffer(generator, &definitions, index)?);
             }
         }
-        out.extend(generator.nodes(self, &layout_nodes, layout_file)?);
+        out.extend(trimmed_view(generator.nodes(
+            self,
+            &layout_nodes,
+            layout_file,
+        )?));
+        for mark in marks.iter().rev() {
+            out.extend(quote! { __out.trim_start_from(#mark); });
+        }
         Ok(out)
     }
 
@@ -752,6 +772,18 @@ impl Expander {
                 __buffer
             };
         })
+    }
+}
+
+/// A view's code, with its output trimmed at the start as Laravel's PHP engine trims it
+/// (`ltrim(ob_get_clean())`).
+fn trimmed_view(body: TokenStream2) -> TokenStream2 {
+    quote! {
+        {
+            let __view = __out.mark();
+            #body
+            __out.trim_start_from(__view);
+        }
     }
 }
 
@@ -2173,7 +2205,7 @@ impl Generator {
                 let body = self.nodes(expander, &nodes, included);
                 self.including.pop();
                 self.locals.pop();
-                let body = body?;
+                let body = trimmed_view(body?);
                 quote! { { #lets #body } }
             }
             Node::Extends { at, .. } => {
@@ -2471,7 +2503,7 @@ impl Generator {
         self.including.push(name.to_owned());
         let body = self
             .nodes(expander, &nodes, file)
-            .map(|body| quote! { { #shadows #body } });
+            .map(|body| trimmed_view(quote! { #shadows #body }));
         self.including.pop();
         self.isolated -= 1;
         self.locals = saved_locals;
@@ -2901,7 +2933,9 @@ impl Generator {
         }
         self.including.push(key);
         let body = match result {
-            Ok(()) => self.nodes(expander, &nodes, component_file),
+            Ok(()) => self
+                .nodes(expander, &nodes, component_file)
+                .map(trimmed_view),
             Err(e) => Err(e),
         };
         self.including.pop();

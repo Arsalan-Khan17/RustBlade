@@ -640,3 +640,14 @@ fn attribute_names_from_data_cannot_inject_markup() {
         "{html}"
     );
 }
+
+#[test]
+fn the_line_break_after_a_component_tag_goes_as_in_blade() {
+    // Blade compiles a component tag to PHP ending in `?>`, after which PHP drops a line
+    // break; the component's own output is trimmed at the start, as every view's is.
+    let templates = [
+        ("page", "<x-a>b</x-a>\nc\n<x-a />\nd"),
+        ("components.a", "\n  [{{ slot }}]"),
+    ];
+    assert_eq!(render(&templates, &context! {}), "[b]c\n[]d");
+}

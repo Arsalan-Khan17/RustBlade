@@ -953,7 +953,7 @@ impl Builder {
     ///
     /// let engine = RustBlade::builder().environment("local").build();
     /// let html = engine.render_source("@env('local') debug bar @endenv", &context! {})?;
-    /// assert_eq!(html, " debug bar ");
+    /// assert_eq!(html, "debug bar ");
     /// # Ok::<(), rustblade::Error>(())
     /// ```
     #[must_use]
