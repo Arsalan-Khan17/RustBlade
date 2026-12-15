@@ -2091,6 +2091,12 @@ impl Renderer<'_> {
                                 step *= by;
                                 count = (count + by - 1) / by;
                             }
+                            _ => {
+                                return Err(self.error(
+                                    "this `@for` range adapter isn't supported by this version",
+                                    span,
+                                ));
+                            }
                         }
                     }
                     let mut index = 0;
@@ -2103,6 +2109,11 @@ impl Renderer<'_> {
                         }
                         index += 1;
                     }
+                }
+                _ => {
+                    return Err(
+                        self.error("this `@for` source isn't supported by this version", span)
+                    );
                 }
             }
             Ok(())

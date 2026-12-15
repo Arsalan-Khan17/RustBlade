@@ -42,6 +42,7 @@ pub enum Literal {
 
 /// A prefix operator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum UnaryOp {
     /// `!`, logical not.
     Not,
@@ -51,6 +52,7 @@ pub enum UnaryOp {
 
 /// A binary operator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BinaryOp {
     /// `??`
     Coalesce,
@@ -1240,6 +1242,7 @@ fn parse_statement(source: &str, part: Span) -> Result<Statement, Diagnostic> {
 
 /// What `@for` loops over (0.7): an integer range, as Rust writes it, or a list.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum ForSource {
     /// `start..end` or `start..=end`, possibly in parentheses and followed by `.rev()` and
     /// `.step_by(n)`, applied in order as Rust applies them.
@@ -1259,6 +1262,7 @@ pub enum ForSource {
 
 /// An iterator adapter after a range in `@for`.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum RangeAdapter {
     /// `.rev()`.
     Rev,

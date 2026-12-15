@@ -293,7 +293,7 @@ pub fn rustblade_core::evaluator::compare(&rustblade_core::Value, &rustblade_cor
 pub fn rustblade_core::evaluator::evaluate(&rustblade_core::expression::Expr, rustblade_core::evaluator::Env<'_>) -> core::result::Result<rustblade_core::Value, rustblade_core::diagnostics::Diagnostic>
 pub fn rustblade_core::evaluator::evaluate_lenient(&rustblade_core::expression::Expr, rustblade_core::evaluator::Env<'_>) -> core::result::Result<rustblade_core::Value, rustblade_core::diagnostics::Diagnostic>
 pub mod rustblade_core::expression
-pub enum rustblade_core::expression::BinaryOp
+#[non_exhaustive] pub enum rustblade_core::expression::BinaryOp
 pub rustblade_core::expression::BinaryOp::Add
 pub rustblade_core::expression::BinaryOp::And
 pub rustblade_core::expression::BinaryOp::Coalesce
@@ -359,7 +359,7 @@ impl rustblade_core::expression::Expr
 pub const fn rustblade_core::expression::Expr::span(&self) -> rustblade_core::diagnostics::Span
 impl core::fmt::Display for rustblade_core::expression::Expr
 pub fn rustblade_core::expression::Expr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub enum rustblade_core::expression::ForSource
+#[non_exhaustive] pub enum rustblade_core::expression::ForSource
 pub rustblade_core::expression::ForSource::Items(rustblade_core::expression::Expr)
 pub rustblade_core::expression::ForSource::Range
 pub rustblade_core::expression::ForSource::Range::adapters: alloc::vec::Vec<rustblade_core::expression::RangeAdapter>
@@ -372,10 +372,10 @@ pub rustblade_core::expression::Literal::Float(f64)
 pub rustblade_core::expression::Literal::Int(i64)
 pub rustblade_core::expression::Literal::Null
 pub rustblade_core::expression::Literal::Str(alloc::string::String)
-pub enum rustblade_core::expression::RangeAdapter
+#[non_exhaustive] pub enum rustblade_core::expression::RangeAdapter
 pub rustblade_core::expression::RangeAdapter::Rev
 pub rustblade_core::expression::RangeAdapter::StepBy(rustblade_core::expression::Expr)
-pub enum rustblade_core::expression::UnaryOp
+#[non_exhaustive] pub enum rustblade_core::expression::UnaryOp
 pub rustblade_core::expression::UnaryOp::Neg
 pub rustblade_core::expression::UnaryOp::Not
 pub struct rustblade_core::expression::ForHead

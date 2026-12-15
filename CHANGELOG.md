@@ -4,6 +4,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed: API
+
+- **`rustblade_core::expression::BinaryOp` has the arithmetic operators**, and it and `UnaryOp` are `#[non_exhaustive]`, so later operators don't break code that matches them. `Html` gained a private field (`Html::escaped_text`). 0.7 is a breaking release for `rustblade-core`'s API as well as for template output.
+
 ### Changed: closer to Blade
 
 These change what existing templates print. Each now matches Laravel 13.46's output, checked by the Laravel comparison (`tests/laravel-conformance`):
