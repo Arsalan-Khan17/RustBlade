@@ -1,3 +1,39 @@
+# RustBlade 0.7.0 — release notes
+
+**Released 2026-12-16.** Still 0.x: the API may change before 1.0 (`docs/ROADMAP.md`). **0.7 breaks templates' output and `rustblade-core`'s API**; read "Upgrading from 0.6" below.
+
+```toml
+rustblade = "0.7"
+```
+
+## What's new
+
+- **Templates print what Laravel prints.** Laravel 13.46 and RustBlade render the same views to the same bytes in 486 of 504 cases (`tests/laravel-conformance`). Of the rest, 12 are refused by both engines (missing data, unclosed blocks), and 6 are documented differences that protect against injection: a string from data in `{!! !!}`, and `@class`/`@style` escaping (`docs/COMPATIBILITY.md` §4). To get there, 0.7 changed:
+  - booleans and floats print as PHP prints them (`{{ true }}` is `1`), and `"0"` is falsy;
+  - `@switch` falls through, `@foreach` variables keep their last values, and `@stack` prints what was pushed before it;
+  - whitespace is Blade's, byte for byte;
+  - component attributes, `@json`, `@js` and `'` (`&#039;`) are escaped as Laravel escapes them.
+- **`@code`, `@for` and `@while`.** `@code` is RustBlade's `@php`: assignments in runtime templates, Rust statements in compiled ones. `@for` has Rust's syntax (`@for(i in 0..n)`), and `rustblade migrate` rewrites Blade's C-style form. Runtime templates gain arithmetic (`+ - * / %`, as Rust computes it).
+- **More of Blade:** `number_format` and `round` with PHP's rounding, inline `@push('name', content)`, `@isset(a, b)`, the `<x:name>` tag prefix, `attributes.prepends(…)`, and `{!! '<br>' !!}` for strings written in the template.
+- **Security** (`docs/SECURITY.md` §15): a self-review of everything added since 0.1 found 14 issues. 8 are fixed with regression tests and 6 are documented. Among the fixes: the gate can no longer be forged through data, and attribute names from data can no longer inject markup. A seventh fuzz target covers the compiled-template translation; its first run found a panic, now fixed. **An independent review hasn't happened yet**; it is planned for 0.8.
+- **Laravel Rust 0.3** is supported alongside 0.2.
+
+## Upgrading from 0.6
+
+1. Change `rustblade = "0.6"` to `"0.7"`, and the adapter crates likewise.
+2. **Check your pages' output.** These print differently:
+   - `{{ flag }}` for a bool prints `1` or nothing, not `true`/`false`. Print text with `{{ flag ? 'yes' : 'no' }}`.
+   - `@if(value)` with the string `"0"` is false.
+   - A `@case` without `@break` falls through into the next case.
+   - A `@push` below a `@stack` in the same view, or from a partial rendered after it, no longer reaches that stack.
+   - Whitespace follows Blade's rule: only the line break right after a directive goes, so lines holding only directives keep their indentation.
+   - `'` is `&#039;`, and `@json`/`@js` write Laravel's exact form.
+3. **Pass the gate as documented** (`RenderRequest::gate`, `Builder::share`, `rustblade_laravel::share_gate`, or `__gate` in `view!`). A `__gate` key in a template's data is now ignored.
+4. **If you use `rustblade-core` directly:** `BinaryOp` and `UnaryOp` are `#[non_exhaustive]` and `BinaryOp` has the arithmetic operators, and `ast::Test::Isset` holds a `Vec<Expr>`.
+5. **`@php` is still an error**; its message points at `@code`. Run `rustblade migrate` on `.blade.php` views to convert `@php` assignments and C-style `@for`.
+
+---
+
 # RustBlade 0.6.0 — release notes
 
 **Released 2026-12-09.** Still 0.x: the API may change before 1.0 (`docs/ROADMAP.md`). Nothing from 0.5 breaks.

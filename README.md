@@ -18,13 +18,13 @@ RustBlade is a Rust-native, Blade-inspired template engine. Templates use the `.
 
 ## Status
 
-**0.6.0, released 2026-12-09** on crates.io ([release notes](docs/RELEASE-NOTES.md)). This is an early 0.x release, and the API may still change before 1.0 ([roadmap](docs/ROADMAP.md)).
+**0.7.0, released 2026-12-16** on crates.io ([release notes](docs/RELEASE-NOTES.md)). This is an early 0.x release, and the API may still change before 1.0 ([roadmap](docs/ROADMAP.md)).
 
 ```toml
 [dependencies]
-rustblade = "0.6"
+rustblade = "0.7"
 # For compiled templates, with any Rust expression in {{ }}:
-# rustblade = { version = "0.6", features = ["derive"] }
+# rustblade = { version = "0.7", features = ["derive"] }
 ```
 
 RustBlade renders `.blade.rs` templates with:
