@@ -1729,7 +1729,10 @@ fn parse_tag_attrs(tag: &str) -> Result<Vec<TagAttr>, String> {
     }
     let tag_name: String = chars[1..i].iter().collect();
     let mut attrs = Vec::new();
-    if let Some(slot) = tag_name.strip_prefix("x-slot:") {
+    if let Some(slot) = tag_name
+        .strip_prefix("x-slot:")
+        .or_else(|| tag_name.strip_prefix("x:slot:"))
+    {
         attrs.push(TagAttr::Bare(format!("__name:{slot}")));
     }
     let text = |a: usize, b: usize| chars[a..b].iter().collect::<String>();
@@ -2110,11 +2113,13 @@ impl Generator {
                             (quote! { !(#cond) }, BTreeSet::new())
                         }
                         Test::Isset(code) => {
-                            let value = self.expr(expander, code, branch.at)?;
-                            (
-                                quote! { ::std::option::Option::is_some(&(#value)) },
-                                BTreeSet::new(),
-                            )
+                            // `@isset(a, b)`: every value is `Some`, as PHP's `isset(a, b)`.
+                            let mut tests = Vec::new();
+                            for part in split_top_level(code) {
+                                let value = self.expr(expander, &part, branch.at)?;
+                                tests.push(quote! { ::std::option::Option::is_some(&(#value)) });
+                            }
+                            (quote! { #(#tests)&&* }, BTreeSet::new())
                         }
                         Test::Gate(kind, code) => {
                             if !self.is_local("__gate") {
@@ -3113,11 +3118,13 @@ fn isset_names(nodes: &[Node]) -> BTreeSet<String> {
                 } => {
                     for branch in branches {
                         if let Test::Isset(code) = &branch.test {
-                            let name = code.trim();
-                            if !name.is_empty()
-                                && name.chars().all(|c| c.is_alphanumeric() || c == '_')
-                            {
-                                out.insert(name.to_owned());
+                            for part in split_top_level(code) {
+                                let name = part.trim();
+                                if !name.is_empty()
+                                    && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+                                {
+                                    out.insert(name.to_owned());
+                                }
                             }
                         }
                         walk(&branch.body, out);

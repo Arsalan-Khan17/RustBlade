@@ -19,7 +19,7 @@ The known differences are decisions, documented in `docs/COMPATIBILITY.md` §4, 
 
 Two things keep the engines' setup equal across hundreds of renders in one PHP process: `render.php` resets Laravel's view factory before each case (a case that fails inside a loop would otherwise leave its `$loop` for the next), and a case whose data has `"__arrays": true` gets PHP arrays instead of objects, for maps a view counts or loops over as arrays (`$loop->count` and `@each` need them).
 
-This run isn't part of CI, because it needs PHP, Composer and network access. Run it after changing the renderer, the component code or `rustblade migrate`, and record the result in `docs/COMPATIBILITY.md` §4a.
+This run isn't part of the CI that runs on each push, because it needs PHP, Composer and network access; it runs weekly in `.github/workflows/scheduled.yml`. Run it after changing the renderer, the component code or `rustblade migrate`, and record the result in `docs/COMPATIBILITY.md` §4a.
 
 ## Adding a case
 

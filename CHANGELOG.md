@@ -7,6 +7,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ### Changed: API
 
 - **`rustblade_core::expression::BinaryOp` has the arithmetic operators**, and it and `UnaryOp` are `#[non_exhaustive]`, so later operators don't break code that matches them. `Html` gained a private field (`Html::escaped_text`). 0.7 is a breaking release for `rustblade-core`'s API as well as for template output.
+- **`rustblade_core::ast::Test::Isset` holds a `Vec<Expr>`**, for `@isset(a, b)`.
 
 ### Changed: closer to Blade
 
@@ -28,6 +29,10 @@ These change what existing templates print. Each now matches Laravel 13.46's out
 - **`rustblade migrate`** converts arithmetic, `@php` assignments (`$x = …`, `$x += …`, `$x++`) to `@code`, Blade's counting `@for($i = 0; $i < $n; $i++)` to `@for(i in 0..n)` (with `<=`, `+= N` and counting down), and `@while`. Checked against Laravel: 20 new cases, all byte-identical.
 - **`number_format(…)` and `round(…)`**, as PHP's, with PHP 8.4's rounding (`round(1.005, 2)` is `1.01`), checked against PHP 8.5 on 17,620 values (`tests/php-numbers`). `rustblade migrate` converts every form of both as written, instead of `format('{:.2}', x)` with a warning or a TODO.
 - **`@push('name', content)` and `@prepend('name', content)`**, Blade's inline form.
+- **`@isset(a, b, …)`**: true when every value is set, as PHP's `isset`. Runtime and compiled templates; `rustblade migrate` keeps the form, or writes `@if(let (Some(a), Some(b)) = (a, b))` with `--compiled`.
+- **`<x:name>`**, Blade's other component prefix, for components and slots (`<x:slot:title>`). Runtime and compiled templates.
+- **`attributes.prepends(value)`**, Blade's appendable default: `attributes.merge({ 'data-controller': attributes.prepends('profile') })` appends a given value to the default, as `class` is appended. Runtime templates.
+- Checked against Laravel 13.46: 12 new cases, all byte-identical (504 cases in all, 486 byte-identical, the same 6 documented differences).
 - **`{!! '<br>' !!}`**: a string written in the template, or a conditional between such strings, prints as it is, as in Blade. A string from data still needs `Html::trusted` (D-1).
 
 ### Security

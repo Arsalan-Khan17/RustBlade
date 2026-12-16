@@ -134,7 +134,7 @@ On laravel.io, registering its four (`title`, `canonical`, `shareImage`, `svg`) 
 | `@php` holding anything but assignments, `<?php ?>`, `@inject`, `@use`, `@unset` | they run PHP | move the logic to Rust |
 | `@for` that isn't a counter (`$i = a; $i < b; $i++` and the like) | Rust's `for` takes a range | `@for(i in a..b)`, or `@foreach` over a list |
 | `@lang`, `@choice`, `@dd`, `@dump` | not supported (see `docs/COMPATIBILITY.md`) | the replacement in the reason |
-| `@isset($a, $b)`, `@json($x, flags)` | RustBlade takes one argument | nest, or drop the flags |
+| `@json($x, flags)` | RustBlade takes no flags or depth | drop the flags |
 | arrays that mix keyed and unkeyed entries (outside `@class`/`@style`) | no RustBlade value has that shape | split it |
 
 ## Warnings
@@ -184,6 +184,7 @@ Then render the views with `rustblade::view!("users.index", users = &users, …)
 | `isset($x)`, `empty($x)` | `x.is_some()`, `x.is_empty()` |
 | `@isset($notice) … @endisset` | `@if(let Some(notice) = notice) … @endif`: inside, `notice` is the value |
 | `@isset($user->nick)` | `@if(user.nick.is_some())` |
+| `@isset($a, $b)` | `@if(let (Some(a), Some(b)) = (a, b))`; with a path, `@if(a.is_some() && user.nick.is_some())` |
 | `@empty($items) … @endempty` | `@if(items.is_empty()) … @endif` |
 | `[1, 2, 3]` | `[1, 2, 3]` |
 | `@include('row', ['user' => $u])` | `@include('row', { user: u })` |

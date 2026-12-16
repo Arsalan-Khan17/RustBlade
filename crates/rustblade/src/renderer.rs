@@ -404,15 +404,15 @@ fn node_may_read_loop(node: &Node) -> bool {
             ..
         } => {
             branches.iter().any(|branch| {
-                let test = match &branch.test {
+                let reads_loop = match &branch.test {
                     Test::Truthy(expr)
                     | Test::Falsy(expr)
-                    | Test::Isset(expr)
                     | Test::Empty(expr)
                     | Test::HasSection(expr)
-                    | Test::SectionMissing(expr) => expr,
+                    | Test::SectionMissing(expr) => expr_reads_loop(expr),
+                    Test::Isset(exprs) => exprs.iter().any(expr_reads_loop),
                 };
-                expr_reads_loop(test) || may_read_loop(&branch.body)
+                reads_loop || may_read_loop(&branch.body)
             }) || otherwise.as_deref().is_some_and(may_read_loop)
         }
         Node::Switch {
@@ -759,7 +759,15 @@ impl Renderer<'_> {
         Ok(match test {
             Test::Truthy(expr) => self.eval(expr)?.is_truthy(),
             Test::Falsy(expr) => !self.eval(expr)?.is_truthy(),
-            Test::Isset(expr) => !self.eval_lenient(expr)?.is_null(),
+            Test::Isset(exprs) => {
+                // PHP's `isset(a, b)`: stops at the first value that isn't set.
+                for expr in exprs {
+                    if self.eval_lenient(expr)?.is_null() {
+                        return Ok(false);
+                    }
+                }
+                true
+            }
             Test::Empty(expr) => !self.eval_lenient(expr)?.is_truthy(),
             Test::HasSection(expr) => {
                 self.section_has_content(&self.string(expr, "a section name")?)

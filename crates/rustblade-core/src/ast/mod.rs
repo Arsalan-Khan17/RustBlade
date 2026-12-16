@@ -424,8 +424,8 @@ pub enum Test {
     Truthy(Expr),
     /// `@unless`: the value is falsy.
     Falsy(Expr),
-    /// `@isset`: the value is defined and not null.
-    Isset(Expr),
+    /// `@isset(a, b, …)`: every value is defined and not null, as PHP's `isset`.
+    Isset(Vec<Expr>),
     /// `@empty(…)`: the value is missing or falsy.
     Empty(Expr),
     /// `@hasSection('name')`: a section with this name has been defined.

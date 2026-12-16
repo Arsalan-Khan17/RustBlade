@@ -73,7 +73,7 @@ The struct's fields are the template's variables (`users` is `self.users`). It s
 | `{{-- … --}}`, `@verbatim`, `@@`, `@{{ }}` | as at runtime |
 | `@if(cond)` / `@elseif` / `@else` | `if cond { … }`. `cond` is any Rust `bool` expression, or `let PATTERN = value`. |
 | `@unless(cond)` | `if !(cond)` |
-| `@isset(opt)` | `if opt.is_some()` |
+| `@isset(opt)`, `@isset(a, b)` | `if opt.is_some()`, `if a.is_some() && b.is_some()` |
 | `@switch(value)` / `@case(pattern)` / `@default` | `match value { pattern => …, _ => … }`. Cases are **Rust patterns** (`"admin"`, `Role::Admin`, `1..=9`). A case without a closing `@break` falls through into the next case's body, as in PHP and at runtime (0.7), so adjacent cases share a body; `@default` comes last. A falling case's arm repeats the next body, so a name bound by the next case's pattern isn't in scope there. |
 | `@foreach(items as item)` | `for item in &items`; see "Loops" below |
 | `@foreach(map as key => value)` | `for (key, value) in &map` |

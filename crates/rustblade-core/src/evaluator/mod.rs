@@ -117,6 +117,45 @@ impl Evaluator<'_> {
         if lenient { Ok(Value::Null) } else { Err(error) }
     }
 
+    /// Blade's `attributes.merge({ 'data-x': attributes.prepends('a') })`: a default written
+    /// as `prepends(value)` on an attribute bag is appended to, as `class` is, instead of
+    /// replaced. `None` when no default is written that way.
+    fn merge_prepending(
+        &self,
+        bag: &crate::component::AttributeBag,
+        entries: &[(String, Expr)],
+        lenient: bool,
+    ) -> Result<Option<Value>, Diagnostic> {
+        fn prepends(expr: &Expr) -> Option<(&Expr, &Expr)> {
+            match expr {
+                Expr::Method {
+                    object, name, args, ..
+                } if name == "prepends" && args.len() == 1 => Some((object, &args[0])),
+                _ => None,
+            }
+        }
+        if !entries.iter().any(|(_, expr)| prepends(expr).is_some()) {
+            return Ok(None);
+        }
+        let mut defaults = Map::new();
+        let mut prepended = Vec::new();
+        for (key, expr) in entries {
+            let value = match prepends(expr) {
+                Some((object, value))
+                    if matches!(self.eval(object, lenient)?, Value::Attributes(_)) =>
+                {
+                    prepended.push(key.clone());
+                    self.eval(value, lenient)?
+                }
+                _ => self.eval(expr, lenient)?,
+            };
+            defaults.insert(Arc::from(key.as_str()), value);
+        }
+        Ok(Some(Value::Attributes(Arc::new(
+            bag.merge_prepending(&defaults, &prepended),
+        ))))
+    }
+
     fn eval(&self, expr: &Expr, lenient: bool) -> Result<Value, Diagnostic> {
         match expr {
             Expr::Literal { value, .. } => Ok(match value {
@@ -215,6 +254,13 @@ impl Evaluator<'_> {
                 span,
             } => {
                 let receiver = self.eval(object, lenient)?;
+                if let (Value::Attributes(bag), "merge", [Expr::Map { entries, .. }]) =
+                    (&receiver, name.as_str(), args.as_slice())
+                {
+                    if let Some(merged) = self.merge_prepending(bag, entries, lenient)? {
+                        return Ok(merged);
+                    }
+                }
                 let args = args
                     .iter()
                     .map(|arg| self.eval(arg, lenient))

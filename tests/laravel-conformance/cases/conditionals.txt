@@ -98,6 +98,26 @@
 <p>nick</p>
 @endisset
 <p>end</p>
+=== isset-several-set {"a": "x", "b": 0}
+@isset($a, $b)
+<p>both</p>
+@endisset
+=== isset-several-one-null {"a": "x", "b": null}
+@isset($a, $b)
+<p>both</p>
+@else
+<p>not both</p>
+@endisset
+=== isset-several-one-missing {"b": "y"}
+@isset($a, $b)
+<p>both</p>
+@else
+<p>not both</p>
+@endisset
+=== isset-several-property {"user": {"nick": "ada"}, "mail": "m"}
+@isset($user->nick, $mail)
+<p>{{ $user->nick }} {{ $mail }}</p>
+@endisset
 === isset-empty-string {"a": ""}
 @isset($a)
 <p>set</p>

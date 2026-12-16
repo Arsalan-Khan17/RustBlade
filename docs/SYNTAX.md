@@ -195,7 +195,7 @@ Errors name the template, line and column, and the full path that failed, e.g. `
   - attribute bag: `merge(map)`, `class(list|map)`, `style(list|map)`, `only(name|list)`, `except(name|list)`, `get(name, default?)`, `has(name|list)`, `hasAny(name|list)`, `missing(name)`, `whereStartsWith(prefix|list)`, `whereDoesntStartWith(prefix|list)`, `thatStartWith(prefix|list)` (alias), `first(default?)`, `onlyProps(list)`, `exceptProps(list)`, `isEmpty()`, `isNotEmpty()`, `all()`, `toHtml()`; and calling the bag directly, `attributes({ ... })`, is `merge`;
   - slot: `isEmpty()`, `isNotEmpty()`, `hasActualContent()`, `toHtml()`, and the property `attributes`.
 
-  Not available, because they need PHP closures, mutate state, or rely on PHP's appendable-value objects: `filter(callback)`, `hasActualContent(callable)`, `setAttributes`, `withAttributes`, `prepends`, array-style writes. Blade allows arbitrary PHP method calls on application objects. RustBlade cannot, because the spec forbids executing application methods, and there is no reflection.
+  `attributes.prepends(value)` works as Blade's, as a default in `merge`: `attributes.merge({ 'data-controller': attributes.prepends('profile') })` appends a given `data-controller` to `profile`, as `class` is appended (0.7). Not available, because they need PHP closures or change the bag: `filter(callback)`, `hasActualContent(callable)`, `setAttributes`, `withAttributes`, array-style writes. Blade allows arbitrary PHP method calls on application objects. RustBlade cannot, because the spec forbids executing application methods, and there is no reflection.
 - **Other values have Rust's standard methods [D-10].** Strings, numbers, lists and maps have a fixed set of Rust std methods, with Rust's names and Rust's behaviour, because each one calls the std method it is named after:
 
   | Value | Rust type | Methods |
@@ -247,6 +247,7 @@ Errors name the template, line and column, and the full path that failed, e.g. `
 
 @unless(user.verified) … @endunless
 @isset(user.nickname) … @endisset      {{-- defined and not null --}}
+@isset(user.nickname, user.email) …    {{-- every value, as PHP's isset(a, b) --}}
 @empty(user.posts) … @endempty         {{-- missing or falsy --}}
 ```
 
@@ -556,7 +557,7 @@ Laravel applications register directives with `Blade::directive`, whose callback
 | `<x-billing::invoice>` | `billing::components.invoice` (then `….index`, `….invoice`) |
 | `<x-dynamic-component :component="name">` | the same rules, with `name` computed at render time; `component="name"` (no colon) names it in the tag, as in Blade (0.7) |
 
-An unknown component is an error at the tag that lists the views tried. A component's view can't `@extends` a layout. Only the `x-` prefix is recognised (Blade's `<x:alert>` form is not). As in Blade, `<x-` followed by a letter is always read as a component tag, even inside `<script>`.
+An unknown component is an error at the tag that lists the views tried. A component's view can't `@extends` a layout. Both of Blade's prefixes are recognised: `<x-alert>` and `<x:alert>`, `<x-slot:title>` and `<x:slot:title>` (0.7). As in Blade, `<x-` followed by a letter is always read as a component tag, even inside `<script>`.
 
 ### 7.2 Attributes and props
 
@@ -595,7 +596,8 @@ Inside the component:
   - other attributes replace their defaults;
   - the defaults' keys come first, in their order, then the remaining attributes.
 - **Methods** (D-6, Blade's names): `merge`, `class`, `style`, `only`, `except`, `onlyProps`, `exceptProps`, `whereStartsWith`, `thatStartWith`, `whereDoesntStartWith`, `get`, `has`, `hasAny`, `missing`, `first`, `isEmpty`, `isNotEmpty`, `all`, `toHtml`.
-- **Not available:** `filter` (needs a PHP closure), `setAttributes`, and `prepends` (Blade's appendable defaults). Each is an error that says so.
+- **Appendable defaults** (0.7): a default written `attributes.prepends(value)` is appended to as `class` is: `default given`, a repeated value printed once. `prepends` anywhere else is an error that says where it goes.
+- **Not available:** `filter` (needs a PHP closure) and `setAttributes`. Each is an error that says so.
 - `attributes.name` and `attributes['data-id']` read one attribute. A missing one is an error (D-3); `attributes.get('name')` returns null instead.
 
 ### 7.3 Slots

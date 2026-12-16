@@ -229,3 +229,28 @@ Body
 <x-c.escape-merge class="{{ $v }}" />
 === escape-prop-compared {"t": "error"}
 <x-c.props type="{{ $t }}" title="{{ $t === 'error' ? 'Oops' : 'Fine' }}" />
+=== views/components/c/prepends.blade.php
+<div {{ $attributes->merge(['data-controller' => $attributes->prepends('profile-controller'), 'id' => 'x']) }}></div>
+=== prepends-given
+<x-c.prepends data-controller="extra" id="p" />
+=== prepends-default
+<x-c.prepends />
+=== prepends-same-value
+<x-c.prepends data-controller="profile-controller" />
+=== prepends-bound {"c": "a&b"}
+<x-c.prepends :data-controller="$c" />
+=== x-colon-tag
+<x:c.props type="warn">Body</x:c.props>
+=== x-colon-self-closing
+<x:c.plain id="a" />
+=== x-colon-slot
+<x:c.named>
+<x:slot:header class="big">Title</x:slot>
+Body
+<x:slot name="footer">Foot</x:slot>
+</x:c.named>
+=== x-colon-mixed
+<x-c.named>
+<x:slot:header>Mixed</x-slot>
+Body
+</x-c.named>

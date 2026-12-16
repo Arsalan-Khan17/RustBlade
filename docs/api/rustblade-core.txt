@@ -176,7 +176,7 @@ pub enum rustblade_core::ast::Test
 pub rustblade_core::ast::Test::Empty(rustblade_core::expression::Expr)
 pub rustblade_core::ast::Test::Falsy(rustblade_core::expression::Expr)
 pub rustblade_core::ast::Test::HasSection(rustblade_core::expression::Expr)
-pub rustblade_core::ast::Test::Isset(rustblade_core::expression::Expr)
+pub rustblade_core::ast::Test::Isset(alloc::vec::Vec<rustblade_core::expression::Expr>)
 pub rustblade_core::ast::Test::SectionMissing(rustblade_core::expression::Expr)
 pub rustblade_core::ast::Test::Truthy(rustblade_core::expression::Expr)
 pub struct rustblade_core::ast::Branch
