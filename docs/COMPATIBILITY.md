@@ -1,6 +1,6 @@
 # RustBlade Compatibility
 
-**Status:** Milestone 8 complete. A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
+**Status:** RustBlade 0.7.0 (2026-12-16). A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
 
 RustBlade is compatible with **Blade syntax**, not with PHP. "Compatible" means a Laravel developer recognises the construct and it behaves as Blade documents, except for the documented differences below.
 
@@ -107,7 +107,7 @@ Earlier, 2026-12-06: 25 pages; 9 byte-identical, 9 equal apart from whitespace, 
 | Framework | Version targeted | Status |
 |---|---|---|
 | Standalone | — | **Supported** (M1): `RustBlade::render`, `render_source`, directory and in-memory loaders |
-| Laravel Rust (`laravel-rust`) | 0.2 from RustBlade 0.4 (built and tested against 0.2.0); 0.1.x for 0.3 | **Supported** (M5): `rustblade-laravel`, Rust 1.99+ |
+| Laravel Rust (`laravel-rust`) | 0.2 or 0.3 from RustBlade 0.7 (tested against 0.2.0 and 0.3.0); 0.2 from 0.4; 0.1.x for 0.3 | **Supported** (M5): `rustblade-laravel`, Rust 1.99+ |
 | Axum | 0.8 (built and tested against 0.8.9) | **Supported** (M6): `rustblade-axum`, Rust 1.85+ |
 | Actix Web | 4.x (built and tested against 4.20.0) | **Supported** (M6): `rustblade-actix`, Rust 1.89+ (actix-web's own minimum) |
 

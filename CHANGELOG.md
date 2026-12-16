@@ -4,12 +4,16 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
-### Changed: API
+## [0.7.0] - 2026-12-16
+
+Templates print what Laravel 13.46 prints, byte for byte, apart from 6 documented differences that protect against injection. Checked on 504 cases (486 byte-identical); `docs/RELEASE-NOTES.md` has the upgrade steps.
+
+### Changed (breaking): API
 
 - **`rustblade_core::expression::BinaryOp` has the arithmetic operators**, and it and `UnaryOp` are `#[non_exhaustive]`, so later operators don't break code that matches them. `Html` gained a private field (`Html::escaped_text`). 0.7 is a breaking release for `rustblade-core`'s API as well as for template output.
 - **`rustblade_core::ast::Test::Isset` holds a `Vec<Expr>`**, for `@isset(a, b)`.
 
-### Changed: closer to Blade
+### Changed (breaking): template output, closer to Blade
 
 These change what existing templates print. Each now matches Laravel 13.46's output, checked by the Laravel comparison (`tests/laravel-conformance`):
 - **`{{ true }}` prints `1`, and `{{ false }}` nothing**, as PHP prints booleans (D-4 revised). Floats print as PHP's `echo` does: 14 significant digits, `1.0E+25`, `0.3` for `0.1 + 0.2`. Runtime and compiled templates.
@@ -20,6 +24,12 @@ These change what existing templates print. Each now matches Laravel 13.46's out
 - **Whitespace is Blade's, byte for byte** (D-8 revised). The line break right after a directive or a component tag goes, as PHP drops it after Blade's compiled `?>`, and the indentation before it stays; until now, a line holding only directives was removed whole. Every view's output (page, layout, include, component) starts without white space, as Laravel's PHP engine `ltrim`s it, and a template that extends a layout prints a line break before it unless it ends with a directive, as Blade does. Runtime and compiled templates.
 - **Component attributes are escaped as Blade escapes them.** A quoted attribute (`title="{{ $name }} & co"`) is the text as written with each echo escaped, a string that is already escaped (`Html::escaped_text`; `compiled::EscapedText` in compiled templates): the attribute bag and `{!! title !!}` print it as it is, and `{{ title }}` escapes it again, so `&` shows as `&amp;` as on a Laravel page. A bound string (`:title="$t"`) is the raw value as a prop and is escaped once in the bag. Rust components get quoted attributes as `Value::Str` of the escaped text, as a class component's constructor does in Laravel.
 - **`@json` and `@js` write exactly what Laravel writes**: `\/`, `\u00e9`-style escapes and PHP's floats in `@json`; `@js` gives `'…'` for a string, `JSON.parse('…')` for a list or map, and numbers, booleans and `null` as they are (it used Laravel Rust's `` JSON.parse(`…`) `` form for everything). The `json()` helper writes PHP's `json_encode` output too.
+
+### Changed (breaking): other
+
+- **`'` is escaped as `&#039;`, as Laravel does**, instead of `&#39;`. Browsers read both as the same character, but now pages with apostrophes are byte-identical to Laravel's. Checked against Laravel 13.45's `e()` and `Blade::render`. Found by comparing RustBlade with another Blade engine for Rust.
+- **A `__gate` in a template's data is ignored.** Pass the gate with `RenderRequest::gate`, `Builder::share`, `rustblade_laravel::share_gate`, or `__gate` in `view!`, as documented.
+- `Builder::assign_directive` panics for the variables RustBlade reserves (`loop`, `attributes`, `slot`, the gate's) and for a variable that isn't a name.
 
 ### Added
 
@@ -32,7 +42,6 @@ These change what existing templates print. Each now matches Laravel 13.46's out
 - **`@isset(a, b, …)`**: true when every value is set, as PHP's `isset`. Runtime and compiled templates; `rustblade migrate` keeps the form, or writes `@if(let (Some(a), Some(b)) = (a, b))` with `--compiled`.
 - **`<x:name>`**, Blade's other component prefix, for components and slots (`<x:slot:title>`). Runtime and compiled templates.
 - **`attributes.prepends(value)`**, Blade's appendable default: `attributes.merge({ 'data-controller': attributes.prepends('profile') })` appends a given value to the default, as `class` is appended. Runtime templates.
-- Checked against Laravel 13.46: 12 new cases, all byte-identical (504 cases in all, 486 byte-identical, the same 6 documented differences).
 - **`{!! '<br>' !!}`**: a string written in the template, or a conditional between such strings, prints as it is, as in Blade. A string from data still needs `Html::trusted` (D-1).
 
 ### Security
@@ -60,13 +69,10 @@ Found by the new small cases in the Laravel comparison (`tests/laravel-conforman
 
 ### Changed
 
-- **The Laravel comparison has 492 cases**: the 25 pages and 467 small cases, one construct each. 474 are byte-identical; the rest are refused by both engines, or one of 6 documented differences (D-1 for strings from data, `@class`/`@style` escaping); `docs/COMPATIBILITY.md` §4 and §4a.
-- **`'` is escaped as `&#039;`, as Laravel does**, instead of `&#39;`. Browsers read both as the same character, but now pages with apostrophes are byte-identical to Laravel's. Checked against Laravel 13.45's `e()` and `Blade::render`. Found by comparing RustBlade with another Blade engine for Rust.
+- **The Laravel comparison has 504 cases**: the 25 pages and 479 small cases, one construct each. 486 are byte-identical; the rest are refused by both engines, or one of 6 documented differences (D-1 for strings from data, `@class`/`@style` escaping); `docs/COMPATIBILITY.md` §4 and §4a.
 - **`rustblade-laravel` works with Laravel Rust 0.3**: the requirement is now `>=0.2.0, <0.4`, and the adapter's tests pass against 0.2.0 and 0.3.0. The lock file uses 0.3.0.
 - **The Laravel comparison runs against Laravel 13.46.0.** Composer no longer installs 13.45.0, which has security advisories. It passes the gate as an application does, in shared data, and its `gate` page is now byte-identical.
-- **A `__gate` in a template's data is ignored.** Pass the gate with `RenderRequest::gate`, `Builder::share`, `rustblade_laravel::share_gate`, or `__gate` in `view!`, as documented.
 - **Translations aren't in 1.0** (`docs/COMPATIBILITY.md`). The `@lang`/`@choice` error now says to register a `__` helper and write `{{ __('key') }}`, instead of pointing at the roadmap.
-- `Builder::assign_directive` panics for the variables RustBlade reserves (`loop`, `attributes`, `slot`, the gate's) and for a variable that isn't a name.
 - **The browser tests cover compiled templates:** 241 pages, 726 checks in Chromium, Firefox and WebKit.
 
 ## [0.6.0] - 2026-12-09
@@ -312,7 +318,8 @@ Found by running RustBlade on laravel.io's views and comparing the output with L
 
 - The parser's directive dispatch grew in Milestone 5 enough that nesting at the limit overflowed a 1 MiB stack in some builds. It is now a thin dispatcher, measured at 751 KiB (debug) at the limit.
 
-[Unreleased]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.3.0...v0.4.0

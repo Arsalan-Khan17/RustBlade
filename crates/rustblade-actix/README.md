@@ -4,8 +4,8 @@
 
 ```toml
 [dependencies]
-rustblade = "0.6"
-rustblade-actix = "0.6"
+rustblade = "0.7"
+rustblade-actix = "0.7"
 ```
 
 ## Example
@@ -58,6 +58,7 @@ async fn receipt() -> HttpResponse {
 
 | rustblade-actix | actix-web | Rust |
 |---|---|---|
+| 0.7 | 4.20+ | 1.89+ (actix-web's own minimum) |
 | 0.6 | 4.20+ | 1.89+ (actix-web's own minimum) |
 | 0.5 | 4.20+ | 1.89+ (actix-web's own minimum) |
 | 0.4 | 4.20+ | 1.89+ (actix-web's own minimum) |

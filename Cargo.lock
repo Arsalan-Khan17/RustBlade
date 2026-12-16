@@ -2897,7 +2897,7 @@ dependencies = [
 
 [[package]]
 name = "rustblade"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "insta",
  "proptest",
@@ -2911,7 +2911,7 @@ dependencies = [
 
 [[package]]
 name = "rustblade-actix"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "actix-web",
  "rustblade",
@@ -2920,7 +2920,7 @@ dependencies = [
 
 [[package]]
 name = "rustblade-axum"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "axum",
  "http-body-util",
@@ -2946,7 +2946,7 @@ dependencies = [
 
 [[package]]
 name = "rustblade-cli"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "clap",
  "insta",
@@ -2960,7 +2960,7 @@ dependencies = [
 
 [[package]]
 name = "rustblade-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "indexmap",
  "proptest",
@@ -3009,7 +3009,7 @@ dependencies = [
 
 [[package]]
 name = "rustblade-laravel"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "laravel-rust",
  "rustblade",
@@ -3020,7 +3020,7 @@ dependencies = [
 
 [[package]]
 name = "rustblade-macros"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "proc-macro2",
  "quote",

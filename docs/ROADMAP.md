@@ -1,6 +1,6 @@
-# RustBlade roadmap: 0.4.0 to 1.0
+# RustBlade roadmap: to 1.0
 
-**First written:** 2026-12-03, the day 0.1.0 was published. **Updated:** 2026-12-05, for 0.4.0.
+**First written:** 2026-12-03, the day 0.1.0 was published. **Updated:** 2026-12-16, for 0.7.0.
 **Status:** a plan, not a commitment.
 - Each release lists acceptance tests. A release ships only when they pass.
 - Owner decisions carry a recommendation. Until the owner decides, the plan follows the recommendation.
@@ -8,32 +8,33 @@
 
 ---
 
-## 1. Where 0.4.0 stands
+## 1. Where 0.7.0 stands
 
 These are measured facts. The sources are in `docs/PROGRESS.md`.
 
 | Area | State |
 |---|---|
-| Releases | 0.1.0 (2026-12-03), 0.2.0 and 0.2.1 (2026-12-03), 0.3.0 (2026-12-04), 0.4.0 (2026-12-05). There are seven crates on crates.io, including `rustblade-macros` from 0.3.0. |
+| Releases | 0.1.0 (2026-12-03), 0.2.0 and 0.2.1 (2026-12-03), 0.3.0 (2026-12-04), 0.4.0 (2026-12-05), 0.5.0 (2026-12-06), 0.6.0 (2026-12-09), 0.7.0 (2026-12-16). Seven crates on crates.io. |
 | Two template modes | **Runtime templates** (the default): interpreted, with hot reload and framework view loading. **Compiled templates** (0.3, opt-in): `view!` and `#[derive(Template)]` turn a template into Rust at build time, so `{{ }}` takes any Rust expression (R-8, `docs/COMPILED.md`). |
-| Tests | 395 Rust tests, doctests included (the Rust examples in the `rustblade`, `-axum`, `-actix` and `-laravel` READMEs are compiled), Playwright escaping tests in three browsers, and 6 fuzz targets. CI runs 16 jobs on 3 operating systems on every push. A scheduled workflow runs fuzzing nightly (10 minutes per target) and the Laravel comparison weekly. |
-| Blade parity | On 24 pages, Laravel 13.45 and RustBlade give the same HTML, apart from whitespace and 4 documented decisions (`docs/COMPATIBILITY.md` §4a); 8 are byte-identical. `route()` matches Laravel on 43 cases. Compiled templates render the same HTML as runtime templates in the equivalence tests, for every construct both support. |
-| Migration on real views | laravel.io (136 files), with its four custom directives named: 597 items need manual work with `rustblade report` (793 at 0.3.0), 337 with `--compiled`. |
-| What blocks migration most | Counted across laravel.io and the owner's two projects:<br>- method calls on application data (256);<br>- `route('name')` (145);<br>- class components (111);<br>- `@can`/`@auth` (85);<br>- `@component` directives (66);<br>- the ternary operator (42). |
-| Performance | Measured on one machine with warm templates (`benchmarks/README.md`, 2026-12-05): **runtime templates** take 1.02–1.29× MiniJinja's time on small pages and 2.16–2.51× on loops, includes and components; **compiled templates** take 15–55% of MiniJinja's time in every scenario. |
+| Tests | 668 Rust tests in `cargo test --workspace`, doctests included; browser tests on 241 pages (726 checks) in Chromium, Firefox and WebKit; 7 fuzz targets, one of them on the compiled translation. CI runs on every push on 3 operating systems. A scheduled workflow runs fuzzing nightly, and the Laravel comparison and a build against the newest Laravel Rust weekly. |
+| Blade parity | 504 cases rendered by Laravel 13.46 and by RustBlade (2026-12-16): **486 byte-identical**, 12 refused by both engines, and 6 documented differences that protect against injection (`docs/COMPATIBILITY.md` §4a). Not covered by the comparison: `@csrf`, `@error`, `@session`, `@vite`, `old()`, `route()` and `@fragment`, which are tested in Rust only. |
+| Migration on real views | laravel.io (136 files, commit `8a95a7a`), with its four custom directives named: `rustblade report` gives **594** items needing manual work (597 at 0.4.0, 793 at 0.3.0); `--compiled` gives **383** (337 at 0.4.0). The rise under `--compiled` hasn't been explained yet (0.8). |
+| What blocks migration most | Counted at 0.4.0 across laravel.io and the owner's two projects, not re-counted since:<br>- method calls on application data (256);<br>- `route('name')` (145);<br>- class components (111);<br>- `@can`/`@auth` (85);<br>- `@component` directives (66);<br>- the ternary operator (42). |
+| Performance | Last measured on one machine on 2026-12-05, during 0.5 (`benchmarks/README.md`): **runtime templates** took 0.98–1.49× MiniJinja's time on warm pages; **compiled templates** took 15–55%. Not re-measured on 0.7's code; CI's ratio check against the baseline (fails above 1.35×) passed for 0.7.0. |
 | API stability | `docs/API.md` lists every public item; CI fails if a listing is stale. `cargo semver-checks` runs against the latest release. `Map` is RustBlade's own type. |
+| Security | A self-review of everything added since 0.1 (2026-12-14): 14 findings, 8 fixed with regression tests, 6 documented (`docs/SECURITY.md` §15). **No independent review yet.** |
 | Real use | None yet outside tests and the trials on laravel.io and the owner's projects. |
 
 ## 2. What 1.0 means
 
 1.0 is a promise: code written against `rustblade` 1.x and templates written for it keep working until 2.0. So 1.0 needs evidence in five areas, not more features for their own sake. Each criterion below has a check.
 
-| # | Criterion | How it's checked | State at 0.3.0 |
+| # | Criterion | How it's checked | State at 0.7.0 |
 |---|---|---|---|
-| C1 | **The template language is settled.** Every Blade construct in `COMPATIBILITY.md` is supported, or rejected for a stated reason, in both modes. No entry says "planned" or "initially". | Review of `COMPATIBILITY.md` and `COMPILED.md`, where every row has a test or a reason. | **met** for the compatibility table: every row is supported, differs with a reason, or isn't supported with a reason (translations, decided 2026-12-15). The language freeze is 0.7 step 4. |
+| C1 | **The template language is settled.** Every Blade construct in `COMPATIBILITY.md` is supported, or rejected for a stated reason, in both modes. No entry says "planned" or "initially". | Review of `COMPATIBILITY.md` and `COMPILED.md`, where every row has a test or a reason. | **met** for the compatibility table: every row is supported, differs with a reason, or isn't supported with a reason (translations, decided 2026-12-15). The language freeze moved to 0.8. |
 | C2 | **The public API is reviewed and can grow without breaking.** | `cargo semver-checks` in CI, and a generated list of every public item. | **in place** since 0.2 |
 | C3 | **It matches Laravel where it claims to.** | `tests/laravel-conformance` covers every supported row of `COMPATIBILITY.md` and runs on a schedule. Compiled-mode equivalence tests cover every compiled construct. | **not met yet.** The comparison runs weekly (`scheduled.yml`, Mondays) on 504 cases: 25 pages and 479 single-construct cases. Latest run (2026-12-16): 486 byte-identical, 12 refused by both engines, 6 documented differences, none unexpected. It covers every supported row of `COMPATIBILITY.md` except the request-bound helpers (`@csrf`, `@error`, `@session`, `@vite`, `old()`, `route()`) and `@fragment`, which are tested in Rust only (`rustblade-laravel/tests/laravel.rs`, `host_api.rs`). Nobody has yet checked whether the compiled-mode equivalence tests cover every compiled construct. |
-| C4 | **It is safe by default and has been looked at from outside.** | Every `docs/SECURITY.md` control is tested; fuzzing runs for a release cycle with no open findings; an independent review covers both modes (0.7). | fuzzing is scheduled; no independent review yet |
+| C4 | **It is safe by default and has been looked at from outside.** | Every `docs/SECURITY.md` control is tested; fuzzing runs for a release cycle with no open findings; an independent review covers both modes (0.7). | **not met.** Self-review done (14 findings: 8 fixed, 6 documented); 7 fuzz targets nightly, and the release cycle of clean runs started on 2026-12-15; no independent review yet. |
 | C5 | **Someone other than the authors has used it.** | At least one real application in production use, plus a written report of what went wrong. | not met |
 
 Performance is **not** a 1.0 criterion. It is a goal with measured targets (0.5). A slow but correct 1.0 is acceptable; a fast but unstable one is not.
@@ -47,7 +48,7 @@ Performance is **not** a 1.0 criterion. It is a goal with measured targets (0.5)
 | R-4 | Adapter versions | **Adapters stay 0.x and follow their framework**; `rustblade` and `rustblade-cli` go to 1.0. | **done in 0.2** (A10) |
 | R-5 | MSRV policy | **Six months of stable Rust**, raised only in minor releases. | **done in 0.2** (A11) |
 | R-8 | Arbitrary Rust in `{{ }}`, as Blade allows any PHP | **Compiled templates, opt-in.** The owner added `view!` as the Blade-like way in. | **decided by the owner, shipped in 0.3.0** (A14) |
-| R-1 | Arithmetic and string concatenation in runtime templates | **Leave them out for now**: across the three codebases, arithmetic appears 0 times and concatenation 6 times. Compiled templates already have both. | open; review at 0.4 |
+| R-1 | Arithmetic and string concatenation in runtime templates | Left out at first: across the three codebases, arithmetic appeared 0 times and concatenation 6 times. **The owner decided (2026-12-15) to add them:** `+ - * / %` as Rust computes them, and `+` on two strings; no PHP `.` (D-2 revised). | **decided by the owner, shipped in 0.7.0** |
 | R-2 | The ternary `a ? b : c` in runtime templates (42 uses) | **Add it in 0.4**, with PHP's precedence. Compiled templates use Rust's `if … { } else { }` expression. | **done in 0.4.0** |
 | R-6 | Custom directives (`Blade::directive`, 47 uses in laravel.io) | **In 0.4, limited:** a directive registered in Rust maps `@name(args)` to a helper or a component, in both modes. The owner chose (2026-12-04) to also support directives that set a variable, which is what laravel.io's own `@title`, `@canonical` and `@shareImage` do. | **done in 0.4.0**, runtime templates only; `Blade::if` **done in 0.5** (`Builder::if_directive`) |
 | R-7 | `route('name')` (145 uses); Laravel Rust keeps route-name lookup internal | **Both:** let applications register a route map with the adapter in 0.4, and ask Laravel Rust upstream for a public lookup. | route map **done in 0.4.0**; the upstream lookup was proposed as laravel/rust-framework#901 and **closed without merging** (2026-12-05), so the route map stays the way in |
@@ -55,7 +56,7 @@ Performance is **not** a 1.0 criterion. It is a goal with measured targets (0.5)
 
 ## 4. Releases
 
-### Done: 0.1, 0.2, 0.3, 0.4, 0.5
+### Done: 0.1 to 0.7
 
 - **0.1.0** (2026-12-03): the runtime engine, the Laravel Rust, Axum and Actix adapters, and the migration tool.
 - **0.2.0** (2026-12-03):
@@ -74,6 +75,7 @@ Performance is **not** a 1.0 criterion. It is a goal with measured targets (0.5)
 - **0.4.0** (2026-12-05): closing the migration gaps, below.
 - **0.5.0** (2026-12-06): performance, benchmarks in CI, and `Blade::if`, below.
 - **0.6.0** (2026-12-09): `check` reports every error, a VS Code extension, clearer compile errors, the guide, and an example on every public item, below.
+- **0.7.0** (2026-12-16): output aligned with Laravel's byte for byte, `@code`/`@for`/`@while`, the security self-review and fuzzing of compiled templates, below. The independent review and the release candidate moved to 0.8.
 
 ### 0.4: closing the migration gaps (L) — released as 0.4.0
 
@@ -164,9 +166,11 @@ Planned 2026-12-07, after 0.5.0. Each step starts from what exists today, measur
 - step 3's measurement and result are recorded, whichever way it goes;
 - the guide exists, and every public item of `rustblade` has an example.
 
-### 0.7: security review and release candidate (M) — in progress
+### 0.7: security review and Blade alignment (M) — released as 0.7.0 (2026-12-16)
 
 Planned 2026-12-14, after 0.6.0. Each step starts from what exists today, measured.
+
+**What shipped in 0.7.0:** step 1; the compiled fuzz target of step 3; the translations decision of step 4; and, added on the way, the alignment of output with Laravel (D-4, D-5, D-7 and D-8 revised; 504 comparison cases) and `@code`, `@for` and `@while`. **Steps 2, 3's release cycle and 4 moved to 0.8**, with their acceptance criteria, below.
 
 1. **`docs/SECURITY.md` covers what RustBlade is today, and every control has a test.** **Done** (2026-12-14): 14 findings, 8 fixed with regression tests, 6 documented (`docs/SECURITY.md` §15).
    - **Today:** it was last reviewed at 0.1 (2026-12-03, §13). Compiled templates (0.3), Rust and anonymous components with attribute bags and slots, `@can`/`@auth`, `route()`, custom directives and `Blade::if` (0.4–0.5) came later, and none of them are in it.
@@ -188,8 +192,29 @@ Planned 2026-12-14, after 0.6.0. Each step starts from what exists today, measur
    - **Translations decided** (2026-12-15, the owner): not in 1.0. `docs/COMPATIBILITY.md` gives the reason and the workaround: a `__` helper the application registers. The `@lang` error says the same. They may come after 1.0.
    - **The work:** decide translations, freeze the language (after 0.7, only bug fixes; anything new waits for 1.1), publish `1.0.0-rc.1`, and invite migration of at least one real application (C5, **the owner's**).
 
+### 0.8: independent review, the last Blade gaps, and the release candidate (M) — next
+
+Planned 2026-12-16, after 0.7.0. Fixes that don't break anything may ship as 0.7.x patches on the way; the phase ends with 0.8.0 and then `1.0.0-rc.1`.
+
+1. **The independent security review** (0.7 step 2). The packet is ready (`docs/SECURITY-REVIEW.md`). Who reviews is **the owner's decision**. Findings go in `docs/SECURITY.md` and are fixed or documented.
+2. **A release cycle of clean fuzzing** (0.7 step 3): nightly runs of the 7 targets, started 2026-12-15, with no open finding at 0.8.0.
+3. **C3: cover every supported row in the Laravel comparison.**
+   - **Today:** `@csrf`, `@error`, `@session`, `@vite`, `old()`, `route()` and `@fragment` are tested in Rust only.
+   - **The work:** give the Laravel side of `tests/laravel-conformance` a session, validation errors and named routes, and the RustBlade side the same helpers, then add cases. `@fragment` is compared through `View::fragment` on both sides.
+   - **Also:** check that the compiled-mode equivalence tests cover every compiled construct, and add the missing ones.
+4. **The remaining differences from Blade: support each, or keep it with a stated reason** (C1). From the 2026-12-16 review:
+   - `attributes.prepends(…)` in compiled templates (runtime only in 0.7);
+   - `@json(value, flags, depth)`: Blade passes PHP's `JSON_*` constants; decide a Rust-style form, or keep refusing;
+   - an included view that `@extends` a layout: Blade allows it, with sections shared with the page; support it, or keep the error with that reason;
+   - `attributes.filter(…)` needs closures in the expression language, which runtime templates don't have: likely stays unsupported;
+   - a class listed both with and without a key prints once, because a map literal can't hold a key twice: stays documented unless `@class` takes a list form;
+   - `rustblade migrate`'s message for `@lang` still says translations "aren't supported yet"; it should point at the `__` helper, as the engine's error does.
+5. **Measure again:** find why laravel.io's `--compiled` count rose from 337 (0.4.0) to 383, re-count what blocks migration, and re-run the benchmarks on 0.7's code.
+6. **Freeze the template language and publish `1.0.0-rc.1`** (0.7 step 4): after the freeze, only bug fixes until 1.0; anything new waits for 1.1. Invite the migration of at least one real application (C5, **the owner's**).
+
 **Acceptance:**
 - every security finding is closed;
+- the Laravel comparison covers every supported row of `COMPATIBILITY.md`, or the row says why it can't;
 - the release candidate is in use in one application for at least four weeks with no breaking change needed;
 - C1–C5 are all met.
 
@@ -212,7 +237,7 @@ Planned 2026-12-14, after 0.6.0. Each step starts from what exists today, measur
 | Risk | Effect | Mitigation |
 |---|---|---|
 | Two template modes drift apart | the same template renders differently in each mode | equivalence tests for every compiled construct; both modes share the lexer, the whitespace rule and the output helpers (`@json`, attribute printing) |
-| Laravel Rust changes its view API (it is pre-1.0: 0.2 since 2026-12-05) | the adapter breaks | R-4: the adapter is versioned separately. CI builds against the version in `Cargo.lock`; a scheduled build against the latest laravel-rust would catch breaks earlier, and it's not in place yet |
+| Laravel Rust changes its view API (it is pre-1.0; the adapter supports 0.2 and 0.3) | the adapter breaks | R-4: the adapter is versioned separately. CI builds against the version in `Cargo.lock`, and a weekly scheduled build against the newest laravel-rust opens an issue if the adapter fails |
 | No real user before 1.0 (C5) | API mistakes surface after the promise | run the release candidate on the owner's own projects; don't ship 1.0 on test evidence alone |
 | Performance work makes the code unsafe or complex | regressions in escaping or limits | security, conformance and equivalence tests are acceptance criteria for 0.5, not just speed |
 | Scope creep toward full PHP Blade | 1.0 never arrives | the "Not supported, by design" list in `COMPATIBILITY.md` stays: no PHP execution, no unbounded loops, and in runtime templates no methods on application data (D-6) |
@@ -220,8 +245,8 @@ Planned 2026-12-14, after 0.6.0. Each step starts from what exists today, measur
 
 ## 7. Not planned for 1.0
 
-- Running PHP or `@php`.
+- Running PHP. `@php` is `@code` (0.7), which holds RustBlade's expressions, or Rust in compiled templates.
 - Calling methods on application data in **runtime** templates (D-6). Compiled templates can.
-- `@for` and `@while` in runtime templates, because templates can't loop without a bound. Compiled templates get loops from `@foreach` over any Rust iterator.
+- Translations (`@lang`, `@choice`, `__()`), decided 2026-12-15: register a `__` helper instead (`docs/COMPATIBILITY.md`). They may come after 1.0.
 - Templates written by end users (CMS-style) as a supported use. This needs a sandbox review of its own.
 - A language server (LSP). It's possible after 1.0, building on 0.6's diagnostics, and would help most with compiled templates: completion and type errors inside `{{ }}`.
