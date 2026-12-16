@@ -157,7 +157,7 @@ fn with_arguments(lower: &str) -> Option<(&'static str, usize, usize)> {
         "if" => ("if", 1, 1),
         "elseif" => ("elseif", 1, 1),
         "unless" => ("unless", 1, 1),
-        "isset" => ("isset", 1, 1),
+        "isset" => ("isset", 1, 32),
         "empty" => ("empty", 1, 1),
         "switch" => ("switch", 1, 1),
         "case" => ("case", 1, 1),
@@ -418,9 +418,6 @@ impl Migrator<'_> {
                 props(args, self.target).map(|list| format!("@{lower}({list})"))
             }
             ("vitereactrefresh", None) => Ok("{!! vite_react_refresh() !!}".to_owned()),
-            ("isset", Some(args)) if split_arguments(args).is_ok_and(|parts| parts.len() > 1) => {
-                Err("`@isset` with several values: RustBlade takes one; nest `@isset`s".to_owned())
-            }
             ("json", Some(args)) if split_arguments(args).is_ok_and(|parts| parts.len() > 1) => {
                 Err("`@json` options (flags, depth) aren't supported".to_owned())
             }
@@ -537,15 +534,35 @@ impl Migrator<'_> {
                     Err("a `@case` value that isn't a literal: in a compiled template a case is a Rust pattern, and a name there matches anything; use `@if`".to_owned())
                 }
             }),
-            ("isset", Some(args)) => expr(args).map(|e| {
-                // A variable is unwrapped under its own name, so `{{ notice }}` inside prints
-                // the value, as in Blade; a path is tested.
-                if e.chars().all(|c| c.is_alphanumeric() || c == '_') {
-                    format!("@if(let Some({e}) = {e})")
-                } else {
-                    format!("@if({}.is_some())", receiver(&e))
-                }
-            }),
+            ("isset", Some(args)) => split_arguments(args).and_then(|parts| {
+                    let values = parts
+                        .iter()
+                        .map(|part| translate_for(part, Target::Compiled))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    // Variables are unwrapped under their own names, so `{{ notice }}` inside
+                    // prints the value, as in Blade; paths are tested.
+                    let name = |e: &String| e.chars().all(|c| c.is_alphanumeric() || c == '_');
+                    Ok(match values.as_slice() {
+                        [e] if name(e) => format!("@if(let Some({e}) = {e})"),
+                        _ if values.iter().all(name) => format!(
+                            "@if(let ({}) = ({}))",
+                            values
+                                .iter()
+                                .map(|e| format!("Some({e})"))
+                                .collect::<Vec<_>>()
+                                .join(", "),
+                            values.join(", ")
+                        ),
+                        _ => format!(
+                            "@if({})",
+                            values
+                                .iter()
+                                .map(|e| format!("{}.is_some()", receiver(e)))
+                                .collect::<Vec<_>>()
+                                .join(" && ")
+                        ),
+                    })
+                }),
             ("endisset", None) => Ok("@endif".to_owned()),
             ("empty", Some(args)) => expr(args).map(|e| {
                 warn_compiled("`@empty(x)` became `@if(x.is_empty())`, which Rust has for text and collections; PHP's is also true for 0, \"0\", false and null");
@@ -1202,6 +1219,14 @@ mod compiled_tests {
             (
                 "@isset($user->nick) x @endisset",
                 "@if(user.nick.is_some()) x @endif",
+            ),
+            (
+                "@isset($nick, $mail) x @endisset",
+                "@if(let (Some(nick), Some(mail)) = (nick, mail)) x @endif",
+            ),
+            (
+                "@isset($user->nick, $mail) x @endisset",
+                "@if(user.nick.is_some() && mail.is_some()) x @endif",
             ),
             (
                 "@empty($items) none @endempty",

@@ -305,12 +305,13 @@ impl Lexer<'_> {
         Ok(end)
     }
 
-    /// Handles `<` at `pos`: a component or slot tag (`<x-name`, `</x-name`), or text.
+    /// Handles `<` at `pos`: a component or slot tag (`<x-name`, `</x-name`, or Blade's other
+    /// spelling, `<x:name`), or text.
     fn tag(&mut self, pos: usize) -> Result<usize, Diagnostic> {
         let rest = &self.bytes[pos..];
-        let name_start = if rest.starts_with(b"</x-") {
+        let name_start = if rest.starts_with(b"</x-") || rest.starts_with(b"</x:") {
             pos + 4
-        } else if rest.starts_with(b"<x-") {
+        } else if rest.starts_with(b"<x-") || rest.starts_with(b"<x:") {
             pos + 3
         } else {
             return Ok(pos + 1);
@@ -453,7 +454,9 @@ fn ends_with_php_tag(source: &str, token: &Token) -> bool {
         TokenKind::Directive => !matches!(name, "class" | "style" | "extends" | "extendsFirst"),
         TokenKind::Tag => {
             let text = &source[token.span.start..token.span.end];
-            !(text.starts_with("<x-slot") && !text.ends_with("/>"))
+            let opens_slot =
+                !text.starts_with("</") && (name == "slot" || name.starts_with("slot:"));
+            !(opens_slot && !text.ends_with("/>"))
         }
         _ => false,
     }

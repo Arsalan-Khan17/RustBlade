@@ -292,7 +292,10 @@ pub(crate) fn scan(source: &str) -> Vec<Piece> {
             continue;
         }
         // Component and slot tags.
-        if (rest.starts_with("<x-") || rest.starts_with("</x-"))
+        if (rest.starts_with("<x-")
+            || rest.starts_with("</x-")
+            || rest.starts_with("<x:")
+            || rest.starts_with("</x:"))
             && bytes
                 .get(pos + if rest.starts_with("</") { 4 } else { 3 })
                 .is_some_and(u8::is_ascii_alphabetic)

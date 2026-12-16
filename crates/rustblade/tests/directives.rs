@@ -57,6 +57,16 @@ fn unless_isset_and_empty() {
         check("@isset(missing.deep) set @else unset @endisset"),
         "unset"
     );
+    // Several values, as PHP's `isset($a, $b)`: all of them set.
+    assert_eq!(check("@isset(name, off) set @endisset"), "set");
+    assert_eq!(
+        check("@isset(name, nothing) set @else unset @endisset"),
+        "unset"
+    );
+    assert_eq!(
+        check("@isset(missing, name) set @else unset @endisset"),
+        "unset"
+    );
     assert_eq!(check("@empty(items) empty @endempty"), "empty");
     assert_eq!(check("@empty(missing) empty @endempty"), "empty");
     assert_eq!(

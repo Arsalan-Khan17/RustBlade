@@ -344,6 +344,13 @@ impl AttributeBag {
     /// ```
     #[must_use]
     pub fn merge(&self, defaults: &Map) -> Self {
+        self.merge_prepending(defaults, &[])
+    }
+
+    /// [`merge`](Self::merge), where the defaults named in `prepended` came from Blade's
+    /// `$attributes->prepends(value)`: like `class`, the given value is appended to the
+    /// default (`default given`, a repeated value once) instead of replacing it.
+    pub(crate) fn merge_prepending(&self, defaults: &Map, prepended: &[String]) -> Self {
         let mut merged: Vec<(String, Value)> = defaults
             .iter()
             .map(|(name, value)| (name.to_string(), value.clone()))
@@ -352,7 +359,21 @@ impl AttributeBag {
         let mut others = Vec::new();
 
         for (name, given) in &self.0 {
-            let value = if name == "class" || name == "style" {
+            let value = if prepended.contains(name) {
+                // Laravel: `implode(' ', array_unique(array_filter([e($default), $given])))`.
+                let escaped = |value: &Value| match value {
+                    Value::Html(html) => html.as_str().to_owned(),
+                    other => escape_html(&text(other)),
+                };
+                let mut parts: Vec<String> = Vec::new();
+                let default = defaults.get(name.as_str()).map(escaped).unwrap_or_default();
+                for part in [default, escaped(given)] {
+                    if !part.is_empty() && part != "0" && !parts.contains(&part) {
+                        parts.push(part);
+                    }
+                }
+                Value::Html(Html::escaped_text(parts.join(" ")))
+            } else if name == "class" || name == "style" {
                 let style = name == "style";
                 // Joined as escaped text, as the bag prints it: a value from a quoted
                 // attribute is already escaped (`Html::escaped_text`), a plain string isn't.
@@ -506,7 +527,11 @@ impl AttributeBag {
                 arity(method, args, 0, 0)?;
                 self.to_html().map(Value::Html)
             }
-            "filter" | "prepends" | "setAttributes" => Err(format!(
+            "prepends" => Err(
+                "`prepends(value)` is only a default in `attributes.merge({ name: attributes.prepends(value) })`"
+                    .to_owned(),
+            ),
+            "filter" | "setAttributes" => Err(format!(
                 "`{method}` is not supported: it needs PHP closures or changes the bag"
             )),
             _ => Err(format!(

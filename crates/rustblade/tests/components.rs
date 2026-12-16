@@ -42,6 +42,52 @@ fn the_alert_example() {
 }
 
 #[test]
+fn prepends_appends_to_a_default_as_blade_does() {
+    // Blade's "non-class attribute merging" example.
+    let templates = [
+        (
+            "page",
+            "<x-profile data-controller=\"extra\" id=\"p\" />|<x-profile />|<x-profile data-controller=\"profile-controller\" />",
+        ),
+        (
+            "components.profile",
+            "<div {{ attributes.merge({ 'data-controller': attributes.prepends('profile-controller'), id: 'x' }) }}></div>",
+        ),
+    ];
+    assert_eq!(
+        render(&templates, &context! {}),
+        "<div data-controller=\"profile-controller extra\" id=\"p\"></div>|<div data-controller=\"profile-controller\" id=\"x\"></div>|<div data-controller=\"profile-controller\" id=\"x\"></div>"
+    );
+    let error = fail(
+        &[
+            ("page", "<x-p />"),
+            ("components.p", "{{ attributes.prepends('a') }}"),
+        ],
+        &context! {},
+    );
+    assert!(error.to_string().contains("attributes.merge"), "{error}");
+}
+
+#[test]
+fn the_x_colon_spelling_is_blades_too() {
+    // Blade's tag compiler reads `x[-:]`: `<x:alert>` and `<x:slot:title>` are the same tags.
+    let templates = [
+        (
+            "page",
+            "<x:alert type=\"info\">\n    <x:slot:title>T</x:slot>\n    Body\n</x:alert>|<x:alert type=\"a\" />",
+        ),
+        (
+            "components.alert",
+            "<div class=\"alert-{{ type }}\">{{ title ?? '' }}:{{ slot }}</div>",
+        ),
+    ];
+    assert_eq!(
+        render(&templates, &context! {}),
+        "<div class=\"alert-info\">T:Body</div>|<div class=\"alert-a\">:</div>"
+    );
+}
+
+#[test]
 fn components_repeated_in_a_loop_get_their_own_props_slots_and_errors() {
     // After the first use, a component's view comes from the render's own cache, including
     // a view found by the `index` fallback.

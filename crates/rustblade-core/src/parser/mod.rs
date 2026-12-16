@@ -214,6 +214,8 @@ impl<'s> Parser<'s> {
         }
         let expected = match (min, max) {
             (1, 1) => "1 argument".to_owned(),
+            (1, usize::MAX) => "at least 1 argument".to_owned(),
+            (min, usize::MAX) => format!("at least {min} arguments"),
             (min, max) if min == max => format!("{min} arguments"),
             (min, max) if max == min + 1 => format!("{min} or {max} arguments"),
             (min, max) => format!("{min} to {max} arguments"),
@@ -345,7 +347,11 @@ impl<'s> Parser<'s> {
         match spec.name {
             "if" => self.conditional(token, "if", Test::Truthy),
             "unless" => self.conditional(token, "unless", Test::Falsy),
-            "isset" => self.conditional(token, "isset", Test::Isset),
+            "isset" => {
+                // Blade passes the arguments to PHP's `isset`, which takes several.
+                let test = Test::Isset(self.arguments(token, 1, usize::MAX)?);
+                self.conditional_from(token, "isset", test)
+            }
             "empty" if token.args.is_some() => self.conditional(token, "empty", Test::Empty),
             "hasSection" => self.conditional(token, "hasSection", Test::HasSection),
             "sectionMissing" => self.conditional(token, "sectionMissing", Test::SectionMissing),

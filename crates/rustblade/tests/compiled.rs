@@ -82,6 +82,21 @@ fn conditions_are_rust_conditions() {
 }
 
 #[derive(Template)]
+#[template(source = "@isset(nick, mail)both @else not both @endisset")]
+struct IssetSeveral {
+    nick: Option<&'static str>,
+    mail: Option<&'static str>,
+}
+
+#[test]
+fn isset_takes_several_values_as_php_does() {
+    let render = |nick, mail| IssetSeveral { nick, mail }.render().unwrap();
+    assert_eq!(render(Some("ada"), Some("a@x")).trim(), "both");
+    assert_eq!(render(Some("ada"), None).trim(), "not both");
+    assert_eq!(render(None, Some("a@x")).trim(), "not both");
+}
+
+#[derive(Template)]
 #[template(
     source = "@foreach(rows as row)[{{ loop.iteration }}/{{ loop.count }}@if(loop.first) first @endif @if(loop.last) last @endif:@foreach(row as cell)@continue(*cell == 0){{ cell }}<{{ loop.depth }}.{{ loop.parent.unwrap().iteration }}>@break(*cell > 5)@endforeach]@endforeach|@foreach(scores as (name, score)){{ name }}={{ score }};@endforeach|@foreach(0..3 as i){{ i }}@endforeach|@foreach(rows.iter().rev() as row){{ row.len() }}@endforeach|@forelse(empty as x){{ x }}@empty nothing @endforelse"
 )]
@@ -505,6 +520,20 @@ fn components_still_see_their_own_attributes_and_slots() {
         html.contains("alert-error") && html.contains("body"),
         "{html}"
     );
+}
+
+/// Blade's other tag spelling, `<x:name>`, names the same component.
+#[test]
+fn the_x_colon_spelling_names_the_same_component() {
+    let dash = rustblade::view!(
+        source = r#"<x-alert kind="error">body</x-alert>"#,
+        root = "tests/compiled",
+    );
+    let colon = rustblade::view!(
+        source = r#"<x:alert kind="error">body</x:alert>"#,
+        root = "tests/compiled",
+    );
+    assert_eq!(dash, colon);
 }
 
 /// Found in the 0.7 review: a caller's class (text) merged with a trusted default (markup)
