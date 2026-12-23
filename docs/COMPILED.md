@@ -40,7 +40,8 @@ let html: String = rustblade::view!("users.index", users = &users, title);
 - **Variables:**
   - `name = expr` and `name` (shorthand for `name = name`) are the template's variables;
   - their types are inferred, as `compact('users')` passes them in Blade;
-  - an expression is evaluated once.
+  - an expression is evaluated once;
+  - they are the only way in: the template can't name any other local of the calling function (0.7.1). Only the expressions after `=` are the caller's code.
 - **Options:**
   - `source = "…"` gives the template inline;
   - `root = "templates"` reads views from another directory of the crate;
@@ -199,7 +200,8 @@ An error in an included view, a layout or a component points at the same place a
   - view and component names in templates (`view!("…")`, `@include`, `@each`, `<x-…>`, `@componentFirst`) are checked and stay under the template root;
   - components and `@each` views are isolated (below).
 - **`path = "…"` and `root = "…"` aren't confined.** Like `include_str!`, they are paths in your Rust code, so `..` and absolute paths work, and the file is built into the binary. Don't build them from anything but literals you wrote.
-- **How isolation works:** a component or `@each` view is inlined into the caller's code, so the caller's variables are still in Rust's scope.
+- **A template sees only what `view!` is given** (0.7.1). Every token the macro writes, the template's code included, has mixed-site hygiene, as in a `macro_rules!` macro: a local variable it names must be one the macro bound (an argument, a loop variable, a `@code` let), while functions, types, methods and paths still resolve at the call site. A local of the calling function that wasn't passed is "cannot find value" (E0425), in the template, a component and an `@each` view alike. Until 0.7.1 all three could print such a local, though this section said they couldn't (GHSA-j48m-gcx9-f35p). `#[derive(Template)]` was never affected: its template is the body of a method. Four `compile_fail` doctests in `compiled.rs`'s module docs cover it.
+- **How isolation works:** a component or `@each` view is inlined into the caller's code, so the caller's variables passed to `view!` are still in Rust's scope.
   - Reading one by name is a compile error with RustBlade's message.
   - Every other use is a compile error too: indexing it, calling it, capturing it in `format!("{name}")`. Inside the component, the generated code shadows each caller variable with `compiled::HiddenCallerVariable`, which implements nothing.
   - `self` is refused inside a component.

@@ -96,6 +96,26 @@ fn unquoted_attribute_value(before: &str) -> bool {
     names_an_attribute && in_tag
 }
 
+/// Whether something that follows `before` is inside a single-quoted attribute value, as in
+/// `<button onclick='go(@js(x))'>`: `before`'s last tag is still open (its last `<` comes after
+/// its last `>`), and a `'` opened a value there that hasn't closed.
+fn in_single_quoted_attribute_value(before: &str) -> bool {
+    let tag = match (before.rfind('<'), before.rfind('>')) {
+        (Some(open), Some(close)) if open > close => &before[open..],
+        (Some(open), None) => &before[open..],
+        _ => return false,
+    };
+    let mut quote = None;
+    for c in tag.chars() {
+        match (quote, c) {
+            (None, '\'' | '"') => quote = Some(c),
+            (Some(open), _) if c == open => quote = None,
+            _ => {}
+        }
+    }
+    quote == Some('\'')
+}
+
 /// A syntax error as a finding.
 fn error_finding(source: &str, error: Diagnostic) -> Finding {
     // A parse error on a line `rustblade migrate` marked is that TODO, not a new problem.
@@ -147,6 +167,20 @@ pub fn check_source_with(source: &str, custom: &CustomDirectives) -> Vec<Finding
                     "warning",
                     "an echo as an unquoted attribute value".to_owned(),
                     Some("quote the value: `attr=\"{{ … }}\"`; unquoted, a space in the value starts a new attribute (docs/SECURITY.md)".to_owned()),
+                ));
+            }
+            // `@js` writes a string as `'…'` (as Laravel's `Js::from` does): in a single-quoted
+            // attribute its first quote ends the value, and data can add attributes.
+            if token.kind == TokenKind::Directive
+                && &source[token.inner.start..token.inner.end] == "js"
+                && in_single_quoted_attribute_value(&source[..token.span.start])
+            {
+                findings.push(finding(
+                    source,
+                    token.span.start,
+                    "warning",
+                    "`@js` in a single-quoted attribute value".to_owned(),
+                    Some("use double quotes: `onclick=\"go(@js(x))\"`; `@js` writes strings in single quotes, so here data can end the value and add attributes such as `onfocus` (docs/SECURITY.md)".to_owned()),
                 ));
             }
             if token.kind == TokenKind::Text {
@@ -265,6 +299,19 @@ mod tests {
             check_source("@extends('app')\nlost {{ x }}\n@section('a') kept @endsection\n");
         let lines: Vec<usize> = findings.iter().map(|f| f.line).collect();
         assert_eq!(lines, [2, 2]);
+    }
+
+    #[test]
+    fn warns_on_js_in_single_quoted_attributes() {
+        let source =
+            "<button onclick='go(@js(x))'>\n<div x-data='{ v: @js(x) }'>\n<i a='b' c=\"@js(x)\">";
+        let lines: Vec<usize> = check_source(source).iter().map(|f| f.line).collect();
+        assert_eq!(lines, [1, 2]);
+        assert!(check_source(source)[0].message.contains("`@js`"));
+
+        // Double quotes, a closed value, text, `<script>` and `@json` are fine.
+        let fine = "<b onclick=\"go(@js(x))\"> <i title='a' x=\"@js(x)\"> it's @js(x) <script>let v = @js(x);</script> <p data-v='@json(x)'>";
+        assert!(check_source(fine).is_empty(), "{:?}", check_source(fine));
     }
 
     #[test]

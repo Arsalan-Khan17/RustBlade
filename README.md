@@ -240,7 +240,7 @@ Data: `user => { name: "Ada </script>", admin: false }`, `settings => { theme: "
 <div x-data="{ settings: JSON.parse('{\u0022theme\u0022:\u0022dark\u0022}') }"></div>
 ```
 
-`@json` is safe inside `<script>`; `@js` is also safe inside attributes with either quote style. Both write exactly what Laravel writes.
+`@json` is safe inside `<script>`; `@js` is also safe inside **double-quoted** attributes, but not single-quoted ones, where its own `'` ends the value (`rustblade check` warns). Both write exactly what Laravel writes.
 
 <!-- example: escaping -->
 ### Escaping Blade syntax

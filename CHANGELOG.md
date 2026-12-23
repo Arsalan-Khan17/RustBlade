@@ -4,6 +4,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Security
+
+- **`@js` isn't safe in a single-quoted attribute, and the docs said it was** (GHSA-6cqp-w22f-j853, medium, 0.7.0 only). Since 0.7.0 `@js` writes a string as `'…'` and a list or map as `JSON.parse('…')`, as Laravel's `Js::from` does, so in `onclick='go(@js(x))'` or `x-data='{ v: @js(x) }'` the first `'` ends the attribute, and data with spaces and `=` can add attributes such as `onfocus`. The output stays Laravel's, byte for byte. The docs now say double-quoted attributes only, `rustblade check` warns about `@js` in a single-quoted attribute value, and a browser test page shows the injection. **Check your templates:** run `rustblade check`, and double-quote any attribute that holds `@js`.
+- **`view!` templates can no longer read the calling function's locals that weren't passed** (GHSA-j48m-gcx9-f35p, low). The template, a component or an `@each` view could print any local in scope where `view!` was called, though `docs/COMPILED.md` said that was a compile error. Everything the macro writes now has mixed-site hygiene, except the arguments' expressions. A template that relied on reading an unpassed local now fails to compile with "cannot find value": pass it, `view!(…, name)`. `#[derive(Template)]` wasn't affected.
+- `docs/SECURITY.md` §3 documents two more limitations, both as in Blade: attribute names from a data map are checked for syntax, not safety (`onmouseover` is printed), and `route()` leaves `../` in path parameters.
+
 ## [0.7.0] - 2026-12-16
 
 Templates print what Laravel 13.46 prints, byte for byte, apart from 6 documented differences that protect against injection. Checked on 504 cases (486 byte-identical); `docs/RELEASE-NOTES.md` has the upgrade steps.

@@ -38,7 +38,10 @@ HTML escaping is **not** sufficient in these contexts, and RustBlade does not cl
 |---|---|---|
 | Unquoted attribute `<a title={{ x }}>` | spaces, `=` and backticks start new attributes (**demonstrated** by a browser test) | always quote attributes; `rustblade check` warns on `={{` (M7) |
 | `<script>` bodies | escaped quotes may still break JS | use `@json(x)` / `@js(x)` |
+| `@js` in a single-quoted attribute `onclick='go(@js(x))'` | `@js` writes a string as `'…'` and a list as `JSON.parse('…')`, as Laravel's `Js::from` does; the first `'` ends the value, and data with spaces and `=` adds attributes (**demonstrated** by a browser test). Until 0.7.1 the docs wrongly called it safe (GHSA-6cqp-w22f-j853). | double-quote attributes that hold `@js`; `rustblade check` warns (0.7.1) |
 | `href`/`src` values | `javascript:` URLs pass HTML escaping | validate URLs in Rust; a `safe_url` helper is planned |
+| `route()` parameters | `/` isn't encoded, as in Laravel, so `../` stays a path segment: `route('u', ['../admin/delete'])` gives `/users/../admin/delete`, which the browser resolves to `/admin/delete`. The host, scheme, query and fragment can't change. | validate path parameters from users in Rust, especially for links to routes that change state on GET |
+| Attribute names from a data map (`attributes.merge(map)`) | names are checked for **syntax**, not safety: a key such as `onmouseover` or `srcdoc` is printed, as in Blade | build such maps in Rust from an allow-list of keys |
 | `<style>` / `style=` | CSS injection | `@style({...})` with fixed keys; never interpolate user CSS |
 
 (rustlavel-view's source claims unquoted attributes are safe, `escape.rs:11-13`; that claim is incorrect, and RustBlade does not repeat it.)
@@ -126,7 +129,7 @@ The parser limits are 32 and 32, so the worst parse fits in a 1 MiB stack in a d
 - **Browser tests (in place since M2, run in CI):** `tests/browser` renders 12 XSS payloads into 10 output contexts and loads the pages in Chromium, Firefox and WebKit with Playwright. Since 0.7, every context is rendered twice, by the runtime engine and by a compiled template (`#[derive(Template)]`): 241 pages, 726 checks. Each page must run no payload, open no dialog and throw no error, and the browser must read back exactly the original string.
   - The contexts are: element text, double- and single-quoted attributes, `<textarea>`, `@json` and `@js` in `<script>`, `@js` in an event attribute, `@json` in a single-quoted attribute, and (since M4) component attribute bags fed by a bound prop and by an interpolated literal attribute.
   - A negative control (unescaped payloads, run once and not committed) showed the same checks catch execution in every browser, including asynchronous `<img onerror>`.
-  - The unquoted-attribute limitation (§3) has its own page, which asserts that the injection **does** work, so the documented warning stays true.
+  - The unquoted-attribute limitation (§3) has its own page, which asserts that the injection **does** work, so the documented warning stays true. So does `@js` in a single-quoted attribute (0.7.1).
   - Result on 2026-12-03, after Milestone 4: 366 of 366 passed (122 checks × 3 browsers).
 - **Property tests (in place since M1):** the lexer and parser never panic on arbitrary input or on random sequences of delimiters, and escaped output of arbitrary strings contains no `<`, `>`, `"` or `'`. They found one real bug, a panic on multi-byte characters, now fixed with a regression test.
 - **Fuzzing (M8):** seven `cargo-fuzz` targets in `fuzz/` (`parse`, `expression`, `render`, `escape`, `view_name`, `migrate`, and since 0.7 `compiled`, the compiled-template translation); see `fuzz/README.md`. The runs and their results are recorded in the Milestone 8 entry of `docs/PROGRESS.md`.
@@ -177,7 +180,7 @@ See the root `SECURITY.md`. Reports go through GitHub's private vulnerability re
 | Compiled `{{ }}` (0.3) | data printed unescaped | the generated code escapes every echo | `compiled.rs::echoes_take_any_rust_expression_and_escape_it`; the browser tests' compiled pages |
 | Compiled `{!! !!}` (0.3) | a plain string printed raw | only `IsHtml` types compile | `compile_fail` doctest in `compiled.rs` (E0277) |
 | Compiled attribute bags | data loses escaping | values escaped; merged text escaped when joined with markup | `compiled.rs::merged_classes_keep_untrusted_text_escaped`; browser pages |
-| Compiled component and `@each` isolation | a component reads the caller's variables | name check, and the caller's variables shadowed with `HiddenCallerVariable`; `self` refused | five `compile_fail` doctests on `compiled::HiddenCallerVariable` |
+| Compiled component and `@each` isolation | a component reads the caller's variables | name check, and the caller's variables shadowed with `HiddenCallerVariable`; `self` refused; since 0.7.1, mixed-site hygiene hides the calling function's locals that weren't passed | five `compile_fail` doctests on `compiled::HiddenCallerVariable`; four (E0425) in `compiled.rs`'s module docs |
 | Compiled view names | names leave the template root | `valid_name`: letters, digits, `_` and `-` between dots | two `compile_fail` doctests in `compiled.rs`'s module docs; `path =`/`root =` documented as unconfined |
 | Attribute bags at runtime (since M4) | names from data close the tag | invalid names are a render error | `components.rs::attribute_names_from_data_cannot_inject_markup` |
 | `@can`, `@auth` and the gate (0.4) | data forges the answers | the gate is read only from the render's shared data; a missing answer is an error | `gate.rs::data_cannot_forge_the_gate`, `what_the_gate_was_not_told_is_an_error` |
@@ -206,3 +209,20 @@ See the root `SECURITY.md`. Reports go through GitHub's private vulnerability re
 | 12 | Data nesting depth, and std methods such as `replace("", b)`, aren't limited | informational | **Documented** in §6. |
 | 13 | Error messages include view names from data as they are (newlines too), and `NotFound` lists absolute paths | informational | **Accepted:** `to_html_page(false)`, for production, shows neither. Log lines should escape them. |
 | 14 | On Windows, a view-name part ending in `.` or a space names the same file as one without | informational | **Accepted:** it stays inside the root. |
+
+## 16. Review for 0.8, first round (2026-12-23)
+
+**What it is:** a review of 0.7.0 (`9c8af65`) against the brief in `docs/SECURITY-REVIEW.md`. An AI model (Claude) did it, run by a person. Every finding was reproduced by rendering it, and reproduced again against the crates published on crates.io.
+
+**What it isn't:** independent. As for §15, the reviewer is the same kind of AI that wrote the code, and no person has yet checked promises 1, 2 and 5 by hand. 0.8 step 1 stays open until someone who didn't write RustBlade does.
+
+| # | Area | Severity | Result |
+|---|---|---|---|
+| 1 | `@js` in a single-quoted attribute: its `'` ends the value, so data adds attributes such as `onfocus` with `autofocus`, and script runs without user action. The docs said either quote style was safe. 0.7.0 only: until then `@js` used backticks. Laravel's `Js::from` writes the same output (checked on Laravel 13.46). GHSA-6cqp-w22f-j853. | medium | **Fixed in 0.7.1** by documenting it (§3), a browser page that shows the injection, and a `rustblade check` warning. The output stays Laravel's, byte for byte. |
+| 2 | `view!`: the template, components and `@each` views could read locals of the calling function that weren't passed; `docs/COMPILED.md` said that was a compile error. `#[derive(Template)]` wasn't affected. GHSA-j48m-gcx9-f35p. | low (template authors are trusted), but it broke a documented guarantee | **Fixed in 0.7.1:** mixed-site hygiene for everything the macro writes except the arguments' expressions. |
+| 3 | Attribute names from a data map are checked for syntax only, so `onmouseover` gets through, as in Blade | informational | **Documented** in §3. |
+| 4 | `route()` leaves `../` in parameters, as Laravel does, so a link can resolve to another path on the same host | informational | **Documented** in §3. |
+
+**Browsers:** with the fixes, the browser suite passed 729 of 729 in Chromium, Firefox and WebKit. That includes the new page for finding 1, where the injected handler **does** run in all three.
+
+**Not covered in this round:** fuzzing, compiled `Buffer` offsets, the parser's nesting caps, the CLI and the adapters.

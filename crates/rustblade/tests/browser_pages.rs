@@ -180,6 +180,18 @@ fn render_browser_pages() {
         r#"<button id="out" title={{ payload }}>go</button>"#,
     );
 
+    // The same for `@js` in a single-quoted attribute (0.7.1): `@js` writes a string as
+    // `'…'`, as Laravel's `Js::from` does, and its first quote ends the attribute. Data can
+    // then add attributes. `rustblade check` warns about it; this page proves the warning true.
+    write(
+        "js-in-single-quoted-attribute--event-handler.html".to_owned(),
+        "js-in-single-quoted-attribute",
+        "event-handler",
+        "injectable",
+        " onclick=window.__pwned=1 x".to_owned(),
+        r"<button id='out' x-data='{ v: @js(payload) }'>go</button>",
+    );
+
     // The same contexts in compiled templates (`#[derive(Template)]`), whose escaping is
     // generated Rust rather than the runtime engine's.
     #[cfg(feature = "derive")]
@@ -208,7 +220,7 @@ fn render_browser_pages() {
     };
     assert_eq!(
         pages.len(),
-        CONTEXTS.len() * payloads().len() + 1 + compiled_pages
+        CONTEXTS.len() * payloads().len() + 2 + compiled_pages
     );
 
     if let Some(directory) = &directory {

@@ -4,7 +4,7 @@ These tests check, in Chromium, Firefox and WebKit, that output RustBlade escape
 
 How they work:
 
-1. `crates/rustblade/tests/browser_pages.rs` renders a set of XSS payloads into each output context: element text, double- and single-quoted attributes, `<textarea>`, `@json` and `@js` in `<script>`, `@js` in an event attribute, and `@json` in a single-quoted attribute. It writes the pages and a `manifest.json`.
+1. `crates/rustblade/tests/browser_pages.rs` renders a set of XSS payloads into each output context: element text, double- and single-quoted attributes, `<textarea>`, `@json` and `@js` in `<script>`, `@js` in an event attribute, and `@json` in a single-quoted attribute. Two pages show documented limitations and must stay injectable: an unquoted attribute, and `@js` in a single-quoted attribute. It writes the pages and a `manifest.json`.
 2. `xss.spec.js` loads every page and checks:
    - no payload ran (`window.__pwned` is unset);
    - no dialog opened and the page didn't throw;
