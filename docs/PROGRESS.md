@@ -1,5 +1,31 @@
 # RustBlade Progress Log
 
+## Release 0.7.0
+
+**Date:** 2026-12-23 (the changelog's release date, 2026-12-16, is when the release commit was prepared)
+
+**Status:** Published.
+- **crates.io:** all seven crates are at 0.7.0.
+- **Tag:** `v0.7.0` points at the release commit `9c8af65`.
+- **GitHub release:** the `Release` workflow created it from the changelog section, which has no cross-repository references.
+
+**Before publishing:**
+- CI was green on `9c8af65` (18 checks passed, 2 skipped).
+- A full Scheduled run, started by hand, passed: the Laravel conformance comparison, the newest `laravel-rust` build, and all seven fuzz targets.
+- `cargo publish --workspace --dry-run` packaged every crate.
+
+**Publishing:** the first attempt failed with "403 Forbidden: authentication failed" on `rustblade-core`, so nothing was uploaded. The owner made a new token, and the second attempt published all seven crates in dependency order, with a fresh target directory.
+
+**Checked from outside the repository:** a new project depending on `rustblade = "=0.7.0"` from crates.io rendered:
+- a runtime template using the new several-value `@isset(a, b)`: `<h1>Hi &lt;x&gt; & y</h1>`;
+- the same `@isset` compiled with `view!` (feature `derive`): `<p>42</p>`.
+
+**Fixed after the release:** the fuzz and conformance-runner lock files still recorded the workspace crates at 0.6.0. The release commit missed them; they now record 0.7.0.
+
+**Next:** revoke the publishing token. Then 0.8, step 1: the independent review (docs/ROADMAP.md).
+
+---
+
 ## 0.7, step 3: fuzzing the compiled translation
 
 **Date:** 2026-12-15
