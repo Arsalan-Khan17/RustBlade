@@ -1,5 +1,36 @@
 # RustBlade Progress Log
 
+## Release 0.7.1 (security)
+
+**Date:** 2026-12-23
+
+**Status:** Published.
+- **crates.io:** all seven crates are at 0.7.1, published from a clean clone of the merge commit `2fdb763`.
+- **Tag:** `v0.7.1`. The `Release` workflow created the GitHub release from the changelog section.
+- **Advisories, published with patched version 0.7.1:**
+  - GHSA-6cqp-w22f-j853 (medium, `rustblade` and `rustblade-core` 0.7.0): `@js` in single-quoted attributes;
+  - GHSA-j48m-gcx9-f35p (low, `rustblade-macros` 0.3.0 to 0.7.0): `view!` reading the caller's locals that weren't passed.
+
+**Where it came from:** the first round of the 0.8 review (`docs/SECURITY.md` §16). Each finding was re-checked against the published 0.7.0 crates before it was fixed.
+
+**Fixes:** the `@js` docs, a `rustblade check` warning and a browser page that asserts the injection; mixed-site hygiene in `view!`; two more limitations documented in SECURITY.md §3.
+
+**Before publishing:**
+- in Docker: fmt, clippy, 673 tests (668 plus 5 new), `cargo doc -D warnings`, `cargo publish --dry-run`;
+- the browser suite: 729 of 729 in Chromium, Firefox and WebKit;
+- PR CI: 17 checks passed. **`test (macos-latest)` didn't run:** twice GitHub assigned no macOS runner, and cancelled the job after 15 minutes. The same happened on `main` after the 0.7.0 record. It ran on the next PR, which contains the release's code, and passed (2m 48s), so macOS is verified after publishing rather than before.
+
+**Checked from outside the repository:** a new project depending on `rustblade = "=0.7.1"` (feature `derive`) rendered a runtime template (`<h1>Hi &lt;x&gt; & y</h1>`) and a compiled one (`<p>42</p>`). `view!(source = "{{ api_key }}")`, with `api_key` an unpassed local, failed with E0425. `rustblade-cli` 0.7.1's `check` warned about `onclick='go(@js(x))'`.
+
+**Laravel:** Laravel 13.46's `Js::from` writes the same output. Laravel's security policy asks for private reports, so a report to its security team was drafted for the owner to send. No public issue or pull request.
+
+**Next:**
+- revoke the crates.io token;
+- watch whether macOS runners go missing again;
+- 0.8 step 1: the independent review by a person.
+
+---
+
 ## Release 0.7.0
 
 **Date:** 2026-12-23 (the changelog's release date, 2026-12-16, is when the release commit was prepared)
