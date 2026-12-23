@@ -18,7 +18,7 @@
 **Before publishing:**
 - in Docker: fmt, clippy, 673 tests (668 plus 5 new), `cargo doc -D warnings`, `cargo publish --dry-run`;
 - the browser suite: 729 of 729 in Chromium, Firefox and WebKit;
-- PR CI: 17 checks passed. **`test (macos-latest)` didn't run:** twice GitHub assigned no macOS runner, and cancelled the job after 15 minutes. The same happened on `main` after the 0.7.0 record. macOS is unverified for this release; the changes don't depend on the platform.
+- PR CI: 17 checks passed. **`test (macos-latest)` didn't run:** twice GitHub assigned no macOS runner, and cancelled the job after 15 minutes. The same happened on `main` after the 0.7.0 record. It ran on the next PR, which contains the release's code, and passed (2m 48s), so macOS is verified after publishing rather than before.
 
 **Checked from outside the repository:** a new project depending on `rustblade = "=0.7.1"` (feature `derive`) rendered a runtime template (`<h1>Hi &lt;x&gt; & y</h1>`) and a compiled one (`<p>42</p>`). `view!(source = "{{ api_key }}")`, with `api_key` an unpassed local, failed with E0425. `rustblade-cli` 0.7.1's `check` warned about `onclick='go(@js(x))'`.
 
@@ -26,7 +26,7 @@
 
 **Next:**
 - revoke the crates.io token;
-- find out why macOS runners aren't being assigned;
+- watch whether macOS runners go missing again;
 - 0.8 step 1: the independent review by a person.
 
 ---
