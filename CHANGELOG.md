@@ -4,6 +4,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-23
+
+Security fixes from the first round of the 0.8 review (`docs/SECURITY.md` §16). Template output is unchanged.
+
 ### Security
 
 - **`@js` isn't safe in a single-quoted attribute, and the docs said it was** (GHSA-6cqp-w22f-j853, medium, 0.7.0 only). Since 0.7.0 `@js` writes a string as `'…'` and a list or map as `JSON.parse('…')`, as Laravel's `Js::from` does, so in `onclick='go(@js(x))'` or `x-data='{ v: @js(x) }'` the first `'` ends the attribute, and data with spaces and `=` can add attributes such as `onfocus`. The output stays Laravel's, byte for byte. The docs now say double-quoted attributes only, `rustblade check` warns about `@js` in a single-quoted attribute value, and a browser test page shows the injection. **Check your templates:** run `rustblade check`, and double-quote any attribute that holds `@js`.
@@ -324,7 +328,8 @@ Found by running RustBlade on laravel.io's views and comparing the output with L
 
 - The parser's directive dispatch grew in Milestone 5 enough that nesting at the limit overflowed a 1 MiB stack in some builds. It is now a thin dispatcher, measured at 751 KiB (debug) at the limit.
 
-[Unreleased]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.4.0...v0.5.0
