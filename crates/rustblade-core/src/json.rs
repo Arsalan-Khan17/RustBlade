@@ -131,8 +131,9 @@ fn write_string(out: &mut String, text: &str, flags: Flags) {
 /// Writes `value` as a JavaScript expression, as Laravel's `Js::from` (`@js`) does: a string as
 /// `'…'`; a list or map as `JSON.parse('…')`, or `[]`/`{}` when empty; numbers, booleans and
 /// `null` as they are. Every `<`, `>`, `&`, `'` and `"` inside is a `\u003C`-style escape, so
-/// the result is safe in a `<script>` element and in an HTML attribute with either quote
-/// style.
+/// the result is safe in a `<script>` element and in a **double-quoted** HTML attribute. It is
+/// **not** safe in a single-quoted attribute: the `'` that starts a string or `JSON.parse('`
+/// ends the attribute value, and data can then add attributes. Laravel's output does the same.
 ///
 /// ```
 /// use rustblade_core::{Value, json::to_js};

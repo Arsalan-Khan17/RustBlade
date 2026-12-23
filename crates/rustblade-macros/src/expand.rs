@@ -143,10 +143,22 @@ fn expand_view_in(args: ViewArgs, root: PathBuf) -> syn::Result<TokenStream2> {
             ));
         }
     }
+    // Only the arguments' expressions keep call-site hygiene: they're the caller's code. The
+    // rest, template code included, gets mixed-site hygiene (`hide_call_site_locals`), so a
+    // template, component or `@each` view can't name a local of the calling function that
+    // wasn't passed. Each expression is evaluated once, in order, before the template runs.
+    let slots: Vec<Ident> = (0..args.variables.len())
+        .map(|i| format_ident!("__rb_arg{}", i))
+        .collect();
+    let arguments = args.variables.iter().zip(&slots).map(|((_, expr), slot)| {
+        let slot = hide_call_site_locals(quote! { #slot });
+        quote! { let #slot = #expr; }
+    });
     let lets = args
         .variables
         .iter()
-        .map(|(name, expr)| quote! { let #name = #expr; });
+        .zip(&slots)
+        .map(|((name, _), slot)| quote! { let #name = #slot; });
     let tracked = expander.tracked_tokens();
     let fragment = match &args.fragment {
         Some(name) => quote! { ::std::option::Option::Some(#name) },
@@ -157,7 +169,7 @@ fn expand_view_in(args: ViewArgs, root: PathBuf) -> syn::Result<TokenStream2> {
     } else {
         quote! { __buffer.finish(&__rb) }
     };
-    Ok(quote! {
+    let template = hide_call_site_locals(quote! {
         {
             #[allow(unused_imports)]
             use ::rustblade::compiled::{EchoDisplay as _, EchoEscaped as _, EchoFallback as _, EchoHtml as _, EchoPhp as _};
@@ -176,7 +188,36 @@ fn expand_view_in(args: ViewArgs, root: PathBuf) -> syn::Result<TokenStream2> {
             __result.expect("a Display implementation, or @json/@js serialization, returned an error");
             #finish
         }
+    });
+    Ok(quote! {
+        {
+            #(#arguments)*
+            #template
+        }
     })
+}
+
+/// Gives every token mixed-site hygiene, keeping its location: local variables in it resolve
+/// only among the macro's own bindings, as in a `macro_rules!` macro, while items, types,
+/// methods and paths still resolve at the call site. So the code can't read a local of the
+/// function that calls `view!` unless it was passed as an argument.
+fn hide_call_site_locals(tokens: TokenStream2) -> TokenStream2 {
+    let site = proc_macro2::Span::mixed_site();
+    tokens
+        .into_iter()
+        .map(|tree| match tree {
+            TokenTree::Group(group) => {
+                let mut hidden =
+                    Group::new(group.delimiter(), hide_call_site_locals(group.stream()));
+                hidden.set_span(group.span().resolved_at(site));
+                TokenTree::Group(hidden)
+            }
+            mut other => {
+                other.set_span(other.span().resolved_at(site));
+                other
+            }
+        })
+        .collect()
 }
 
 pub(crate) fn expand_derive(input: &DeriveInput) -> syn::Result<TokenStream2> {

@@ -86,6 +86,35 @@
 //! );
 //! ```
 //!
+//! A local of the calling function that isn't passed to `view!` can't be read at all: not by
+//! the template, a component or an `@each` view (0.7.1; until then all three could print it).
+//! Only the arguments' expressions see the caller's locals.
+//!
+//! ```compile_fail,E0425
+//! let secret = 1;
+//! let html = rustblade::view!(source = "{{ secret }}");
+//! ```
+//!
+//! ```compile_fail,E0425
+//! let secret = 1;
+//! let html = rustblade::view!(source = "<x-show />", root = "tests/compiled");
+//! ```
+//!
+//! ```compile_fail,E0425
+//! let secret = 1;
+//! let items = vec![1];
+//! let html = rustblade::view!(
+//!     source = "@each('partials.each-leak', items, 'item')",
+//!     root = "tests/compiled",
+//!     items,
+//! );
+//! ```
+//!
+//! ```compile_fail,E0425
+//! let secret = 1;
+//! let html = rustblade::view!(source = r#"{{ format!("{secret}") }}"#);
+//! ```
+//!
 //! Compiled templates are opt-in: the runtime engine ([`RustBlade`](crate::RustBlade)) stays the
 //! default, with hot reload and framework view loading. See `docs/COMPILED.md`.
 //!

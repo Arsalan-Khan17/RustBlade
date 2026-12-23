@@ -18,7 +18,7 @@ RustBlade is a Rust-native, Blade-inspired template engine. Templates use the `.
 
 ## Status
 
-**0.7.0, released 2026-12-16** on crates.io ([release notes](docs/RELEASE-NOTES.md)). This is an early 0.x release, and the API may still change before 1.0 ([roadmap](docs/ROADMAP.md)).
+**0.7.1, released 2026-12-23** on crates.io, a security fix for 0.7.0 ([release notes](docs/RELEASE-NOTES.md)). This is an early 0.x release, and the API may still change before 1.0 ([roadmap](docs/ROADMAP.md)).
 
 ```toml
 [dependencies]
@@ -240,7 +240,7 @@ Data: `user => { name: "Ada </script>", admin: false }`, `settings => { theme: "
 <div x-data="{ settings: JSON.parse('{\u0022theme\u0022:\u0022dark\u0022}') }"></div>
 ```
 
-`@json` is safe inside `<script>`; `@js` is also safe inside attributes with either quote style. Both write exactly what Laravel writes.
+`@json` is safe inside `<script>`; `@js` is also safe inside **double-quoted** attributes, but not single-quoted ones, where its own `'` ends the value (`rustblade check` warns). Both write exactly what Laravel writes.
 
 <!-- example: escaping -->
 ### Escaping Blade syntax

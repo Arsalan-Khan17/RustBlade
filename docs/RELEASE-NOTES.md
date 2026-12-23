@@ -1,3 +1,16 @@
+# RustBlade 0.7.1 — release notes
+
+**Released 2026-12-23.** A security release for 0.7.0; template output is unchanged.
+
+```toml
+rustblade = "0.7.1"
+```
+
+- **`@js` isn't safe in a single-quoted attribute** (GHSA-6cqp-w22f-j853, medium, 0.7.0 only). `@js` writes a string as `'…'`, as Laravel's `Js::from` does, so in `onclick='go(@js(x))'` data can end the value and add attributes. 0.7.0's docs wrongly said either quote style was safe. **Run `rustblade check`** (it now warns) and double-quote any attribute that holds `@js`.
+- **`view!` templates see only what they're given** (GHSA-j48m-gcx9-f35p, low). A template, component or `@each` view could read locals of the calling function that weren't passed. A template that did now fails to compile with "cannot find value": pass the value, `view!(…, name)`. `#[derive(Template)]` is unaffected.
+
+The full list is in `CHANGELOG.md`.
+
 # RustBlade 0.7.0 — release notes
 
 **Released 2026-12-16.** Still 0.x: the API may change before 1.0 (`docs/ROADMAP.md`). **0.7 breaks templates' output and `rustblade-core`'s API**; read "Upgrading from 0.6" below.
