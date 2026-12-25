@@ -198,12 +198,13 @@ assert_eq!(Orders { count: 2 }.render()?, "<p>2 orders</p>");
 
 ### Laravel Rust
 
-Add `rustblade-laravel` and register its service provider. `view("users.index", data! { users })` then renders `resources/views/users/index.blade.rs`, with Laravel Rust's view finder, shared data, sessions and debug reloading. From `crates/rustblade-laravel/README.md`:
+Register the service provider **once**. After that, every `view(..)` call renders `.blade.rs` views — exactly as Blade does in PHP Laravel — with Laravel Rust's view finder, shared data, sessions and debug reloading. From `crates/rustblade-laravel/README.md`:
 
 ```rust,ignore
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 
+// Once, at application setup:
 fn configure() -> ApplicationBuilder {
     Application::configure().with_providers(|providers| {
         providers.add(rustblade_laravel::RustBladeServiceProvider);
@@ -211,7 +212,12 @@ fn configure() -> ApplicationBuilder {
 }
 ```
 
-Templates can use Laravel's helpers and directives: `@csrf`, `@method`, `@error`, `@vite`, `old()`, `url()`, `asset()`, `config()`, and `route()` for named routes. The README lists them, with how `@can` and `@auth` get their answers from Laravel Rust's policies.
+```rust,ignore
+// Then anywhere — in a controller, for example — with nothing more to register:
+view("users.index", data! { users })   // resources/views/users/index.blade.rs
+```
+
+Templates can use Laravel's helpers and directives: `@csrf`, `@method`, `@error`, `@session`, `@vite`, `old()`, `url()`, `asset()`, `config()`, and `route()` for named routes. The README lists them, with how `@can` and `@auth` get their answers from Laravel Rust's policies.
 
 ### Axum and Actix Web
 

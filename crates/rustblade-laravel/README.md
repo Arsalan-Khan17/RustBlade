@@ -9,7 +9,7 @@ rustblade-laravel = "0.8"
 
 ## Setup
 
-Register the service provider:
+Register the service provider **once** — then every `view(..)` call renders `.blade.rs` views, just like Blade in PHP Laravel, with nothing more to wire up:
 
 ```rust,no_run
 use laravel::Application;
