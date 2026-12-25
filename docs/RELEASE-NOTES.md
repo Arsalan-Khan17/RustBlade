@@ -1,3 +1,17 @@
+# RustBlade 0.8.0 — release notes
+
+**Released 2026-12-25.** Still 0.x: the API may change before 1.0 (`docs/ROADMAP.md`). Template output is unchanged from 0.7.1.
+
+```toml
+rustblade = "0.8"
+```
+
+- **`attributes.prepends(value)` now works in compiled templates** (`view!`, `#[derive(Template)]`), matching the runtime engine and Blade. Chain `merge` to combine a prepended default with plain ones: `attributes.merge([("id", "x")]).merge([("data-controller", attributes.prepends("profile"))])`.
+- **`@json`/`@js` with extra arguments give a clear error** (no flags or depth; the script-safe escaping is always on), and `rustblade migrate`'s `@lang` message points at the `__` helper. A view that `@extends` can't be `@included`, by decision — both documented in `docs/COMPATIBILITY.md` §4.
+- **Under the hood:** the Laravel comparison now cross-checks `route()`, `@csrf`, `old()`, `@error`, `@session` and `@fragment` (523 cases); every compiled construct has a compiled-vs-runtime equivalence test; the benchmark baseline was refreshed for 0.7's code. No template renders differently.
+
+The full list is in `CHANGELOG.md`.
+
 # RustBlade 0.7.1 — release notes
 
 **Released 2026-12-23.** A security release for 0.7.0; template output is unchanged.

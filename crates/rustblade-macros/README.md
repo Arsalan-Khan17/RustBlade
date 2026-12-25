@@ -6,7 +6,7 @@ The `view!` and `#[derive(Template)]` macros for [RustBlade](https://crates.io/c
 
 ```toml
 [dependencies]
-rustblade = { version = "0.7", features = ["derive"] }
+rustblade = { version = "0.8", features = ["derive"] }
 ```
 
 ```rust,ignore
