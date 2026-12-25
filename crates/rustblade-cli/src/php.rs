@@ -410,6 +410,16 @@ fn rust_equivalent(name: &str, args: &[String], target: Target) -> Option<Result
         "str_contains" => two("contains"),
         "str_starts_with" => two("starts_with"),
         "str_ends_with" => two("ends_with"),
+        // `in_array($needle, $haystack)` → `haystack.contains(&needle)`, in compiled templates
+        // only: the runtime expression language has no `contains` on lists. PHP's optional
+        // third `$strict` argument changes the comparison, so a 3-argument call stays manual.
+        "in_array" if compiled => match args {
+            [needle, haystack] => Ok(format!("{}.contains(&{needle})", receiver(haystack))),
+            _ => Err(format!(
+                "`in_array()` converts with two arguments (Rust's `contains` compares strictly); `in_array()` with {} needs manual work",
+                args.len()
+            )),
+        },
         "str_replace" => match args {
             [search, replace, subject] if literal_text(search).is_some_and(|t| !t.is_empty()) => {
                 Ok(format!("{}.replace({search}, {replace})", receiver(subject)))
@@ -1767,6 +1777,11 @@ mod compiled_tests {
             ("empty($items)", "items.is_empty()"),
             ("number_format($x, 2, '.', '')", r#"format!("{:.2}", x)"#),
             ("implode(', ', $tags)", r#"tags.join(", ")"#),
+            ("in_array($id, $selectedTags)", "selectedTags.contains(&id)"),
+            (
+                "in_array($tag->id(), $selected)",
+                "selected.contains(&tag.id())",
+            ),
             (
                 "$attributes->class(['badge', 'warn' => $tone === 'warn'])->merge(['role' => 'alert'])",
                 r#"attributes.class([("badge", true), ("warn", tone == "warn")]).merge([("role", "alert")])"#,

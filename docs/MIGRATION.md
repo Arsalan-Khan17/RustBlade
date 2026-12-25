@@ -53,6 +53,7 @@ Every converted expression is re-parsed with RustBlade's own expression parser b
 | `strtoupper`, `strtolower` | `to_ascii_uppercase()`, `to_ascii_lowercase()` (since PHP 8.2 they change only ASCII letters, as these do) |
 | `mb_strtoupper`, `mb_strtolower` | `to_uppercase()`, `to_lowercase()` |
 | `str_contains`, `str_starts_with`, `str_ends_with`, `str_replace('literal', $r, $s)` | `contains`, `starts_with`, `ends_with`, `s.replace('literal', r)` |
+| `in_array($needle, $haystack)` | `haystack.contains(&needle)` (compiled templates only — the runtime expression language has no list `contains`; a third `$strict` argument stays manual) |
 | `abs($x)` | `x.abs()` |
 | `json_encode` | `json` |
 | `asset()`, `config()` | the same helpers (`rustblade-laravel` registers them; `config` reads `app.name`, `app.url`, `app.env` and `app.debug`, or returns the default) |
