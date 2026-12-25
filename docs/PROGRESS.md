@@ -1,5 +1,29 @@
 # RustBlade Progress Log
 
+## Release 0.8.0
+
+**Date:** 2026-12-25
+
+**Status:** Published.
+- **crates.io:** all seven crates at 0.8.0, published from a clean clone of the merge commit `b5a788b`.
+- **Tag:** `v0.8.0`. The `Release` workflow created the GitHub release from the changelog section.
+
+**What the 0.8 cycle delivered** (all merged before the release):
+- **C1 — the last Blade differences decided** (`docs/COMPATIBILITY.md` §4): compiled `attributes.prepends`; `rustblade migrate`'s `@lang` message points at the `__` helper; `@json`/`@js` give a clear error for flags/depth (unsupported, by decision); a view that `@extends` can't be `@included` (kept, Blade's own behaviour is fragile).
+- **C3 — the Laravel comparison widened**: `route()`, `@csrf`, `old()`, `@error`, `@session` and `@fragment` are cross-checked (523 cases, 505 byte-identical); `@vite` stays Rust-only (needs a build manifest). Every compiled construct now has a compiled-vs-runtime equivalence test.
+- **Step 5 — re-measured**: the benchmark baseline was refreshed on 0.7's code (the 0.5 baseline was stale; 0.7's Blade-correctness work cost ~13–19% on warm runtime paths). The laravel.io `--compiled` count was confirmed stable (383, no regression; the "337" was a mid-0.4-development figure).
+- **Step 1 — review**: the owner accepted the AI review rounds for now; it is not independent (open until a human who didn't write RustBlade reviews both modes).
+
+**Pre-release checkpoint:** the full scheduled run passed — 7/7 fuzz targets, the Laravel conformance comparison, and the build against the newest Laravel Rust. No open findings.
+
+**Checked from outside the repository:** a new project depending on `rustblade = "=0.8.0"` (feature `derive`) rendered a runtime template (`<h1>&lt;x&gt;</h1>`) and the new compiled `attributes.prepends` (`<div data-controller="profile extra"></div>`).
+
+**Template output is unchanged from 0.7.1.**
+
+**Next:** revoke the crates.io token. Then `1.0.0-rc.1` — freeze the template language — when the owner decides.
+
+---
+
 ## Release 0.7.1 (security)
 
 **Date:** 2026-12-23
