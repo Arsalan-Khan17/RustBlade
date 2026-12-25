@@ -864,16 +864,24 @@ Nine constructs had exact equivalents. `$user->fullName()` did not, because it c
 
 ## Laravel Rust
 
-Add `rustblade-laravel` and register its provider; `.blade.rs` views then render through `view(..)` beside your existing `.html` MiniJinja views:
+Register the provider **once**, and from then on every `.blade.rs` view renders through the framework's normal `view(..)` — just like Blade in PHP Laravel, beside your existing `.html` MiniJinja views. There is nothing else to wire up per view.
 
 ```rust
+// Once, where your application registers its providers:
 Application::configure()
     .with_providers(|providers| {
         providers.add(rustblade_laravel::RustBladeServiceProvider);
     })
 ```
 
-See `examples/laravel-rust` (`cargo run -p rustblade-example-laravel -- serve`). The adapter needs Rust 1.99, as Laravel Rust does. It targets Laravel Rust 0.2 (RustBlade 0.3 targeted 0.1).
+```rust
+// Then anywhere — a controller, say — exactly as you'd call Blade:
+view("users.index", data! { users })   // renders resources/views/users/index.blade.rs
+```
+
+That one registration gives every view Laravel Rust's view finder (including package namespaces and `vendor/` overrides), shared/request/view data in Laravel's order of precedence, sessions, fragments (`view(..).fragment("results")`), hot reload, and the framework helpers and directives: `@csrf`, `@method`, `@error`, `@session`, `@vite`, `old(..)`, `url(..)`, `asset(..)`, `config(..)` and `route(..)` (named routes, mapped to your handlers). When a view exists as both `.blade.rs` and `.html`, the `.blade.rs` one wins.
+
+See `examples/laravel-rust` (`cargo run -p rustblade-example-laravel -- serve`) for a full application. The adapter needs Rust 1.99, as Laravel Rust does. It targets Laravel Rust 0.2 or 0.3 (RustBlade 0.3 targeted 0.1).
 
 ## Axum and Actix Web
 
