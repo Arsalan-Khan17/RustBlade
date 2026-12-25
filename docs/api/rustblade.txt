@@ -23,8 +23,9 @@ pub fn rustblade::compiled::Attributes::except(&self, &[&str]) -> Self
 pub fn rustblade::compiled::Attributes::get(&self, &str) -> core::option::Option<&rustblade::compiled::AttrValue>
 pub fn rustblade::compiled::Attributes::has(&self, &str) -> bool
 pub fn rustblade::compiled::Attributes::is_empty(&self) -> bool
-pub fn rustblade::compiled::Attributes::merge<I, V>(&self, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = (&'static str, V)>, V: rustblade::compiled::ToAttrValue
+pub fn rustblade::compiled::Attributes::merge<I, V>(&self, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = (&'static str, V)>, V: MergeDefault
 pub fn rustblade::compiled::Attributes::only(&self, &[&str]) -> Self
+pub fn rustblade::compiled::Attributes::prepends<V: rustblade::compiled::ToAttrValue>(&self, V) -> rustblade::compiled::Prepend
 impl rustblade::compiled::IsHtml for rustblade::compiled::Attributes
 pub fn rustblade::compiled::Attributes::write_html(&self, &mut alloc::string::String)
 pub struct rustblade::compiled::EscapedText(_)
@@ -62,6 +63,7 @@ pub rustblade::compiled::Loop::remaining: usize
 pub struct rustblade::compiled::Model(_)
 impl rustblade::compiled::RouteArg for rustblade::compiled::Model
 pub fn rustblade::compiled::Model::to_route_value(&self) -> rustblade_core::value::Value
+pub struct rustblade::compiled::Prepend(_)
 pub struct rustblade::compiled::RouteUrl(_)
 impl rustblade::compiled::RouteUrl
 pub fn rustblade::compiled::RouteUrl::into_result(self) -> core::result::Result<alloc::string::String, alloc::string::String>

@@ -1,6 +1,6 @@
 # RustBlade roadmap: to 1.0
 
-**First written:** 2026-12-03, the day 0.1.0 was published. **Updated:** 2026-12-25, for 0.7.1 and the review decision in step 1.
+**First written:** 2026-12-03, the day 0.1.0 was published. **Updated:** 2026-12-25, for 0.7.1, the review decision in step 1, and two 0.8 step-4 items (compiled `prepends`, the `@lang` migrate message).
 **Status:** a plan, not a commitment.
 - Each release lists acceptance tests. A release ships only when they pass.
 - Owner decisions carry a recommendation. Until the owner decides, the plan follows the recommendation.
@@ -204,12 +204,12 @@ Planned 2026-12-16, after 0.7.0. Fixes that don't break anything may ship as 0.7
    - **The work:** give the Laravel side of `tests/laravel-conformance` a session, validation errors and named routes, and the RustBlade side the same helpers, then add cases. `@fragment` is compared through `View::fragment` on both sides.
    - **Also:** check that the compiled-mode equivalence tests cover every compiled construct, and add the missing ones.
 4. **The remaining differences from Blade: support each, or keep it with a stated reason** (C1). From the 2026-12-16 review:
-   - `attributes.prepends(…)` in compiled templates (runtime only in 0.7);
-   - `@json(value, flags, depth)`: Blade passes PHP's `JSON_*` constants; decide a Rust-style form, or keep refusing;
-   - an included view that `@extends` a layout: Blade allows it, with sections shared with the page; support it, or keep the error with that reason;
-   - `attributes.filter(…)` needs closures in the expression language, which runtime templates don't have: likely stays unsupported;
-   - a class listed both with and without a key prints once, because a map literal can't hold a key twice: stays documented unless `@class` takes a list form;
-   - `rustblade migrate`'s message for `@lang` still says translations "aren't supported yet"; it should point at the `__` helper, as the engine's error does.
+   - ~~`attributes.prepends(…)` in compiled templates~~ **done (2026-12-25):** compiled `Attributes` has `prepends`, mirroring the runtime engine; chain `merge` to combine a prepended default with plain ones (a Rust array is one type). `compiled.rs::prepends_appends_to_a_default_in_compiled_templates`.
+   - ~~`rustblade migrate`'s `@lang` message~~ **done (2026-12-25):** it now points at the `__` helper, matching the engine's parse error.
+   - `@json(value, flags, depth)`: Blade passes PHP's `JSON_*` constants; decide a Rust-style form, or keep refusing. **Prep:** `@json` ignores flags today; the common real uses are `JSON_PRETTY_PRINT` and the script-safe hex flags (already always on). Likely answer: keep refusing a numeric-flags form (no PHP constants in RustBlade) and, if wanted, add a named option such as `@json(value, pretty)`; decide before building.
+   - an included view that `@extends` a layout: Blade allows it, with sections shared with the page; support it, or keep the error with that reason. **Prep:** the runtime renders an include as its own view with the caller's data; sharing a layout's section stack across the include boundary is the real work. Decide whether it's worth it, or document the error.
+   - `attributes.filter(…)` needs closures in the expression language, which runtime templates don't have: likely stays unsupported (keep documented).
+   - a class listed both with and without a key prints once, because a map literal can't hold a key twice: stays documented unless `@class` takes a list form.
 5. **Measure again:** find why laravel.io's `--compiled` count rose from 337 (0.4.0) to 383, re-count what blocks migration, and re-run the benchmarks on 0.7's code.
 6. **Freeze the template language and publish `1.0.0-rc.1`** (0.7 step 4): after the freeze, only bug fixes until 1.0; anything new waits for 1.1. Invite the migration of at least one real application (C5, **the owner's**).
 
