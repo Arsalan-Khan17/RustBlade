@@ -404,6 +404,50 @@ fn each_env_and_stop_match_the_runtime_engine() {
     );
 }
 
+/// The constructs that have no data-expression form of their own, so they compile the same way
+/// they parse: `@verbatim`, `@@`, `@{{ }}`, `{{-- --}}`, the remaining boolean attributes
+/// (`@selected`, `@required`, `@readonly`), and `@prepend`/`@prependOnce`. They render as the
+/// runtime engine renders them (the compiled-mode equivalence audit, C3).
+#[test]
+fn verbatim_escapes_boolean_attributes_and_prepends_match_the_runtime_engine() {
+    let a = true;
+    let b = false;
+    let compiled = rustblade::view!("extras", root = "tests/compiled", a, b);
+    let expected = runtime("compiled-runtime")
+        .render("extras", &context! { a => a, b => b })
+        .unwrap();
+    // The audit's point: compiled output equals the runtime engine's, byte for byte.
+    assert_eq!(compiled, expected);
+    // @verbatim keeps its content literal; @@ and @{{ }} escape Blade syntax; a comment is gone.
+    assert!(
+        compiled.contains("{{ keep }} @at "),
+        "verbatim: {compiled:?}"
+    );
+    assert!(compiled.contains("@bang"), "@@: {compiled:?}");
+    assert!(
+        compiled.contains("{{ mustache }}"),
+        "@{{{{ }}: {compiled:?}"
+    );
+    assert!(
+        !compiled.contains("hidden") && compiled.contains("shown"),
+        "comment: {compiled:?}"
+    );
+    // The remaining boolean attributes: true prints the name, false omits it.
+    assert!(
+        compiled.contains("<option selected>o</option>"),
+        "selected: {compiled:?}"
+    );
+    assert!(
+        compiled.contains("<input required >"),
+        "required/readonly: {compiled:?}"
+    );
+    // @prepend and @prependOnce feed @stack, newest first (prependOnce was added last).
+    assert!(
+        compiled.contains("<b>once</b>\n<i>first</i>"),
+        "prepends: {compiled:?}"
+    );
+}
+
 /// `@aware` and slot attributes (0.4) render as the runtime engine renders them.
 #[test]
 fn aware_and_slot_attributes_match_the_runtime_engine() {
