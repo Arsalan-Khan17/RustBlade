@@ -477,7 +477,7 @@ Data: `name => "Ada"`. Rendering `profile`:
 </section>
 ```
 
-Attributes that are not `@props` stay in `attributes`; `class` and `style` merge with defaults as in Blade. `:name="expr"` passes any value instead of a string. Slot content renders in the caller's scope, which is why `{{ name }}` works inside `<x-alert>`. A component's view sees only its own attributes, props and slots.
+Attributes that are not `@props` stay in `attributes`; `class` and `style` merge with defaults as in Blade, and a default written `attributes.merge({ 'data-controller': attributes.prepends('x') })` is appended to by the caller's value the same way (runtime and compiled templates). `:name="expr"` passes any value instead of a string. Slot content renders in the caller's scope, which is why `{{ name }}` works inside `<x-alert>`. A component's view sees only its own attributes, props and slots.
 
 <!-- example: aware -->
 ### `@aware`
