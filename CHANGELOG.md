@@ -11,6 +11,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ### Changed
 
 - **`rustblade migrate`'s message for `@lang`, `@choice` and `@endlang`** now points at the `__` helper (`register a __ helper and write {{ __('messages.welcome') }}`), matching the engine's parse error, instead of saying translations "aren't supported yet".
+- **`@json` and `@js` with extra arguments give a clear error** ("`@json` takes one value, not 2 (RustBlade's `@json` has no flags or depth)") instead of the generic "unexpected `,`". RustBlade's `@json`/`@js` always use Laravel's script-safe `JSON_HEX_*` escaping and support no flags or depth, by decision (`docs/COMPATIBILITY.md` §4). A view that `@extends` a layout still can't be `@included`, by decision — Blade allows it but behaves inconsistently; both are documented there.
 
 ## [0.7.1] - 2026-12-23
 

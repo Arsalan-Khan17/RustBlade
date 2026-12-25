@@ -236,6 +236,44 @@ impl<'s> Parser<'s> {
         self.recover(Err(error), || args)
     }
 
+    /// `@json(value)` / `@js(value)`: one value, no flags or depth. RustBlade's `@json` and
+    /// `@js` always use the script-safe escaping Laravel's `JSON_HEX_*` flags give, so there is
+    /// no flags argument to pass; `JSON_PRETTY_PRINT` and a depth aren't supported (decision;
+    /// `docs/COMPATIBILITY.md`). Extra arguments are an error that says so, instead of the
+    /// generic "unexpected `,`".
+    fn json_argument(&self, token: &Token) -> Result<Expr, Diagnostic> {
+        let name = self.name(token);
+        let Some(args) = token.args else {
+            return self.recover(
+                Err(Diagnostic::syntax(
+                    format!("`@{name}` needs a value"),
+                    token.span,
+                )),
+                || placeholder(token.span),
+            );
+        };
+        let parsed = self.recover(parse_arguments(self.source, args), || {
+            vec![placeholder(args)]
+        })?;
+        if parsed.len() > 1 {
+            let error = Diagnostic::syntax(
+                format!(
+                    "`@{name}` takes one value, not {} (RustBlade's `@{name}` has no flags or depth)",
+                    parsed.len()
+                ),
+                token.span,
+            )
+            .with_help(format!(
+                "drop the flags: `@{name}` always uses the script-safe escaping Laravel's `JSON_HEX_*` flags give, and `JSON_PRETTY_PRINT` and a depth aren't supported (`rustblade migrate` drops them)"
+            ));
+            return self.recover(Err(error), || parsed.into_iter().next().unwrap());
+        }
+        Ok(parsed
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| placeholder(args)))
+    }
+
     fn line(&self, span: Span) -> usize {
         locate(self.source, span.start).line
     }
@@ -568,11 +606,11 @@ impl<'s> Parser<'s> {
                 })
             }
             "json" => Ok(Node::Json {
-                expr: self.expression(token)?,
+                expr: self.json_argument(token)?,
                 span,
             }),
             "js" => Ok(Node::Js {
-                expr: self.expression(token)?,
+                expr: self.json_argument(token)?,
                 span,
             }),
             "method" => Ok(Node::Method {
@@ -1442,6 +1480,28 @@ mod tests {
         assert!(matches!(&nodes[2], Node::Text(span) if text(source, *span) == "</p>"));
         assert!(
             matches!(&nodes[3], Node::Echo { expr: Expr::Var { name, .. }, raw: true, .. } if name == "body")
+        );
+    }
+
+    #[test]
+    fn json_and_js_take_one_value_and_no_flags() {
+        assert!(parse("@json(data)").is_ok());
+        assert!(parse("@js(data)").is_ok());
+        let error = parse("@json(data, 0)").unwrap_err();
+        assert_eq!(
+            error.message,
+            "`@json` takes one value, not 2 (RustBlade's `@json` has no flags or depth)"
+        );
+        assert!(
+            error
+                .help
+                .as_deref()
+                .unwrap_or("")
+                .contains("drop the flags")
+        );
+        assert_eq!(
+            parse("@js(data, 0, 512)").unwrap_err().message,
+            "`@js` takes one value, not 3 (RustBlade's `@js` has no flags or depth)"
         );
     }
 
