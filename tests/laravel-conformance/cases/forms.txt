@@ -1,0 +1,21 @@
+@csrf, old(), @error and @session, using the host's session helpers. The session fixture (a
+fixed CSRF token, a `status` value, old input and an error bag) is set up on both sides.
+
+=== csrf
+<form>@csrf</form>
+=== csrf-token
+<meta name="csrf" content="{{ csrf_token() }}">
+=== old-present
+<input name="name" value="{{ old('name') }}">
+=== old-default
+<input name="x" value="{{ old('missing', 'default') }}">
+=== old-dotted
+<input value="{{ old('nested.city') }}">
+=== error-present
+@error('email')<span>{{ $message }}</span>@else<span>ok</span>@enderror
+=== error-absent
+@error('name')<span>{{ $message }}</span>@else<span>ok</span>@enderror
+=== session-present
+@session('status')<p>{{ $value }}</p>@endsession
+=== session-absent
+@session('nope')<p>{{ $value }}</p>@else<p>none</p>@endsession

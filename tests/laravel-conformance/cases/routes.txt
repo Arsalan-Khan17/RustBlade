@@ -1,0 +1,19 @@
+route(): named routes with positional, named and query parameters, and the relative form.
+The routes and their root are registered on both sides (render.php and the runner).
+
+=== basic
+<a href="{{ route('articles') }}">all</a>
+=== named-param {"id": 5}
+<a href="{{ route('articles.show', ['article' => $id]) }}">show</a>
+=== scalar-param {"id": 5}
+<a href="{{ route('articles.show', $id) }}">show</a>
+=== relative {"id": 5}
+<a href="{{ route('articles.show', $id, false) }}">show</a>
+=== query {"id": 5}
+<a href="{{ route('articles.show', ['article' => $id, 'ref' => 'home']) }}">show</a>
+=== optional-given {"tag": "rust", "page": 2}
+<a href="{{ route('tags', ['tag' => $tag, 'page' => $page]) }}">tag</a>
+=== optional-missing {"tag": "rust"}
+<a href="{{ route('tags', ['tag' => $tag]) }}">tag</a>
+=== two-params {"user": 7, "post": 3}
+<a href="{{ route('posts.show', ['user' => $user, 'post' => $post]) }}">post</a>
