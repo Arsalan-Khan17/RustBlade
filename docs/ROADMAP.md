@@ -1,6 +1,6 @@
 # RustBlade roadmap: to 1.0
 
-**First written:** 2026-12-03, the day 0.1.0 was published. **Updated:** 2026-12-23, for 0.7.1.
+**First written:** 2026-12-03, the day 0.1.0 was published. **Updated:** 2026-12-25, for 0.7.1 and the review decision in step 1.
 **Status:** a plan, not a commitment.
 - Each release lists acceptance tests. A release ships only when they pass.
 - Owner decisions carry a recommendation. Until the owner decides, the plan follows the recommendation.
@@ -196,7 +196,8 @@ Planned 2026-12-14, after 0.6.0. Each step starts from what exists today, measur
 
 Planned 2026-12-16, after 0.7.0. Fixes that don't break anything may ship as 0.7.x patches on the way; the phase ends with 0.8.0 and then `1.0.0-rc.1`.
 
-1. **The independent security review** (0.7 step 2). The packet is ready (`docs/SECURITY-REVIEW.md`). Who reviews is **the owner's decision**. Findings go in `docs/SECURITY.md` and are fixed or documented.
+1. **The security review** (0.7 step 2). The packet is ready (`docs/SECURITY-REVIEW.md`). Findings go in `docs/SECURITY.md` and are fixed or documented.
+   - **Owner decision, 2026-12-25:** no independent human reviewer is available, so the two AI review rounds (`docs/SECURITY.md` §15, §16) stand as this step for now. This is accepted as sufficient to proceed, **not** as independent: the code and the reviews share an author and so share blind spots. The step stays open — if a reviewer who didn't write RustBlade becomes available before 1.0, it should still happen, and C4 is not fully met until it does.
 2. **A release cycle of clean fuzzing** (0.7 step 3): nightly runs of the 7 targets, started 2026-12-15, with no open finding at 0.8.0.
 3. **C3: cover every supported row in the Laravel comparison.**
    - **Today:** `@csrf`, `@error`, `@session`, `@vite`, `old()`, `route()` and `@fragment` are tested in Rust only.
