@@ -4,6 +4,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed
+
+- **`rustblade migrate --compiled` converts `in_array($needle, $haystack)`** to `haystack.contains(&needle)`. (Runtime templates still flag it: the expression language has no list `contains`. A third `$strict` argument stays manual.)
+
 ## [0.8.0] - 2026-12-25
 
 The 0.8 cycle: the last Blade differences decided, the Laravel comparison and compiled-equivalence coverage widened, the benchmark baseline refreshed. Template output is unchanged from 0.7.1.
