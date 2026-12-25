@@ -1,0 +1,15 @@
+@fragment: rendered inline in the whole view, and extracted on its own (View::fragment on the
+Laravel side, RenderRequest::fragment on the RustBlade side, selected by a `__fragment` key).
+
+=== inline {"items": ["a", "b"]}
+before
+@fragment('list')
+<ul>@foreach($items as $i)<li>{{ $i }}</li>@endforeach</ul>
+@endfragment
+after
+=== extracted {"items": ["a", "b"], "__fragment": "list"}
+before
+@fragment('list')
+<ul>@foreach($items as $i)<li>{{ $i }}</li>@endforeach</ul>
+@endfragment
+after

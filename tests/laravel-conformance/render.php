@@ -20,6 +20,29 @@ Illuminate\Support\Facades\Blade::directive('title', fn ($expression) => "<?php 
 Illuminate\Support\Facades\Blade::directive('shout', fn ($expression) => "<?php echo e(strtoupper($expression) . '!'); ?>");
 // A custom condition (`Blade::if`); the runner registers the same with `if_directive`.
 Illuminate\Support\Facades\Blade::if('disk', fn ($name, $fallback = null) => $name === 'local' || $fallback === 'local');
+// Named routes (`route()`): a fixed root and a few routes. The RustBlade runner registers the
+// same names and URIs with the same root, so the URLs match.
+Illuminate\Support\Facades\URL::forceScheme('https');
+Illuminate\Support\Facades\URL::forceRootUrl('https://example.com');
+$router = app('router');
+$router->get('/articles', fn () => '')->name('articles');
+$router->get('/articles/{article}', fn () => '')->name('articles.show');
+$router->get('/tags/{tag}/{page?}', fn () => '')->name('tags');
+$router->get('/users/{user}/posts/{post}', fn () => '')->name('posts.show');
+$router->getRoutes()->refreshNameLookups();
+// A session with a fixed CSRF token, a `status` value and old input, plus a shared error bag,
+// so `@csrf`, `@session`, `old()` and `@error` render deterministically. The RustBlade runner
+// registers helpers (`csrf_token`, `csrf_field`, `session`, `old`, `error`) that return the
+// same values.
+$session = app('session')->driver();
+$session->start();
+$session->put('_token', 'TESTTOKEN123');
+$session->put('status', 'Saved <b>ok</b>');
+$session->put('_old_input', ['name' => 'Ada & co', 'nested' => ['city' => 'Oslo']]);
+app('request')->setLaravelSession($session);
+$errors = new Illuminate\Support\ViewErrorBag;
+$errors->put('default', new Illuminate\Support\MessageBag(['email' => ['The email is invalid.']]));
+app('view')->share('errors', $errors);
 @mkdir($out, 0777, true);
 foreach (glob("$data_dir/*.json") as $file) {
     $name = basename($file, '.json');
@@ -31,13 +54,18 @@ foreach (glob("$data_dir/*.json") as $file) {
         $data = json_decode(file_get_contents($file), true);
     }
     unset($data['__arrays']);
+    // `__fragment` renders only that `@fragment(...)`, as `View::fragment` does; the RustBlade
+    // runner renders the same fragment.
+    $fragment = $data['__fragment'] ?? null;
+    unset($data['__fragment']);
     // Each case starts from a clean view factory: a case that fails inside a loop would
     // otherwise leave its `$loop` behind for the next (flushState doesn't reset loops).
     $view = app('view');
     $view->flushState();
     (fn () => $this->loopsStack = [])->call($view);
     try {
-        $html = view("cases.$name", $data)->render();
+        $rendered = view("cases.$name", $data);
+        $html = $fragment === null ? $rendered->render() : $rendered->fragment($fragment);
     } catch (Throwable $e) {
         $html = 'ERROR: ' . get_class($e) . ': ' . $e->getMessage();
     }
