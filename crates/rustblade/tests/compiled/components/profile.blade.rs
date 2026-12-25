@@ -1,0 +1,1 @@
+<div {{ attributes.merge([("id", "x")]).merge([("data-controller", attributes.prepends("profile-controller"))]) }}></div>

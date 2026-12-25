@@ -217,7 +217,8 @@ fn unsupported(lower: &str) -> Option<&'static str> {
             "this runs PHP, which RustBlade can't; move the logic to Rust and pass the result in the context"
         }
         "lang" | "endlang" | "choice" => {
-            "translation directives aren't supported yet; translate in Rust or register a helper"
+            "translations aren't in RustBlade 1.0: register a `__` helper with `Builder::helper` \
+             and write `{{ __('messages.welcome') }}`, as the engine's error says"
         }
         "dd" | "dump" => "debugging directives aren't supported; remove them",
         "includeisolated" | "extendsfirst" | "context" | "endcontext" | "hasstack" | "elsepush"
@@ -1115,6 +1116,23 @@ mod tests {
                 (3, Severity::Manual),
                 (3, Severity::Warning)
             ]
+        );
+    }
+
+    #[test]
+    fn lang_points_at_the_underscore_helper() {
+        // The message matches the engine's parse error, not "aren't supported yet".
+        let migration = migrate("@lang('messages.welcome')");
+        assert_eq!(migration.issues.len(), 1);
+        let message = &migration.issues[0].message;
+        assert!(message.contains("__"), "{message}");
+        assert!(message.contains("__('messages.welcome')"), "{message}");
+        assert!(!message.contains("aren't supported yet"), "{message}");
+        // The directive is kept verbatim behind a TODO comment.
+        assert!(
+            migration.output.contains("@lang('messages.welcome')"),
+            "{}",
+            migration.output
         );
     }
 

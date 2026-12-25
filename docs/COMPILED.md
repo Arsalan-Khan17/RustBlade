@@ -116,7 +116,8 @@ The equivalence tests in `crates/rustblade/tests/compiled.rs` render the same pa
   - a quoted attribute (`kind="error"`, `title="Hi {{ name }}"`) is a `rustblade::compiled::EscapedText`: the text as written with each echo escaped, as Blade passes it (0.7). It derefs to `str` and compares with strings (`kind == "error"`); `{{ title }}` escapes it again and `{!! title !!}` prints it as it is, as on a Laravel page;
   - `:prop="expr"` has the expression's type;
   - a bare `disabled` is `true`.
-- **Other attributes go into `attributes`** (an `Attributes`), which prints with Blade's rules and has `merge`, `class`, `only`, `except`, `get`, `has` and `is_empty`. These are Rust names; their arguments are Rust arrays of tuples: `merge([("class", "btn")])`.
+- **Other attributes go into `attributes`** (an `Attributes`), which prints with Blade's rules and has `merge`, `prepends`, `class`, `only`, `except`, `get`, `has` and `is_empty`. These are Rust names; their arguments are Rust arrays of tuples: `merge([("class", "btn")])`.
+  - **`prepends`** marks a `merge` default as Blade's `$attributes->prepends(value)`, so the caller's value is appended to it (`value given`) instead of replacing it, as `class` is: `merge([("data-controller", attributes.prepends("profile"))])`. Because a Rust array is one type, mix a prepended default with plain ones by chaining: `merge([("id", "x")]).merge([("data-controller", attributes.prepends("profile"))])`.
 - **Slots:**
   - `slot` is the content, as trusted `Html`, trimmed as in Blade;
   - `<x-slot:title>` gives a `title` variable;

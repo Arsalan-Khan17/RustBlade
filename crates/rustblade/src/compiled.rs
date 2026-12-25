@@ -1015,8 +1015,33 @@ impl ToAttrValue for f32 {
     }
 }
 
+/// A `merge` default marked by [`Attributes::prepends`], so the caller's value is appended to
+/// it (`default given`) instead of replacing it, as Blade's `$attributes->prepends(value)` does.
+/// It can't be printed on its own: use it only inside `merge`.
+pub struct Prepend(Option<AttrValue>);
+
+/// A value that can be a `merge` default: any [`ToAttrValue`], or a [`Prepend`] from
+/// [`Attributes::prepends`].
+pub trait MergeDefault {
+    /// The value and whether the caller's value is appended to it rather than replacing it.
+    #[doc(hidden)]
+    fn into_merge_default(self) -> (Option<AttrValue>, bool);
+}
+
+impl<T: ToAttrValue> MergeDefault for T {
+    fn into_merge_default(self) -> (Option<AttrValue>, bool) {
+        (self.to_attr_value(), false)
+    }
+}
+
+impl MergeDefault for Prepend {
+    fn into_merge_default(self) -> (Option<AttrValue>, bool) {
+        (self.0, true)
+    }
+}
+
 /// A component's `attributes`: the attributes that aren't props, with Blade's merge rules and
-/// Rust method names (`merge`, `class`, `only`, `except`, `get`, `has`).
+/// Rust method names (`merge`, `prepends`, `class`, `only`, `except`, `get`, `has`).
 ///
 /// ```
 /// // tests/compiled/docs/components/button.blade.rs:
@@ -1148,8 +1173,9 @@ impl Attributes {
     }
 
     /// Blade's `merge`: `class` and `style` are appended to their defaults (defaults first,
-    /// duplicates dropped, styles ending with `;`); other attributes replace their defaults. The
-    /// defaults come first, in their order, then the remaining attributes.
+    /// duplicates dropped, styles ending with `;`); a default from [`prepends`](Self::prepends)
+    /// is appended the same way; every other attribute replaces its default. The defaults come
+    /// first, in their order, then the remaining attributes.
     ///
     /// ```
     /// // tests/compiled/docs/components/button.blade.rs: ….merge([("type", "button")])
@@ -1164,26 +1190,52 @@ impl Attributes {
     pub fn merge<I, V>(&self, defaults: I) -> Self
     where
         I: IntoIterator<Item = (&'static str, V)>,
-        V: ToAttrValue,
+        V: MergeDefault,
     {
         let mut merged: Vec<(String, AttrValue)> = Vec::new();
+        let mut prepended: Vec<&'static str> = Vec::new();
         for (name, value) in defaults {
-            if let Some(value) = value.to_attr_value() {
+            let (value, prepend) = value.into_merge_default();
+            if prepend {
+                prepended.push(name);
+            }
+            if let Some(value) = value {
                 merged.push((name.to_owned(), value));
             }
         }
         let mut rest = Vec::new();
         for (name, given) in &self.0 {
+            let prepend = prepended.contains(&name.as_str());
             match merged.iter_mut().find(|(n, _)| n == name) {
+                Some((_, default)) if prepend => *default = join_prepend(Some(default), given),
                 Some((_, default)) if name == "class" || name == "style" => {
                     *default = join_css(default, given, name == "style");
                 }
                 Some((_, default)) => *default = given.clone(),
+                None if prepend => rest.push((name.clone(), join_prepend(None, given))),
                 None => rest.push((name.clone(), given.clone())),
             }
         }
         merged.extend(rest);
         Self(merged)
+    }
+
+    /// Marks a `merge` default as Blade's `$attributes->prepends(value)`: the caller's value for
+    /// that attribute is appended to this one (`value given`, a repeated value kept once, empty
+    /// and `"0"` dropped) instead of replacing it, as `class` does.
+    ///
+    /// ```
+    /// // tests/compiled/docs/components/widget.blade.rs:
+    /// // <div {{ attributes.merge([("data-controller", attributes.prepends("profile"))]) }}>
+    /// let html = rustblade::view!(
+    ///     source = r#"<x-widget data-controller="extra" />"#,
+    ///     root = "tests/compiled/docs",
+    /// );
+    /// assert_eq!(html, r#"<div data-controller="profile extra"></div>"#);
+    /// ```
+    #[must_use]
+    pub fn prepends<V: ToAttrValue>(&self, value: V) -> Prepend {
+        Prepend(value.to_attr_value())
     }
 
     /// Blade's `class([...])`: merges the truthy classes as `class` defaults.
@@ -1207,6 +1259,30 @@ impl Attributes {
             .collect();
         self.merge([("class", classes.join(" "))])
     }
+}
+
+/// Blade's prepend merge for a non-class attribute: `implode(' ', array_unique(array_filter([
+/// e($default), $given])))`. A value from a quoted attribute is already escaped (`Markup`); a
+/// plain one is escaped here. The result is escaped text, printed as is.
+fn join_prepend(default: Option<&AttrValue>, given: &AttrValue) -> AttrValue {
+    let escaped = |value: &AttrValue| match value {
+        AttrValue::Markup(markup) => markup.clone(),
+        AttrValue::Text(text) => rustblade_core::escape_html(text),
+        AttrValue::Flag(flag) => {
+            if *flag {
+                "1".to_owned()
+            } else {
+                String::new()
+            }
+        }
+    };
+    let mut parts: Vec<String> = Vec::new();
+    for part in [default.map(escaped).unwrap_or_default(), escaped(given)] {
+        if !part.is_empty() && part != "0" && !parts.contains(&part) {
+            parts.push(part);
+        }
+    }
+    AttrValue::Markup(parts.join(" "))
 }
 
 fn join_css(default: &AttrValue, given: &AttrValue, style: bool) -> AttrValue {

@@ -310,6 +310,34 @@ fn class_and_style_take_rust_tuples() {
     );
 }
 
+/// `attributes.prepends(..)` in compiled templates (0.8): the caller's value is appended to the
+/// default, as Blade's non-class attribute merging does. The expected output matches the runtime
+/// engine's `prepends_appends_to_a_default_as_blade_does` test, which is checked against Laravel.
+#[test]
+fn prepends_appends_to_a_default_in_compiled_templates() {
+    let with_extra = rustblade::view!(
+        source = r#"<x-profile data-controller="extra" id="p" />"#,
+        root = "tests/compiled",
+    );
+    let bare = rustblade::view!(source = "<x-profile />", root = "tests/compiled");
+    let same = rustblade::view!(
+        source = r#"<x-profile data-controller="profile-controller" />"#,
+        root = "tests/compiled",
+    );
+    assert_eq!(
+        with_extra,
+        r#"<div data-controller="profile-controller extra" id="p"></div>"#
+    );
+    assert_eq!(
+        bare,
+        r#"<div data-controller="profile-controller" id="x"></div>"#
+    );
+    assert_eq!(
+        same,
+        r#"<div data-controller="profile-controller" id="x"></div>"#
+    );
+}
+
 /// Regression test: a child's `@push` outside its sections was dropped (0.3.0). Blade runs the
 /// whole child template, in source order, before its layout, and prints its output outside
 /// the sections before the layout's (0.7; checked against Laravel in tests/laravel-conformance).

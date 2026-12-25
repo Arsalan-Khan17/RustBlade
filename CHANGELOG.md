@@ -4,6 +4,14 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- **`attributes.prepends(value)` in compiled templates** (`view!` and `#[derive(Template)]`), matching the runtime engine and Blade: a `merge` default marked with `prepends` is appended to by the caller's value (`value given`, a repeated value kept once) instead of being replaced, as `class` is. Write `attributes.merge([("data-controller", attributes.prepends("profile"))])`; chain `merge` to combine it with plain defaults, since a Rust array is one type.
+
+### Changed
+
+- **`rustblade migrate`'s message for `@lang`, `@choice` and `@endlang`** now points at the `__` helper (`register a __ helper and write {{ __('messages.welcome') }}`), matching the engine's parse error, instead of saying translations "aren't supported yet".
+
 ## [0.7.1] - 2026-12-23
 
 Security fixes from the first round of the 0.8 review (`docs/SECURITY.md` §16). Template output is unchanged.
