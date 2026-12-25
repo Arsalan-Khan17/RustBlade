@@ -1,3 +1,19 @@
+# RustBlade 1.0.0-rc.1 — release notes
+
+**Released 2026-12-25.** The **release candidate for 1.0**. The template language is now **frozen**: from here on, only bug fixes until 1.0.0, and new syntax waits for 1.1. `rustblade`, `rustblade-core`, `rustblade-macros` and `rustblade-cli` are 1.0.0-rc.1; the adapters stay 0.x (`rustblade-axum`, `rustblade-actix`, `rustblade-laravel` 0.9.0, depending on `rustblade` 1.0.0-rc.1). Template output is unchanged from 0.8.0.
+
+```toml
+rustblade = "1.0.0-rc.1"
+# an adapter, if you use one:
+rustblade-axum = "0.9"
+```
+
+- **What to test:** this candidate is for trying RustBlade on a real application before 1.0.0. The API and the template language are what 1.0.0 will ship unless a bug forces a change. Please report anything that would need a breaking change.
+- **No behaviour change from 0.8.0**: the only code change since 0.8.0 is `rustblade migrate --compiled` converting `in_array` to `contains` (`CHANGELOG.md`). The licenses and crate metadata now name the copyright holder.
+- **Versioning:** `rustblade`/`rustblade-cli` reach 1.0 at the final release; `rustblade-core` is internal and versioned in lock-step with `rustblade` (R-3); the adapters stay 0.x and follow their framework (R-4).
+
+The full list is in `CHANGELOG.md`.
+
 # RustBlade 0.8.0 — release notes
 
 **Released 2026-12-25.** Still 0.x: the API may change before 1.0 (`docs/ROADMAP.md`). Template output is unchanged from 0.7.1.

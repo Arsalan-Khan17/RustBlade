@@ -1,6 +1,6 @@
 # RustBlade Compatibility
 
-**Status:** RustBlade 0.8.0 (2026-12-25; template output unchanged since 0.7.0, 2026-12-16). A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
+**Status:** RustBlade 1.0.0-rc.1 (2026-12-25; template output unchanged since 0.7.0, 2026-12-16; the language is frozen for 1.0). A row moves to "Supported" only when a test covers it; the test file is recorded in the last column.
 
 RustBlade is compatible with **Blade syntax**, not with PHP. "Compatible" means a Laravel developer recognises the construct and it behaves as Blade documents, except for the documented differences below.
 
