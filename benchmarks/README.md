@@ -114,7 +114,7 @@ The `Benchmarks` workflow (`.github/workflows/benchmarks.yml`) runs on every pus
 **The remaining spread comes from the CPU model, not chance.** On the Xeon, `includes` took 1.48× MiniJinja's time, against 1.07–1.32× on the AMD runners, and compiled templates were relatively fastest on the EPYC 9V45. Repeating runs on one runner wouldn't narrow this.
 
 **Baseline and threshold:**
-- **Baseline:** `baseline.json` holds, for each benchmark, the median across eight runs (`bench-report --merge`). It was made by the workflow's `noise` mode on 2026-12-06, at commit c181794. That was a second batch of eight runs, after the component change in `docs/PROGRESS.md`.
+- **Baseline:** `baseline.json` holds, for each benchmark, the median across eight runs (`bench-report --merge`). It was remade by the workflow's `noise` mode on 2026-12-25, at commit `05d5933`, for 0.7's code. The 0.5 baseline (2026-12-06, c181794) had gone stale: 0.7's Blade-alignment features — the D-8 whitespace trim on every view, `@stack` timing and component-attribute escaping — raised the warm runtime ratios (`warm/includes` 1.17→1.39, `warm/components` 1.33→1.52, `warm/plain` 1.31→1.48) while `cold/conditionals` fell 1.27→0.94. The compiled-template ratios barely moved.
 - **Threshold:** a check fails if any ratio is more than **1.35×** its baseline.
   - The largest rise of a RustBlade ratio above its eight-run median was 1.29× in the first batch and 1.25× in the second, both for `includes` on the Xeon.
   - So the check catches a change that makes an engine about 35% or more slower relative to MiniJinja, but not smaller regressions; those still need the measurements above.
