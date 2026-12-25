@@ -1,5 +1,28 @@
 # RustBlade Progress Log
 
+## Release 1.0.0-rc.1 (release candidate)
+
+**Date:** 2026-12-25
+
+**Status:** Published. **The template language is frozen for 1.0** — only bug fixes until 1.0.0; new syntax waits for 1.1.
+
+- **crates.io:** published from a clean clone of `cca5453`. Versions (R-3, R-4):
+  - `rustblade`, `rustblade-core`, `rustblade-macros`, `rustblade-cli` → **1.0.0-rc.1** (core is lock-step with `rustblade`);
+  - `rustblade-axum`, `rustblade-actix`, `rustblade-laravel` → **0.9.0** (adapters stay 0.x), depending on `rustblade = "1.0.0-rc.1"`.
+- **Tag:** `v1.0.0-rc.1`. The `Release` workflow created the GitHub release; it is marked **Pre-release**, so 0.8.0 stays "Latest".
+
+**Licenses:** LICENSE-MIT, the LICENSE-APACHE appendix and the crate `authors` now name the copyright holder, **Arsalan Khan**, replacing the `The RustBlade Contributors` placeholder.
+
+**Before publishing:** CI on the release commit was green (benchmark against the refreshed baseline, semver for the 0.8→1.0-rc major jump, public-API listings). A full scheduled run (7 fuzz targets, conformance, newest Laravel Rust) was clean on 2026-12-25. Checked in Docker: `--locked` tests (679), lockfile consistency, `cargo publish --dry-run` of all seven crates with the mixed versions.
+
+**Checked from outside the repository:** a new project depending on `rustblade = "=1.0.0-rc.1"` (feature `derive`) rendered a runtime template (`<h1>&lt;x&gt;</h1>`) and a compiled one (`42`); `rustblade-axum = "=0.9.0"` resolved against `rustblade 1.0.0-rc.1` (the cross-dependency works).
+
+**Template output is unchanged from 0.8.0.** The only code change since 0.8.0 is migrate's `in_array` conversion.
+
+**Next (for 1.0.0):** revoke the crates.io token. Then run the candidate on at least one real application for four weeks (C5, **the owner's**), ideally with the independent human review (0.8 step 1), and publish 1.0.0.
+
+---
+
 ## Release 0.8.0
 
 **Date:** 2026-12-25
