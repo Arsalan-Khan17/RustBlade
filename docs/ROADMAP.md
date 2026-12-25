@@ -210,7 +210,9 @@ Planned 2026-12-16, after 0.7.0. Fixes that don't break anything may ship as 0.7
    - ~~an included view that `@extends` a layout~~ **decided (2026-12-25): keep the error.** Blade allows it but its behaviour is fragile — the included page shares the render's section state, so with sections on both sides Blade itself produces inconsistent output (verified against Laravel 13.46). RustBlade refuses with a clear error rather than replicate that. `COMPATIBILITY.md` §4 item 10; `layouts.rs::a_view_that_extends_a_layout_cannot_be_included`.
    - `attributes.filter(…)` needs closures in the expression language, which runtime templates don't have: likely stays unsupported (keep documented).
    - a class listed both with and without a key prints once, because a map literal can't hold a key twice: stays documented unless `@class` takes a list form.
-5. **Measure again:** find why laravel.io's `--compiled` count rose from 337 (0.4.0) to 383, re-count what blocks migration, and re-run the benchmarks on 0.7's code.
+5. **Measure again:**
+   - ~~Re-run the benchmarks on 0.7's code~~ **done (2026-12-25):** the 0.5 baseline was stale. A fresh 8-runner `noise` baseline (`benchmarks/baseline.json`, commit `05d5933`) shows 0.7's Blade-alignment work raised the warm runtime ratios (`warm/includes` 1.17→1.39, `warm/components` 1.33→1.52, `warm/plain` 1.31→1.48) in exchange for byte-for-byte correctness, while `cold/conditionals` fell to 0.94; compiled templates barely moved. The regression check now compares against current reality.
+   - **Remaining:** find why laravel.io's `--compiled` count rose from 337 (0.4.0) to 383, and re-count what blocks migration.
 6. **Freeze the template language and publish `1.0.0-rc.1`** (0.7 step 4): after the freeze, only bug fixes until 1.0; anything new waits for 1.1. Invite the migration of at least one real application (C5, **the owner's**).
 
 **Acceptance:**
