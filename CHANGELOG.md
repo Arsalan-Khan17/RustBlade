@@ -4,9 +4,14 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] - 2026-12-25
+
+**Release candidate: the template language is frozen for 1.0.** From here on, only bug fixes until 1.0.0; new syntax waits for 1.1. `rustblade`, `rustblade-core`, `rustblade-macros` and `rustblade-cli` go to 1.0.0-rc.1; the adapters stay 0.x (`rustblade-axum`, `rustblade-actix`, `rustblade-laravel` 0.9.0). Template output is unchanged.
+
 ### Changed
 
 - **`rustblade migrate --compiled` converts `in_array($needle, $haystack)`** to `haystack.contains(&needle)`. (Runtime templates still flag it: the expression language has no list `contains`. A third `$strict` argument stays manual.)
+- **Licenses and crate metadata name the copyright holder** (Arsalan Khan), replacing the `The RustBlade Contributors` placeholder.
 
 ## [0.8.0] - 2026-12-25
 
@@ -345,7 +350,8 @@ Found by running RustBlade on laravel.io's views and comparing the output with L
 
 - The parser's directive dispatch grew in Milestone 5 enough that nesting at the limit overflowed a 1 MiB stack in some builds. It is now a thin dispatcher, measured at 751 KiB (debug) at the limit.
 
-[Unreleased]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/Arsalan-Khan17/RustBlade/compare/v1.0.0-rc.1...HEAD
+[1.0.0-rc.1]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.8.0...v1.0.0-rc.1
 [0.8.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.6.0...v0.7.0

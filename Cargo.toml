@@ -16,16 +16,16 @@ members = [
 ]
 
 [workspace.package]
-version = "0.8.0"
+version = "1.0.0-rc.1"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Arsalan-Khan17/RustBlade"
-authors = ["The RustBlade Contributors"]
+authors = ["Arsalan Khan"]
 
 [workspace.dependencies]
-rustblade-core = { path = "crates/rustblade-core", version = "0.8.0" }
-rustblade-macros = { path = "crates/rustblade-macros", version = "0.8.0" }
+rustblade-core = { path = "crates/rustblade-core", version = "1.0.0-rc.1" }
+rustblade-macros = { path = "crates/rustblade-macros", version = "1.0.0-rc.1" }
 indexmap = "2.7"
 serde = "1.0.200"
 thiserror = "2"
