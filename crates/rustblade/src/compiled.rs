@@ -1018,13 +1018,24 @@ impl ToAttrValue for f32 {
 /// A `merge` default marked by [`Attributes::prepends`], so the caller's value is appended to
 /// it (`default given`) instead of replacing it, as Blade's `$attributes->prepends(value)` does.
 /// It can't be printed on its own: use it only inside `merge`.
+///
+/// ```
+/// // tests/compiled/docs/components/widget.blade.rs:
+/// // <div {{ attributes.merge([("data-controller", attributes.prepends("profile"))]) }}>
+/// let html = rustblade::view!(
+///     source = r#"<x-widget data-controller="extra" />"#,
+///     root = "tests/compiled/docs",
+/// );
+/// assert_eq!(html, r#"<div data-controller="profile extra"></div>"#);
+/// ```
 pub struct Prepend(Option<AttrValue>);
 
 /// A value that can be a `merge` default: any [`ToAttrValue`], or a [`Prepend`] from
-/// [`Attributes::prepends`].
+/// [`Attributes::prepends`]. It is glue between those and [`Attributes::merge`]; you never name
+/// it.
+#[doc(hidden)]
 pub trait MergeDefault {
     /// The value and whether the caller's value is appended to it rather than replacing it.
-    #[doc(hidden)]
     fn into_merge_default(self) -> (Option<AttrValue>, bool);
 }
 
