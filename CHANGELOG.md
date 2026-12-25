@@ -4,6 +4,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-25
+
+The 0.8 cycle: the last Blade differences decided, the Laravel comparison and compiled-equivalence coverage widened, the benchmark baseline refreshed. Template output is unchanged from 0.7.1.
+
 ### Added
 
 - **`attributes.prepends(value)` in compiled templates** (`view!` and `#[derive(Template)]`), matching the runtime engine and Blade: a `merge` default marked with `prepends` is appended to by the caller's value (`value given`, a repeated value kept once) instead of being replaced, as `class` is. Write `attributes.merge([("data-controller", attributes.prepends("profile"))])`; chain `merge` to combine it with plain defaults, since a Rust array is one type.
@@ -337,7 +341,8 @@ Found by running RustBlade on laravel.io's views and comparing the output with L
 
 - The parser's directive dispatch grew in Milestone 5 enough that nesting at the limit overflowed a 1 MiB stack in some builds. It is now a thin dispatcher, measured at 751 KiB (debug) at the limit.
 
-[Unreleased]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Arsalan-Khan17/RustBlade/compare/v0.5.0...v0.6.0

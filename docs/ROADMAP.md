@@ -1,6 +1,6 @@
 # RustBlade roadmap: to 1.0
 
-**First written:** 2026-12-03, the day 0.1.0 was published. **Updated:** 2026-12-25, for 0.7.1, the review decision in step 1, and two 0.8 step-4 items (compiled `prepends`, the `@lang` migrate message).
+**First written:** 2026-12-03, the day 0.1.0 was published. **Updated:** 2026-12-25, for the 0.8.0 release (C1, C3 and the step-5 re-measurement).
 **Status:** a plan, not a commitment.
 - Each release lists acceptance tests. A release ships only when they pass.
 - Owner decisions carry a recommendation. Until the owner decides, the plan follows the recommendation.
@@ -14,7 +14,7 @@ These are measured facts. The sources are in `docs/PROGRESS.md`.
 
 | Area | State |
 |---|---|
-| Releases | 0.1.0 (2026-12-03), 0.2.0 and 0.2.1 (2026-12-03), 0.3.0 (2026-12-04), 0.4.0 (2026-12-05), 0.5.0 (2026-12-06), 0.6.0 (2026-12-09), 0.7.0 (2026-12-16), 0.7.1 (2026-12-23, security fixes from the first 0.8 review round). Seven crates on crates.io. |
+| Releases | 0.1.0 (2026-12-03), 0.2.0 and 0.2.1 (2026-12-03), 0.3.0 (2026-12-04), 0.4.0 (2026-12-05), 0.5.0 (2026-12-06), 0.6.0 (2026-12-09), 0.7.0 (2026-12-16), 0.7.1 (2026-12-23, security fixes), 0.8.0 (2026-12-25, the 0.8 cycle: C1, C3 and the step-5 re-measurement). Seven crates on crates.io. |
 | Two template modes | **Runtime templates** (the default): interpreted, with hot reload and framework view loading. **Compiled templates** (0.3, opt-in): `view!` and `#[derive(Template)]` turn a template into Rust at build time, so `{{ }}` takes any Rust expression (R-8, `docs/COMPILED.md`). |
 | Tests | 668 Rust tests in `cargo test --workspace`, doctests included; browser tests on 241 pages (726 checks) in Chromium, Firefox and WebKit; 7 fuzz targets, one of them on the compiled translation. CI runs on every push on 3 operating systems. A scheduled workflow runs fuzzing nightly, and the Laravel comparison and a build against the newest Laravel Rust weekly. |
 | Blade parity | 523 cases rendered by Laravel 13.46 and by RustBlade (latest 2026-12-25): **505 byte-identical**, 12 refused by both engines, and 6 documented differences that protect against injection (`docs/COMPATIBILITY.md` §4a). Since 2026-12-25 the comparison also covers `route()`, `@csrf`, `@error`, `@session`, `old()` and `@fragment`. Only `@vite` stays Rust-only (its output needs a build manifest). |
