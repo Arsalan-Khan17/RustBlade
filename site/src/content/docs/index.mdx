@@ -38,11 +38,12 @@ assert_eq!(html, "<h1>Hello, Taylor</h1>\n");
 RustBlade is built to be a drop-in Blade for [Laravel Rust](https://github.com/laravel/rust-framework). You **register one service provider**, and from then on `view(..)` renders `.blade.rs` views exactly like Blade in PHP Laravel — nothing to wire up per view.
 
 ```rust
-// Once, where your app registers its providers:
+// In your app's ApplicationBuilder setup — the configure() function
+// (e.g. src/lib.rs), where you add providers:
 Application::configure()
     .with_providers(|p| p.add(rustblade_laravel::RustBladeServiceProvider));
 
-// Then anywhere — a controller, say:
+// Then in any route or controller:
 view("users.index", data! { users })   // renders resources/views/users/index.blade.rs
 ```
 
@@ -79,6 +80,8 @@ rustblade = "1.0.0-rc.1"   # release candidate; the template language is frozen 
 
 A bare `cargo add rustblade` installs the current stable **0.8**; the `1.0.0-rc.1` candidate is opt-in while it soaks. See [Getting started](/getting-started/).
 
-:::note[Credit & independence]
-RustBlade is **inspired by [Laravel Blade](https://laravel.com/docs/blade)**, created by [Taylor Otwell](https://github.com/taylorotwell) and the [Laravel](https://laravel.com) community. RustBlade is an **independent, unofficial project** — not affiliated with, endorsed by, or sponsored by Laravel. "Laravel" and "Blade" are used only to describe compatibility; trademarks belong to their owners. See [Acknowledgements](/introduction/#acknowledgements).
-:::
+## Credit & independence
+
+RustBlade is **inspired by [Laravel Blade](https://laravel.com/docs/blade)**, created by [Taylor Otwell](https://github.com/taylorotwell) and the [Laravel](https://laravel.com) community — all credit for Blade's design and developer experience is theirs.
+
+RustBlade is an **independent, unofficial project**. It is **not affiliated with, endorsed by, or sponsored by** Laravel or Taylor Otwell. "Laravel" and "Blade" are used only to describe compatibility; any trademarks belong to their respective owners.

@@ -18,9 +18,40 @@ rustblade = "1.0.0-rc.1"
 
 RustBlade needs Rust 1.85+ (the adapters need more — see [Framework integration](/guides/frameworks/)).
 
-## A first runtime template
+## In a Laravel Rust app (the usual way)
 
-An engine knows where templates live. A view named `users.index` is the file `resources/views/users/index.blade.rs`.
+If you're using [Laravel Rust](https://github.com/laravel/rust-framework), add the adapter and **register the service provider once** — then `view(..)` renders `.blade.rs` views exactly like Blade, with nothing to wire up per view.
+
+```toml
+rustblade-laravel = "0.9"
+```
+
+The registration goes in your application's `ApplicationBuilder` setup — the `configure()` function where you build the app, commonly **`src/lib.rs`** (see `examples/laravel-rust/src/lib.rs` in the repository):
+
+```rust
+use laravel::Application;
+
+// src/lib.rs
+pub fn configure() -> laravel::foundation::ApplicationBuilder {
+    Application::configure()
+        // ...your config and routing...
+        .with_providers(|providers| {
+            providers.add(rustblade_laravel::RustBladeServiceProvider);
+        })
+}
+```
+
+That's it. From then on, in any route or controller:
+
+```rust
+view("users.index", data! { users })   // renders resources/views/users/index.blade.rs
+```
+
+Every view then gets the framework's view finder, data precedence, sessions, fragments, hot reload and the `@csrf` / `@error` / `old()` / `route()` / `@vite` helpers. Full detail: [Framework integration](/guides/frameworks/). (Axum and Actix Web have their own thin adapters — same page.)
+
+## Standalone: a first runtime template
+
+Not using a framework? The engine runs on its own. It knows where templates live; a view named `users.index` is the file `resources/views/users/index.blade.rs`.
 
 ```rust
 use rustblade::{RustBlade, context};
