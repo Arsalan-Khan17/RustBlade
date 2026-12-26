@@ -10,9 +10,7 @@ RustBlade is a [Blade](https://laravel.com/docs/blade)-inspired template engine 
 // RustBlade:  {{ user.name.to_uppercase() }}
 ```
 
-:::note[An independent, unofficial project]
-RustBlade is **inspired by [Laravel Blade](https://laravel.com/docs/blade)** and aims to match its syntax and output. It is **not** an official Laravel project and is **not affiliated with, endorsed by, or sponsored by** Laravel or its creator, [Taylor Otwell](https://github.com/taylorotwell). Blade is part of the [Laravel framework](https://laravel.com), created by Taylor Otwell and the Laravel community. "Laravel" and "Blade" are used here only to describe compatibility; any trademarks belong to their respective owners. See [Acknowledgements](#acknowledgements).
-:::
+> **An independent, unofficial project.** RustBlade is **inspired by [Laravel Blade](https://laravel.com/docs/blade)** and aims to match its syntax and output. It is **not** an official Laravel project and is **not affiliated with, endorsed by, or sponsored by** Laravel or its creator, [Taylor Otwell](https://github.com/taylorotwell). Blade is part of the [Laravel framework](https://laravel.com), created by Taylor Otwell and the Laravel community. "Laravel" and "Blade" are used here only to describe compatibility; any trademarks belong to their respective owners. See [Acknowledgements](#acknowledgements).
 
 ## The idea
 
@@ -25,11 +23,12 @@ Because RustBlade targets Blade's **output**, not PHP, it is checked against a r
 RustBlade is built first as a drop-in Blade for [Laravel Rust](https://github.com/laravel/rust-framework). You **register one service provider**, and from then on `view(..)` renders `.blade.rs` views exactly like Blade in PHP Laravel — nothing to wire up per view:
 
 ```rust
-// Once, at application setup:
+// In your app's ApplicationBuilder setup — the configure() function
+// (e.g. src/lib.rs), where you add providers:
 Application::configure()
     .with_providers(|p| p.add(rustblade_laravel::RustBladeServiceProvider));
 
-// Then anywhere:
+// Then in any route or controller:
 view("users.index", data! { users })   // resources/views/users/index.blade.rs
 ```
 

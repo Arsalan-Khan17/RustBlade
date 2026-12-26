@@ -4,11 +4,11 @@
  * the primary button and focus rings red. We add only a readable red hero
  * title and a faint hero glow on top. */
 
-/* Dark theme (Starlight's default). */
+/* Dark theme (Starlight's default). A saturated red, not pink. */
 :root {
-	--sl-color-accent-low: #470f0a;
-	--sl-color-accent: #f1341f;
-	--sl-color-accent-high: #ffc4bc;
+	--sl-color-accent-low: #4a0f0a;
+	--sl-color-accent: #ef3722;
+	--sl-color-accent-high: #ff8a78;
 }
 
 /* Light theme — a darker red for contrast on white. */
@@ -18,19 +18,26 @@
 	--sl-color-accent-high: #5f130a;
 }
 
-/* Hero title in brand red — a solid, readable accent colour (not a clipped
- * gradient, so it never disappears). `--sl-color-accent-high` is the
- * high-contrast accent: light red on dark, dark red on light. */
+/* Hero title in the vivid Laravel red (solid colour, so it never disappears
+ * and reads as red, not pink). A darker red on the light background. */
 .hero h1 {
-	color: var(--sl-color-accent-high);
+	color: #ff2d20;
 	letter-spacing: -0.02em;
+}
+:root[data-theme='light'] .hero h1 {
+	color: #b4160c;
 }
 
 /* A faint red wash behind the splash hero only. */
 [data-has-hero] main {
 	background: radial-gradient(
 		55% 40% at 50% 0%,
-		color-mix(in srgb, var(--sl-color-accent) 9%, transparent) 0%,
+		color-mix(in srgb, #ff2d20 8%, transparent) 0%,
 		transparent 70%
 	);
+}
+
+/* Blockquotes (e.g. the credit note) take a red accent bar, never blue. */
+.sl-markdown-content blockquote {
+	border-inline-start-color: var(--sl-color-accent);
 }
