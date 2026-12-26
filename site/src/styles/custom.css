@@ -1,100 +1,36 @@
-/* RustBlade docs theme — Laravel red (#FF2D20) accent. */
+/* RustBlade docs theme — Laravel red (#FF2D20) accent, used tastefully.
+ *
+ * Setting the accent is enough to colour links, the active sidebar item,
+ * the primary button and focus rings red. We add only a readable red hero
+ * title and a faint hero glow on top. */
 
 /* Dark theme (Starlight's default). */
 :root {
 	--sl-color-accent-low: #470f0a;
 	--sl-color-accent: #f1341f;
 	--sl-color-accent-high: #ffc4bc;
-
-	/* A subtly warm neutral so the grays sit well beside the red. */
-	--sl-color-white: #fff6f5;
-	--rb-red: #ff2d20;
-	--rb-red-deep: #b4160c;
 }
 
-/* Light theme — darker red for text contrast on white. */
+/* Light theme — a darker red for contrast on white. */
 :root[data-theme='light'] {
 	--sl-color-accent-low: #ffe1dc;
 	--sl-color-accent: #d32414;
 	--sl-color-accent-high: #5f130a;
-	--rb-red: #e02617;
 }
 
-/* Site title in the header, tinted with the brand red. */
-.site-title span,
-a.site-title {
-	font-weight: 700;
-	letter-spacing: -0.01em;
-}
-
-/* --- Splash hero --- */
-
-/* A soft red glow behind the hero, and in the light theme a faint wash. */
-[data-has-hero] main {
-	background:
-		radial-gradient(60% 50% at 50% 0%, color-mix(in srgb, var(--rb-red) 16%, transparent) 0%, transparent 70%);
-}
-:root[data-theme='light'] [data-has-hero] main {
-	background:
-		radial-gradient(60% 50% at 50% 0%, color-mix(in srgb, var(--rb-red) 9%, transparent) 0%, transparent 70%);
-}
-
+/* Hero title in brand red — a solid, readable accent colour (not a clipped
+ * gradient, so it never disappears). `--sl-color-accent-high` is the
+ * high-contrast accent: light red on dark, dark red on light. */
 .hero h1 {
-	font-size: clamp(2.6rem, 6vw, 4.2rem);
-	font-weight: 800;
-	letter-spacing: -0.03em;
-	line-height: 1.05;
-	background: linear-gradient(92deg, var(--rb-red) 0%, #ff7a5c 55%, var(--rb-red) 100%);
-	-webkit-background-clip: text;
-	background-clip: text;
-	color: transparent;
-}
-:root[data-theme='light'] .hero h1 {
-	background: linear-gradient(92deg, var(--rb-red-deep, #b4160c) 0%, var(--rb-red) 60%, var(--rb-red-deep, #b4160c) 100%);
-	-webkit-background-clip: text;
-	background-clip: text;
-	color: transparent;
+	color: var(--sl-color-accent-high);
+	letter-spacing: -0.02em;
 }
 
-.hero .tagline {
-	font-size: clamp(1.05rem, 2.2vw, 1.3rem);
-	max-width: 46ch;
-}
-
-/* Primary call-to-action button in Laravel red with a little lift. */
-.hero .actions a[data-variant='primary'] {
-	background: var(--rb-red);
-	border-color: var(--rb-red);
-	color: #fff;
-	box-shadow: 0 6px 20px -8px color-mix(in srgb, var(--rb-red) 70%, transparent);
-	transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
-}
-.hero .actions a[data-variant='primary']:hover {
-	filter: brightness(1.06);
-	transform: translateY(-1px);
-	box-shadow: 0 10px 26px -8px color-mix(in srgb, var(--rb-red) 75%, transparent);
-}
-
-/* --- Content accents --- */
-
-/* Card titles and their icons pick up the brand red. */
-.card .title {
-	color: var(--sl-color-white);
-}
-.card .icon {
-	color: var(--rb-red);
-	border-color: color-mix(in srgb, var(--rb-red) 35%, transparent);
-	background: color-mix(in srgb, var(--rb-red) 10%, transparent);
-}
-
-/* Inline code gets a faint red tint so it reads as "code", not a link. */
-:not(pre) > code {
-	color: color-mix(in srgb, var(--rb-red) 85%, var(--sl-color-white));
-	background-color: color-mix(in srgb, var(--rb-red) 9%, transparent);
-	border: 1px solid color-mix(in srgb, var(--rb-red) 18%, transparent);
-}
-
-/* A red top line on the page so the brand reads immediately. */
-.page {
-	border-top: 2px solid var(--rb-red);
+/* A faint red wash behind the splash hero only. */
+[data-has-hero] main {
+	background: radial-gradient(
+		55% 40% at 50% 0%,
+		color-mix(in srgb, var(--sl-color-accent) 9%, transparent) 0%,
+		transparent 70%
+	);
 }
