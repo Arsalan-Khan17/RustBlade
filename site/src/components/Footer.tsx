@@ -9,7 +9,7 @@ export function Footer() {
             <p className="font-semibold text-fg">RustBlade</p>
             <p className="mt-2 text-sm leading-relaxed text-fg-3">
               Blade-inspired templates for Rust. An independent, unofficial project — inspired by{' '}
-              <a href="https://laravel.com/docs/blade" target="_blank" rel="noreferrer" className="underline decoration-accent underline-offset-4 hover:text-fg-2">
+              <a href="https://laravel.com/docs/blade" target="_blank" rel="noreferrer" className="text-accent hover:underline">
                 Laravel Blade
               </a>{' '}
               (created by Taylor Otwell and the Laravel community), and not affiliated with or endorsed by Laravel.

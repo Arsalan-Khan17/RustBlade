@@ -82,7 +82,7 @@ export function Home() {
             <div>
               <h2 className="text-2xl font-bold tracking-tight text-fg">The usual way: register once</h2>
               <p className="mt-3 text-fg-2">
-                RustBlade is built to be a drop-in Blade for <a href="https://github.com/laravel/rust-framework" target="_blank" rel="noreferrer" className="underline decoration-accent underline-offset-4">Laravel Rust</a>. Register one service provider, and from then on <code className="rounded bg-raised px-1 py-0.5 font-mono text-[0.85em]">view(..)</code> renders <code className="rounded bg-raised px-1 py-0.5 font-mono text-[0.85em]">.blade.rs</code> views exactly like Blade — nothing to wire up per view.
+                RustBlade is built to be a drop-in Blade for <a href="https://github.com/laravel/rust-framework" target="_blank" rel="noreferrer" className="text-accent hover:underline">Laravel Rust</a>. Register one service provider, and from then on <code className="rounded bg-raised px-1 py-0.5 font-mono text-[0.85em]">view(..)</code> renders <code className="rounded bg-raised px-1 py-0.5 font-mono text-[0.85em]">.blade.rs</code> views exactly like Blade — nothing to wire up per view.
               </p>
               <Link to="/docs/getting-started" className="mt-5 inline-flex items-center gap-1 font-medium text-accent hover:underline">
                 Getting started <ArrowRight size={16} />
@@ -115,7 +115,7 @@ export function Home() {
         <div className="mx-auto max-w-3xl px-4 py-16 text-center sm:px-6">
           <h2 className="text-xl font-bold text-fg">Credit &amp; independence</h2>
           <p className="mt-3 text-fg-2">
-            RustBlade is <strong className="text-fg">inspired by <a href="https://laravel.com/docs/blade" target="_blank" rel="noreferrer" className="underline decoration-accent underline-offset-4">Laravel Blade</a></strong>, created by <a href="https://github.com/taylorotwell" target="_blank" rel="noreferrer" className="underline decoration-accent underline-offset-4">Taylor Otwell</a> and the Laravel community — all credit for Blade's design is theirs. RustBlade is an <strong className="text-fg">independent, unofficial project</strong>, not affiliated with, endorsed by, or sponsored by Laravel. "Laravel" and "Blade" are used only to describe compatibility; trademarks belong to their owners.
+            RustBlade is <strong className="text-fg">inspired by <a href="https://laravel.com/docs/blade" target="_blank" rel="noreferrer" className="text-accent hover:underline">Laravel Blade</a></strong>, created by <a href="https://github.com/taylorotwell" target="_blank" rel="noreferrer" className="text-accent hover:underline">Taylor Otwell</a> and the Laravel community — all credit for Blade's design is theirs. RustBlade is an <strong className="text-fg">independent, unofficial project</strong>, not affiliated with, endorsed by, or sponsored by Laravel. "Laravel" and "Blade" are used only to describe compatibility; trademarks belong to their owners.
           </p>
         </div>
       </section>

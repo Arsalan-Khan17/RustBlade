@@ -1,7 +1,7 @@
 ---
 title: Migrating from Blade
 description: Convert .blade.php to .blade.rs with rustblade migrate, and understand what needs manual work.
-group: Guides
+group: Compiled & frameworks
 ---
 
 RustBlade ships a CLI that converts PHP Blade templates to `.blade.rs` and reports what's left:
@@ -38,7 +38,7 @@ Because RustBlade doesn't run PHP:
 | Runtime templates | **~70%** |
 | Compiled templates | **~81%** |
 
-laravel.io is PHP-heavy (many class components and static calls), a worst case. An app that uses anonymous components and keeps logic out of templates converts higher. See [Results & evidence](/docs/results).
+laravel.io is PHP-heavy, a worst case. An app that uses anonymous components and keeps logic out of templates converts higher. See [Results & evidence](/docs/results).
 
 ## A typical workflow
 

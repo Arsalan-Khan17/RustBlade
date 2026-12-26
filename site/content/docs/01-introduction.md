@@ -43,7 +43,7 @@ See [Framework integration](/docs/frameworks). The engine also runs standalone a
 | Hot reload | Yes | No — compiled in |
 | Best for | Framework views, reloadable pages | Hot paths, type-checked templates |
 
-See [Runtime templates](/docs/runtime-templates) and [Compiled templates](/docs/compiled-templates).
+See [Runtime templates](/docs/echoes) and [Compiled templates](/docs/compiled-templates).
 
 ## Safety
 

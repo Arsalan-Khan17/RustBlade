@@ -25,9 +25,9 @@ Echoes, all control-flow directives, components (props, slots, `@aware`), layout
 
 ## Not supported (with reasons)
 
-- `@php`, `<?php`, `@inject`, `@use` — RustBlade runs no PHP; move logic to Rust (or use `@code` for assignments).
-- Translations (`@lang`, `@choice`) — register a `__` helper and write `{{ __('messages.welcome') }}`.
-- `@vite` isn't in the conformance comparison (its output depends on a build manifest); it's supported through the Laravel Rust adapter.
+- `@php`, `<?php`, `@inject`, `@use` — RustBlade runs no PHP.
+- Translations (`@lang`, `@choice`) — register a `__` helper.
+- `@vite` isn't in the conformance comparison (output depends on a build manifest); it's supported through the Laravel Rust adapter.
 
 ## How it's verified
 

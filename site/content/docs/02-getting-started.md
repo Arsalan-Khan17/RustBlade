@@ -79,4 +79,4 @@ See [Compiled templates](/docs/compiled-templates).
 
 - [vs Laravel Blade](/docs/comparison) — exactly how it differs.
 - [Results & evidence](/docs/results) — the measured numbers.
-- [Syntax reference](/docs/syntax) — every directive.
+- [Syntax reference](/docs/expressions) — every directive.
