@@ -1,13 +1,6 @@
-# build output
 dist/
-# generated types
-.astro/
-# dependencies
 node_modules/
-# logs
-npm-debug.log*
-# environment
+*.log
 .env
-.env.production
-# macOS
 .DS_Store
+.vite/

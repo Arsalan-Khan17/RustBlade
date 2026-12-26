@@ -1,6 +1,7 @@
 ---
 title: Components & layouts
 description: Components, props, slots, attribute bags, @extends/@section/@yield and stacks.
+group: Guides
 ---
 
 ## Components
@@ -18,10 +19,10 @@ description: Components, props, slots, attribute bags, @extends/@section/@yield 
 </div>
 ```
 
-- Attributes that aren't `@props` go into `attributes`, with Blade's merge rules: `class`/`style` merge with defaults, `merge({...})` sets defaults, and a default written `attributes.merge({ 'data-controller': attributes.prepends('x') })` is appended to (runtime and compiled).
+- Attributes that aren't `@props` go into `attributes`, with Blade's merge rules. `class`/`style` merge with defaults; `merge({...})` sets defaults; a default written `attributes.merge({ 'data-controller': attributes.prepends('x') })` is appended to (runtime and compiled).
 - `:name="expr"` passes any value instead of a string.
-- Slot content renders in the caller's scope, so `{{ name }}` works inside `<x-alert>`.
-- A component's view sees **only** its own attributes, props and slots.
+- Slot content renders in the caller's scope.
+- A component's view sees only its own attributes, props and slots.
 
 ## Named slots
 
@@ -40,7 +41,7 @@ description: Components, props, slots, attribute bags, @extends/@section/@yield 
 </section>
 ```
 
-`@aware` lets a nested component read an ancestor's attributes, as in Blade.
+`@aware` lets a nested component read an ancestor's attributes.
 
 ## Layouts
 
@@ -53,18 +54,10 @@ description: Components, props, slots, attribute bags, @extends/@section/@yield 
 
 {{-- a page --}}
 @extends('layouts.app')
-@section('content')
-    <h1>{{ title }}</h1>
-@endsection
-@push('scripts')
-    <script src="/app.js"></script>
-@endpush
+@section('content') <h1>{{ title }}</h1> @endsection
+@push('scripts') <script src="/app.js"></script> @endpush
 ```
 
 - `@extends`, `@section`, `@yield`, `@parent`, `@show`, `@hasSection`, `@sectionMissing` work as in Blade. A child's output outside its sections prints before the layout, and every view's output starts without leading whitespace — byte-for-byte Blade.
 - Layouts can extend layouts.
-- `@push` / `@prepend` / `@pushOnce` / `@prependOnce` / `@pushIf` feed `@stack`; `@once` renders a block once per render. `@stack` prints what was pushed before it (as in Blade, since 0.7).
-
-## Rust-backed components
-
-A component can be implemented in Rust (computing data, then rendering a small view), registered on the builder with `.component("avatar", Avatar)`. See the repository README for the full example.
+- `@push` / `@prepend` / `@pushOnce` / `@prependOnce` / `@pushIf` feed `@stack`; `@once` renders once per render.
