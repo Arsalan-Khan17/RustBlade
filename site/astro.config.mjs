@@ -10,6 +10,7 @@ export default defineConfig({
 			title: 'RustBlade',
 			description:
 				'Blade-inspired templates for Rust. Laravel Blade syntax, Rust-native expressions, byte-for-byte Blade output — no PHP.',
+			customCss: ['./src/styles/custom.css'],
 			social: [
 				{
 					icon: 'github',
