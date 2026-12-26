@@ -1,7 +1,7 @@
 ---
 title: Compiled templates
 description: view! and #[derive(Template)] — templates that compile to Rust, with any Rust expression in {{ }}.
-group: Guides
+group: Compiled & frameworks
 ---
 
 Compiled templates turn a `.blade.rs` file into Rust **at build time**. Inside `{{ }}` you can write **any Rust expression**, and the compiler type-checks the whole template. Enable the `derive` feature:
@@ -10,7 +10,7 @@ Compiled templates turn a `.blade.rs` file into Rust **at build time**. Inside `
 rustblade = { version = "1.0.0-rc.1", features = ["derive"] }
 ```
 
-## `view!`
+## view!
 
 ```rust
 // resources/views/users/index.blade.rs:
@@ -18,9 +18,9 @@ rustblade = { version = "1.0.0-rc.1", features = ["derive"] }
 let html: String = rustblade::view!("users.index", users = &users, title);
 ```
 
-`view!("name", var = expr, var2)` renders the view with the variables you name — like Blade's `view('users.index', compact('users'))`. You can also give the template inline with `source = "…"`.
+`view!("name", var = expr, var2)` renders the view with the variables you name — like Blade's `view('users.index', compact('users'))`. Give the template inline with `source = "…"`.
 
-## `#[derive(Template)]`
+## #[derive(Template)]
 
 ```rust
 #[derive(rustblade::Template)]
@@ -31,7 +31,9 @@ struct UsersIndex<'a> {
 let html = UsersIndex { users: &users }.render()?;
 ```
 
-## Any Rust in `{{ }}`
+The struct's fields are the template's variables. Good for a view rendered from several places, or passed around as a value.
+
+## Any Rust in {{ }}
 
 ```blade
 {{ user.name.to_uppercase() }}
@@ -46,11 +48,11 @@ let html = UsersIndex { users: &users }.render()?;
 
 ## Safety & isolation
 
-A component or `@each` view can only use what it was passed. Reading an unpassed local of the calling function is a **compile error** — mixed-site hygiene, since 0.7.1. There are no runtime nesting/loop limits — a compiled template is ordinary Rust.
+A component or `@each` view can only use what it was passed. Reading an unpassed local of the calling function is a **compile error** — mixed-site hygiene, since 0.7.1. There are no runtime nesting/loop limits — a compiled template is ordinary Rust written by the application's developers.
 
 ## When to use which
 
 - **Compiled**: hot paths (3–5× faster than MiniJinja — see [Results](/docs/results)), and when you want the compiler to check your templates.
-- **Runtime**: framework views and anything you edit and reload without rebuilding.
+- **Runtime**: framework views, and anything you edit and reload without rebuilding.
 
-Both render the same Blade syntax to the same output; an equivalence suite checks that every construct matches.
+Both render the same Blade syntax to the same output; a compiled-vs-runtime equivalence suite checks that every construct matches.

@@ -1,12 +1,12 @@
 ---
 title: Framework integration
 description: Use RustBlade in Laravel Rust (register once), Axum and Actix Web.
-group: Guides
+group: Compiled & frameworks
 ---
 
 ## Laravel Rust — register once, then view(..) just works
 
-With the `rustblade-laravel` adapter you register a service provider **once**, and from then on every `.blade.rs` view renders through the framework's normal `view(..)` — exactly like Blade in PHP Laravel, beside your `.html` MiniJinja views.
+With `rustblade-laravel` you register a service provider **once**, and from then on every `.blade.rs` view renders through the framework's normal `view(..)` — exactly like Blade in PHP Laravel, beside your `.html` MiniJinja views.
 
 This goes in your app's `ApplicationBuilder` setup — the `configure()` function where you build the application, commonly **`src/lib.rs`** (see `examples/laravel-rust/src/lib.rs` in the repository):
 

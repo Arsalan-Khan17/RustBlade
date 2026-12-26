@@ -87,8 +87,8 @@
   .prose h2 a.anchor, .prose h3 a.anchor { color: var(--fg-3); text-decoration: none; opacity: 0; margin-left: 0.4rem; }
   .prose h2:hover a.anchor, .prose h3:hover a.anchor { opacity: 1; }
   .prose strong { color: var(--fg); font-weight: 600; }
-  .prose a { color: var(--fg); text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 4px; }
-  .prose a:hover { text-decoration-thickness: 2px; }
+  .prose a { color: var(--accent); text-decoration: none; font-weight: 500; }
+  .prose a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
   .prose ul { list-style: none; }
   .prose li { position: relative; padding-left: 1.25rem; }
   .prose ul > li::before { content: ''; position: absolute; left: 0.1rem; top: 0.8em; width: 0.5rem; height: 1px; background: var(--accent); }
