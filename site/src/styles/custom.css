@@ -1,0 +1,36 @@
+/* RustBlade docs theme — Laravel red (#FF2D20) accent, used tastefully.
+ *
+ * Setting the accent is enough to colour links, the active sidebar item,
+ * the primary button and focus rings red. We add only a readable red hero
+ * title and a faint hero glow on top. */
+
+/* Dark theme (Starlight's default). */
+:root {
+	--sl-color-accent-low: #470f0a;
+	--sl-color-accent: #f1341f;
+	--sl-color-accent-high: #ffc4bc;
+}
+
+/* Light theme — a darker red for contrast on white. */
+:root[data-theme='light'] {
+	--sl-color-accent-low: #ffe1dc;
+	--sl-color-accent: #d32414;
+	--sl-color-accent-high: #5f130a;
+}
+
+/* Hero title in brand red — a solid, readable accent colour (not a clipped
+ * gradient, so it never disappears). `--sl-color-accent-high` is the
+ * high-contrast accent: light red on dark, dark red on light. */
+.hero h1 {
+	color: var(--sl-color-accent-high);
+	letter-spacing: -0.02em;
+}
+
+/* A faint red wash behind the splash hero only. */
+[data-has-hero] main {
+	background: radial-gradient(
+		55% 40% at 50% 0%,
+		color-mix(in srgb, var(--sl-color-accent) 9%, transparent) 0%,
+		transparent 70%
+	);
+}
