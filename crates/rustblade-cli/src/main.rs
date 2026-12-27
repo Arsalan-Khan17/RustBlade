@@ -204,13 +204,12 @@ fn run(cli: Cli) -> std::io::Result<ExitCode> {
                     }
                 }
                 let convertible = report.converted + report.manual;
-                let rate = if convertible == 0 {
-                    String::new()
-                } else {
-                    // Rounded to the nearest percent.
-                    let percent = (report.converted * 100 + convertible / 2) / convertible;
-                    format!(" ({percent}%)")
-                };
+                // Rounded to the nearest percent; `checked_div` yields `None` (so no
+                // rate is shown) when there is nothing to convert.
+                let rate = (report.converted * 100 + convertible / 2)
+                    .checked_div(convertible)
+                    .map(|percent| format!(" ({percent}%)"))
+                    .unwrap_or_default();
                 println!(
                     "{} file(s): {} construct(s) convert automatically{rate}, {} need manual work, {} warning(s)",
                     report.files.len(),
