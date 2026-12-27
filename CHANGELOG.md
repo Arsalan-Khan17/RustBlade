@@ -4,6 +4,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed
+
+- **`rustblade report`'s summary line shows the auto-conversion rate** — `34 construct(s) convert automatically (87%), 5 need manual work` — so the percentage you can quote is the one measured on your own templates, not just ours. Counts are unchanged; the per-file lines and `--json` output are unchanged.
+
 ## [1.0.0-rc.1] - 2026-12-25
 
 **Release candidate: the template language is frozen for 1.0.** From here on, only bug fixes until 1.0.0; new syntax waits for 1.1. `rustblade`, `rustblade-core`, `rustblade-macros` and `rustblade-cli` go to 1.0.0-rc.1; the adapters stay 0.x (`rustblade-axum`, `rustblade-actix`, `rustblade-laravel` 0.9.0). Template output is unchanged.
