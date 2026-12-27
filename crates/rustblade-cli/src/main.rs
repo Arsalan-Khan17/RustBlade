@@ -203,8 +203,16 @@ fn run(cli: Cli) -> std::io::Result<ExitCode> {
                         println!("      {}", issue.message);
                     }
                 }
+                let convertible = report.converted + report.manual;
+                let rate = if convertible == 0 {
+                    String::new()
+                } else {
+                    // Rounded to the nearest percent.
+                    let percent = (report.converted * 100 + convertible / 2) / convertible;
+                    format!(" ({percent}%)")
+                };
                 println!(
-                    "{} file(s): {} construct(s) convert automatically, {} need manual work, {} warning(s)",
+                    "{} file(s): {} construct(s) convert automatically{rate}, {} need manual work, {} warning(s)",
                     report.files.len(),
                     report.converted,
                     report.manual,
